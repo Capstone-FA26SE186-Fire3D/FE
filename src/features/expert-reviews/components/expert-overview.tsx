@@ -33,9 +33,9 @@ async function loadDecided(token: string, status: ExpertReviewStatus, signal: Ab
   const first = await read(1);
   const items: ExpertReviewItem[] = [...first.items];
   let total = first.totalCount;
-  // The remaining pages are read together (page 1 says how many there are) and appended in page order.
-  // `first.items.length` is the page size the server really used, should it cap below PAGE_SIZE.
-  const rest = await Promise.all(pagesAfterFirst(total, first.items.length, MAX_PAGES).map(read));
+  // Use the page size returned by the API even when the first page contains fewer items.
+  const pages = first.items.length === 0 ? [] : pagesAfterFirst(total, first.pageSize, MAX_PAGES);
+  const rest = await Promise.all(pages.map(read));
   for (const result of rest) {
     total = result.totalCount;
     items.push(...result.items);
