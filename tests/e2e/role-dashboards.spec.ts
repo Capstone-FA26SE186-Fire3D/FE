@@ -23,6 +23,21 @@ test("Trainee sees a learning dashboard after opening their role page", async ({
   await expect(page.getByRole("heading", { name: "Bài đã lưu", exact: true })).toBeVisible();
 });
 
+test("Trainee sees why IFC and reporting require organization access", async ({ page }) => {
+  const user = { email: "trainee@fire3d.test", fullName: "Trainee", organizationId: null, role: 2 };
+  await restoreSession(page, user);
+  await page.route("**/api/auth/me", (route) => route.fulfill({ json: { id: "trainee-1", ...user } }));
+
+  await page.goto("/workspace/ifc");
+  await expect(page.getByRole("heading", { name: "Không có quyền truy cập" })).toBeVisible();
+  await expect(page.getByText("Tài khoản học viên không có quyền chuẩn bị mô hình IFC.")).toBeVisible();
+
+  await page.goto("/workspace/analytics?tab=log");
+  await expect(page.getByRole("heading", { name: "Không có quyền truy cập" })).toBeVisible();
+  await expect(page.getByText("Báo cáo này dành cho tài khoản tổ chức.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Mở thư viện cá nhân" })).toBeVisible();
+});
+
 test("OrganizationUser sees the BIM workspace dashboard", async ({ page }) => {
   const user = { email: "owner@fire3d.test", fullName: "Owner", organizationId: "org-1", role: 1 };
   await restoreSession(page, user);
