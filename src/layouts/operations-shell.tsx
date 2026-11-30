@@ -15,6 +15,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { ToastProvider } from "@/components/ui/toast";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { routes } from "@/configs/routes";
 import { useAuthSession } from "@/features/auth/auth-session";
 import { FirstPasswordChange } from "@/features/auth/components/first-password-change";
 import { ThemeScope } from "@/features/theme/theme-scope";
@@ -111,7 +112,15 @@ function Shell({ area, children }: { area: OperationsArea; children: ReactNode }
   // BE#235: the initial password set by an admin has to change before anything else answers.
   if (user.firstLoginStep === "ChangePassword") return <FirstPasswordChange />;
   if (!area.allowedRoles.includes(user.role)) {
-    return <AccessScreen title="Không có quyền truy cập" message={area.deniedMessage} action={<Button asChild variant="secondary"><Link href={area.deniedHref}>{area.deniedLabel}</Link></Button>} />;
+    let message = area.deniedMessage;
+    if (area.id === "organization" && user.role === 2) {
+      if (pathname === routes.workspaceIfc) {
+        message = "Tài khoản học viên không có quyền chuẩn bị mô hình IFC.";
+      } else if (pathname === routes.workspaceAnalytics) {
+        message = "Báo cáo này dành cho tài khoản tổ chức.";
+      }
+    }
+    return <AccessScreen title="Không có quyền truy cập" message={message} action={<Button asChild variant="secondary"><Link href={area.deniedHref}>{area.deniedLabel}</Link></Button>} />;
   }
 
   const current = area.nav.find((item) => isActive(pathname, item));
