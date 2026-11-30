@@ -117,6 +117,7 @@ test.describe("/workspace/library (read only)", () => {
   test("the editor opened with ?useSample= shows the Library tab on that sample, writes nothing and drops the parameter", async ({ page }) => {
     const { mock } = await openEditor(page, { query: (b) => `&useSample=ScenarioTemplate:${b.item("TEMPLATE-SO-TAN").id}` });
     await expect(tab(page, "Thư viện")).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByTestId("library-panel").getByText("Mẫu chỉ để tham khảo.", { exact: false })).toBeVisible();
     await expect(page.getByTestId("library-preview")).toContainText("Template sơ tán văn phòng");
     await expect(page).not.toHaveURL(/useSample=/);
     await expect(status(page)).toHaveText("Đã lưu");

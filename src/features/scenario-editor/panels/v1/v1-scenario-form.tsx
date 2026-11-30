@@ -5,6 +5,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Field, Select } from "@/components/ui/field";
+import { FieldHelp } from "@/components/ui/field-help";
 import { Skeleton } from "@/components/ui/skeleton";
 import { metricHint, metricName, operatorLabel } from "@/configs/metric-labels";
 
@@ -162,7 +163,7 @@ export function RubricGroup({ draft, issues, actions, catalog, pathPrefix = "$" 
             </Select>;
           }}
         </Field></>}
-        <NumberField label="Điểm đạt tối thiểu" required hint="Số từ 0 đến 1. Ví dụ 0.7: học viên cần đạt 70% tổng mức quan trọng." data-testid="rubric-threshold" value={typeof rubric.pass_threshold === "number" ? rubric.pass_threshold : undefined} error={at("$.rubric.pass_threshold")} onCommit={(value) => actions.setField(["rubric", "pass_threshold"], value, "Sửa điểm đạt tối thiểu")} />
+        <NumberField label="Điểm đạt tối thiểu" required help="Số từ 0 đến 1. Nhập 0,7 nếu học viên cần đạt 70% tổng mức quan trọng." data-testid="rubric-threshold" value={typeof rubric.pass_threshold === "number" ? rubric.pass_threshold : undefined} error={at("$.rubric.pass_threshold")} onCommit={(value) => actions.setField(["rubric", "pass_threshold"], value, "Sửa điểm đạt tối thiểu")} />
       </div>
       <ol className="se-criteria">
         {criteria.map((criterion, index) => {
@@ -174,24 +175,27 @@ export function RubricGroup({ draft, issues, actions, catalog, pathPrefix = "$" 
             <div className="se-criterion-head"><strong>Tiêu chí {index + 1}</strong>
               <Button type="button" variant="ghost" size="icon" aria-label={`Xóa tiêu chí ${index + 1}`} onClick={() => actions.removeItem(["rubric", "criteria"], index, "Xóa tiêu chí")}><Trash2 size={16} aria-hidden="true" /></Button></div>
             {at(path) && <span className="ops-field-error" role="alert">{at(path)}</span>}
-            <div className="se-coord-grid">
+            <div className="se-coord-grid se-criterion-grid">
               {(at(`${path}.id`) || typeof c.id !== "string" || c.id === "") && <TextField label="Tên ngắn của tiêu chí" required hint="Hệ thống tự đặt khi thêm tiêu chí; chỉ sửa khi báo lỗi. Gồm chữ không dấu, số, _ . : -" value={typeof c.id === "string" ? c.id : ""} maxLength={view?.idMaxLength} error={at(`${path}.id`)} data-testid={`criterion-${index}-id`} onCommit={(value) => actions.setField(["rubric", "criteria", index, "id"], value, "Sửa tên ngắn của tiêu chí")} />}
-              <Field label="Chỉ số chấm điểm" required error={at(`${path}.metric`)} hint={metric ? metricHint(metric) : undefined}>
+              <Field label="Chỉ số chấm điểm" required error={at(`${path}.metric`)} help={(metric && metricHint(metric)) || "Chọn hành động hoặc kết quả cần chấm."}>
                 {(props) => <Select {...props} data-testid={`criterion-${index}-metric`} value={metric} onChange={(event) => actions.setField(["rubric", "criteria", index, "metric"], event.target.value || undefined, "Chọn chỉ số", false)}>
                   <option value="">Chọn…</option>
                   {metric && !known && <option value={metric}>{metricName(metric)} (không có trong danh mục)</option>}
                   {view?.metrics.map((item) => <option key={item.id} value={item.id}>{metricName(item.id)}</option>)}
                 </Select>}
               </Field>
-              <Field label="Điều kiện" required error={at(`${path}.operator`)}>
+              <Field label="Điều kiện" required error={at(`${path}.operator`)} help="Chọn cách so sánh kết quả của học viên với giá trị bên dưới.">
                 {(props) => <Select {...props} data-testid={`criterion-${index}-operator`} value={typeof c.operator === "string" ? c.operator : ""} onChange={(event) => actions.setField(["rubric", "criteria", index, "operator"], event.target.value || undefined, "Sửa điều kiện", false)}>
                   <option value="">Chọn…</option>
                   {(view?.operators.length ? view.operators : [...RUBRIC_OPERATORS]).map((operator) => <option key={operator} value={operator}>{operatorLabel(operator)}</option>)}
                 </Select>}
               </Field>
-              <NumberField label="Giá trị so sánh" required hint="Ví dụ: điều kiện ≤ và giá trị 1 nghĩa là không quá 1 lần." data-testid={`criterion-${index}-threshold`} value={typeof c.threshold === "number" ? c.threshold : undefined} error={at(`${path}.threshold`)} onCommit={(value) => actions.setField(["rubric", "criteria", index, "threshold"], value, "Sửa giá trị so sánh")} />
-              <NumberField label="Mức quan trọng" required hint="Số không âm. Tiêu chí quan trọng gấp đôi thì cho 2." data-testid={`criterion-${index}-weight`} value={typeof c.weight === "number" ? c.weight : undefined} error={at(`${path}.weight`)} onCommit={(value) => actions.setField(["rubric", "criteria", index, "weight"], value, "Sửa mức quan trọng")} />
-              <label className="se-check"><input type="checkbox" checked={c.mandatory === true} onChange={(event) => actions.setField(["rubric", "criteria", index, "mandatory"], event.target.checked, "Đổi cờ bắt buộc", false)} /> Tiêu chí bắt buộc (trượt tiêu chí này là trượt cả bài)</label>
+              <NumberField label="Giá trị so sánh" required help="Với điều kiện ≤ và giá trị 1, học viên được thực hiện tối đa 1 lần." data-testid={`criterion-${index}-threshold`} value={typeof c.threshold === "number" ? c.threshold : undefined} error={at(`${path}.threshold`)} onCommit={(value) => actions.setField(["rubric", "criteria", index, "threshold"], value, "Sửa giá trị so sánh")} />
+              <NumberField label="Mức quan trọng" required help="Nhập số không âm. Điểm của tiêu chí có mức 2 được tính gấp đôi tiêu chí có mức 1." data-testid={`criterion-${index}-weight`} value={typeof c.weight === "number" ? c.weight : undefined} error={at(`${path}.weight`)} onCommit={(value) => actions.setField(["rubric", "criteria", index, "weight"], value, "Sửa mức quan trọng")} />
+            </div>
+            <div className="se-criterion-mandatory">
+              <label className="se-check"><input type="checkbox" checked={c.mandatory === true} onChange={(event) => actions.setField(["rubric", "criteria", index, "mandatory"], event.target.checked, "Đổi cờ bắt buộc", false)} /> Tiêu chí bắt buộc</label>
+              <FieldHelp label="Tiêu chí bắt buộc" text="Không đạt tiêu chí bắt buộc thì không đạt cả bài, kể cả khi đủ điểm tối thiểu." />
             </div>
             <TextField label="Mô tả (tùy chọn)" maxLength={view?.descriptionMaxLength} value={typeof c.description === "string" ? c.description : ""} error={at(`${path}.description`)} onCommit={(value) => actions.setField(["rubric", "criteria", index, "description"], value === "" ? undefined : value, "Sửa mô tả tiêu chí")} />
           </li>;

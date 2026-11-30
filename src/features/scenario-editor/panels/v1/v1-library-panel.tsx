@@ -165,6 +165,7 @@ export function V1LibraryPanel({ accessToken, ui, onUi, draft, scenarioName, sel
 
   return <div className="se-form" data-testid="library-panel">
     <div className="se-form-head"><div><h3>Thư viện mẫu</h3><p>Chọn mẫu đã xuất bản, xem trước thay đổi rồi mới áp dụng. Bạn vẫn có thể soạn hoàn toàn bằng tay.</p></div></div>
+    <Alert tone="warning"><p>Mẫu chỉ để tham khảo. Hãy điều chỉnh theo công trình và gửi chuyên viên PCCC thẩm định trước khi phát hành.</p></Alert>
 
     {!chosen && <>
       <div role="group" aria-label="Loại mẫu" className="ops-actions" style={{ flexWrap: "wrap" }}>
