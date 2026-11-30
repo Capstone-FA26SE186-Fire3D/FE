@@ -9,8 +9,9 @@ const ledgerRows = (page: Page) => page.getByTestId("admin-ledger-table").locato
 /** Opens the row's "···" menu, checks whether "Xử lý đối soát" is offered, and closes it again. */
 async function expectReconcileOffered(page: Page, row: Locator, offered: boolean) {
   await row.getByRole("button", { name: "Thao tác" }).click();
-  await expect(page.getByRole("menuitem", { name: "Xem chi tiết" })).toBeVisible();
-  await expect(page.getByRole("menuitem", { name: /Xử lý đối soát/ })).toHaveCount(offered ? 1 : 0);
+  const openMenu = page.getByRole("menu", { name: "Thao tác" }).and(page.locator('[data-state="open"]'));
+  await expect(openMenu.getByRole("menuitem", { name: "Xem chi tiết" })).toBeVisible();
+  await expect(openMenu.getByRole("menuitem", { name: /Xử lý đối soát/ })).toHaveCount(offered ? 1 : 0);
   await page.keyboard.press("Escape");
 }
 

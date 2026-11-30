@@ -43,14 +43,31 @@ function deriveStep(revisionStatus: string | null, scenarioCount: number, publis
  * "—" (the row still opens), so a list of 20 buildings never breaks because one revision read fails.
  */
 export function useBuildingStep(accessToken: string, buildingId: string, enabled: boolean) {
-  const state = useAsyncData<BuildingStep>(`building-step:${buildingId}`, async (signal) => {
+  const state = useAsyncData<BuildingStep>(`building-step:${buildingId}`, () => loadBuildingStep(accessToken, buildingId), enabled, { keepPrevious: true });
+  return state;
+}
+
+/**
+ * The step chip and the next-action button of one row both use this hook, so each row used to send its three reads twice (6 per row,
+ * 120 for a page of 20). Callers that ask while the same building is still loading share one in-flight load; nothing is kept after it
+ * settles, so a later reload reads fresh data. The shared load is not tied to one caller's AbortSignal: aborting it for the cell that
+ * unmounted first would fail the other cell too.
+ */
+const inFlight = new Map<string, Promise<BuildingStep>>();
+
+function loadBuildingStep(accessToken: string, buildingId: string): Promise<BuildingStep> {
+  const key = `${accessToken}\u0000${buildingId}`;
+  const running = inFlight.get(key);
+  if (running) return running;
+  const load = (async () => {
     const [revisions, scenarios, published] = await Promise.all([
-      buildingsApi.listRevisions(accessToken, buildingId, 1, 1, signal).catch(() => null),
-      buildingsApi.listScenarios(accessToken, buildingId, 1, 1, signal).catch(() => null),
-      scenarioVersionsApi.listReleases(accessToken, { buildingId, status: "Published" }, 1, 1, signal).catch(() => null),
+      buildingsApi.listRevisions(accessToken, buildingId, 1, 1).catch(() => null),
+      buildingsApi.listScenarios(accessToken, buildingId, 1, 1).catch(() => null),
+      scenarioVersionsApi.listReleases(accessToken, { buildingId, status: "Published" }, 1, 1).catch(() => null),
     ]);
     const newest = revisions ? [...revisions.items].sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0] : undefined;
     return deriveStep(newest?.status ?? null, scenarios?.totalCount ?? 0, published?.totalCount ?? 0);
-  }, enabled, { keepPrevious: true });
-  return state;
+  })().finally(() => { inFlight.delete(key); });
+  inFlight.set(key, load);
+  return load;
 }

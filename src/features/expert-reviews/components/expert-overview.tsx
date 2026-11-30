@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useMemo } from "react";
 
 import { describeApiError } from "@/api/describe-error";
+import { pagesAfterFirst } from "@/api/paging";
 import { useAsyncData } from "@/api/use-async-data";
 import { ChartCard } from "@/components/charts/chart-card";
 import { seriesColor } from "@/components/charts/chart-config";
@@ -28,10 +29,14 @@ const PAGE_SIZE = 100;
 const MAX_PAGES = 5;
 
 async function loadDecided(token: string, status: ExpertReviewStatus, signal: AbortSignal): Promise<{ items: ExpertReviewItem[]; total: number }> {
-  const items: ExpertReviewItem[] = [];
-  let total = 0;
-  for (let page = 1; page <= MAX_PAGES; page += 1) {
-    const result = await expertReviewsApi.list(token, { status, assignee: "all", page, pageSize: PAGE_SIZE }, signal);
+  const read = (page: number) => expertReviewsApi.list(token, { status, assignee: "all", page, pageSize: PAGE_SIZE }, signal);
+  const first = await read(1);
+  const items: ExpertReviewItem[] = [...first.items];
+  let total = first.totalCount;
+  // Use the page size returned by the API even when the first page contains fewer items.
+  const pages = first.items.length === 0 ? [] : pagesAfterFirst(total, first.pageSize, MAX_PAGES);
+  const rest = await Promise.all(pages.map(read));
+  for (const result of rest) {
     total = result.totalCount;
     items.push(...result.items);
     if (items.length >= total || result.items.length === 0) break;

@@ -57,7 +57,13 @@ test('choices interrupt and return before routing explicitly', async ({ page }) 
   await expect(page).toHaveURL(/\/$/);
   await page.getByRole('button', { name: 'Quay lại điểm lựa chọn' }).click();
   await expect(next).toBeHidden();
-  await page.getByRole('button', { name: 'Tôi muốn tập huấn', exact: true }).click();
+  const training = page.getByRole('button', { name: 'Tôi muốn tập huấn', exact: true });
+  // Wait for the projected door to be clickable without scrolling the sticky scene out of the junction.
+  await expect.poll(() => training.evaluate(door => {
+    const { x, y, width, height } = door.getBoundingClientRect();
+    return document.elementFromPoint(x + width / 2, y + height / 2) === door;
+  }), { timeout: 45_000 }).toBe(true);
+  await training.click();
   await settled(page, 'phone'); await next.click();
   await expect(page).toHaveURL(/\/login\?/);
   // The landing's WebGL canvas is gone; the sign-in page's own pixel scene is a 2D canvas and stays.
