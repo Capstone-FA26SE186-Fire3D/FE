@@ -37,6 +37,23 @@ const lastPut = (mock: MockState) => mock.puts[mock.puts.length - 1].body as { o
 const kinds = (page: Page) => page.getByTestId("kind-availability");
 const noOverflow = (page: Page, width: number) => page.evaluate(() => document.documentElement.scrollWidth).then((value) => expect(value).toBeLessThanOrEqual(width));
 
+test.describe("rubric help on touch screens", () => {
+  test.use({ hasTouch: true, viewport: { width: 375, height: 780 } });
+
+  test("opens and closes a rubric explanation by tapping", async ({ page }) => {
+    await openV1(page, v1Mock());
+    await page.getByRole("navigation", { name: "Phần của trình soạn thảo" }).getByRole("button", { name: /Thuộc tính/ }).tap();
+    await tab(page, "Kịch bản").tap();
+    const help = page.getByTestId("criterion-0").getByRole("button", { name: "Giải thích: Giá trị so sánh" });
+    const explanation = page.getByRole("dialog", { name: "Giải thích: Giá trị so sánh" });
+    await help.tap();
+    await expect(explanation).toContainText("tối đa 1 lần");
+    await noOverflow(page, 375);
+    await help.tap();
+    await expect(explanation).not.toBeVisible();
+  });
+});
+
 test("opens a fet3d.editor/1 draft: six kinds, pinned Geometry, floor-local coordinates map to GLB exactly as the BE fixture (L2 (1,0,2) -> (1,3.5,2))", async ({ page }) => {
   const mock = v1Mock();
   const log = await openV1(page, mock);
@@ -153,14 +170,37 @@ test("places all six kinds, fills capability/parameter forms from the catalog, s
   await expect(page.getByTestId("save")).toBeDisabled();
   await expect(page.getByTestId("criterion-0-id")).toHaveCount(0); // id preset by the system
   await page.getByTestId("criterion-0-metric").selectOption("reached_exit");
-  // The metric is explained in plain Vietnamese, never with the catalog's English text; operators read as words.
-  await expect(page.getByTestId("criterion-0")).toContainText("Bằng 1 khi học viên ra tới lối thoát");
+  // The help keeps the controls aligned and remains available via pointer or keyboard.
+  const criterion = page.getByTestId("criterion-0");
+  const metricHelp = criterion.getByRole("button", { name: "Giải thích: Chỉ số chấm điểm" });
+  const metricExplanation = page.getByRole("dialog", { name: "Giải thích: Chỉ số chấm điểm" });
+  await expect(metricExplanation).toHaveCount(0);
+  await metricHelp.hover();
+  await expect(metricExplanation).toContainText("Bằng 1 khi học viên ra tới lối thoát");
+  await criterion.getByTestId("criterion-0-operator").hover();
+  await expect(metricExplanation).not.toBeVisible();
+  const weightHelp = criterion.getByRole("button", { name: "Giải thích: Mức quan trọng" });
+  await weightHelp.press("Enter");
+  const weightExplanation = page.getByRole("dialog", { name: "Giải thích: Mức quan trọng" });
+  await expect(weightExplanation).toContainText("Nhập số không âm.");
+  await weightHelp.press("Escape");
+  await expect(weightExplanation).not.toBeVisible();
+  const mandatoryHelp = criterion.getByRole("button", { name: "Giải thích: Tiêu chí bắt buộc" });
+  await mandatoryHelp.click();
+  const mandatoryExplanation = page.getByRole("dialog", { name: "Giải thích: Tiêu chí bắt buộc" });
+  await expect(mandatoryExplanation).toContainText("Không đạt tiêu chí bắt buộc thì không đạt cả bài");
+  await mandatoryHelp.click();
+  await expect(mandatoryExplanation).not.toBeVisible();
+  const metricBox = await criterion.getByTestId("criterion-0-metric").boundingBox();
+  const operatorBox = await criterion.getByTestId("criterion-0-operator").boundingBox();
+  expect(metricBox?.y).toBe(operatorBox?.y);
+  expect(metricBox?.height).toBe(operatorBox?.height);
   await expect(page.getByTestId("criterion-0")).not.toContainText("when the trainee reached");
   await expect(page.getByTestId("criterion-0-operator").locator("option[value=gte]")).toHaveText("≥ (ít nhất bằng giá trị)");
   await page.getByTestId("criterion-0-operator").selectOption("eq");
   await page.getByTestId("criterion-0-threshold").fill("1");
   await page.getByTestId("criterion-0-weight").fill("1");
-  await page.getByTestId("criterion-0").getByLabel("Tiêu chí bắt buộc").check();
+  await criterion.getByRole("checkbox", { name: "Tiêu chí bắt buộc", exact: true }).check();
   await expect(status(page)).toHaveText("Chưa lưu");
 
   // the six kinds

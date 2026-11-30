@@ -18,12 +18,13 @@ function parse(text: string): number | undefined | null {
  * Numeric text field. The text the author types is kept as typed (so "1." or "-" are allowed mid-edit); a valid number is
  * committed on every keystroke, an invalid one is flagged and NOT committed. A blank commits `undefined` (not entered yet).
  */
-export function NumberField({ label, value, onCommit, unit, hint, error, disabled, required, "data-testid": testId }: {
+export function NumberField({ label, value, onCommit, unit, hint, help, error, disabled, required, "data-testid": testId }: {
   label: string;
   value: number | undefined;
   onCommit: (value: number | undefined) => void;
   unit?: string;
   hint?: string;
+  help?: string;
   error?: string;
   disabled?: boolean;
   required?: boolean;
@@ -38,7 +39,7 @@ export function NumberField({ label, value, onCommit, unit, hint, error, disable
     if (parse(text) !== value) { setText(value === undefined ? "" : String(value)); setInvalid(false); }
   }
   const shownError = error ?? (invalid ? "Nhập một số (dùng dấu chấm hoặc phẩy thập phân)." : undefined);
-  return <Field label={unit ? `${label} (${unit})` : label} hint={hint} error={shownError} required={required}>
+  return <Field label={unit ? `${label} (${unit})` : label} hint={hint} help={help} error={shownError} required={required}>
     {(props) => <Input {...props} data-testid={testId} inputMode="decimal" autoComplete="off" spellCheck={false} disabled={disabled} value={text}
       onChange={(event) => {
         const next = event.target.value;

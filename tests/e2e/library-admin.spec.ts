@@ -182,7 +182,7 @@ test.describe("rubric sample lifecycle", () => {
     await page.getByTestId("criterion-0-operator").selectOption("eq");
     await page.getByTestId("criterion-0-threshold").fill("1");
     await page.getByTestId("criterion-0-weight").fill("1");
-    await page.getByTestId("criterion-0").getByLabel("Tiêu chí bắt buộc").check();
+    await page.getByTestId("criterion-0").getByRole("checkbox", { name: "Tiêu chí bắt buộc", exact: true }).check();
     await page.getByTestId("save-version").click();
     await expect(page).toHaveURL(/version=[0-9a-f-]{36}/);
     const draft = backend.versions[0];
