@@ -44,6 +44,12 @@ test.describe("rubric help on touch screens", () => {
     await openV1(page, v1Mock());
     await page.getByRole("navigation", { name: "Phần của trình soạn thảo" }).getByRole("button", { name: /Thuộc tính/ }).tap();
     await tab(page, "Kịch bản").tap();
+    const replanHelp = page.getByTestId("group-info").getByRole("button", { name: "Giải thích: Tần suất tính lại đường thoát (giây)" });
+    const replanExplanation = page.getByRole("dialog", { name: "Giải thích: Tần suất tính lại đường thoát (giây)" });
+    await replanHelp.tap();
+    await expect(replanExplanation).toContainText("hai lần cập nhật lối thoát");
+    await replanHelp.tap();
+    await expect(replanExplanation).not.toBeVisible();
     const help = page.getByTestId("criterion-0").getByRole("button", { name: "Giải thích: Giá trị so sánh" });
     const explanation = page.getByRole("dialog", { name: "Giải thích: Giá trị so sánh" });
     await help.tap();
@@ -155,6 +161,16 @@ test("places all six kinds, fills capability/parameter forms from the catalog, s
 
   // scenario-level fields (no defaults are inserted: the first PUT only has what the author typed)
   await tab(page, "Kịch bản").click();
+  const settings = page.getByTestId("group-info");
+  const timeBox = await settings.getByTestId("field-time-limit").boundingBox();
+  const seedBox = await settings.getByTestId("field-seed").boundingBox();
+  const replanBox = await settings.getByTestId("field-replan").boundingBox();
+  expect(timeBox).not.toBeNull();
+  expect(seedBox).not.toBeNull();
+  expect(replanBox).not.toBeNull();
+  expect(timeBox!.y).toBe(seedBox!.y);
+  expect(timeBox!.height).toBe(seedBox!.height);
+  expect(replanBox!.width).toBeCloseTo(seedBox!.x + seedBox!.width - timeBox!.x, 0);
   await page.getByTestId("field-name").fill("Sơ tán tầng 1");
   await page.getByTestId("field-runtime").selectOption("1.4.0");
   await page.getByTestId("field-time-limit").fill("600");
