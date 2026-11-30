@@ -55,17 +55,17 @@ export function V1ScenarioForm({ draft, issues, actions, catalog, rubricCatalog,
         ? <Alert tone="danger" title="Không tải được danh sách phiên bản ứng dụng" action={<Button type="button" size="sm" variant="secondary" onClick={catalog.reload}>Thử lại</Button>} />
         : versions.length === 0
           ? <Alert tone="warning" title="Chưa có phiên bản ứng dụng nào"><span data-testid="runtime-empty">Chưa có phiên bản ứng dụng nào được công bố nên chưa chọn được. Quản trị FET3D cần cấu hình thêm; trình soạn không tự tạo.</span></Alert>
-          : <Field label="Phiên bản ứng dụng" required error={at("$.runtimeVersion")} hint="Chọn từ danh sách hệ thống công bố; khả năng của đối tượng lấy theo phiên bản này.">
+          : <Field label="Phiên bản ứng dụng" required error={at("$.runtimeVersion")} help="Phiên bản ứng dụng quyết định đối tượng có thể thực hiện những thao tác nào.">
             {(props) => <Select {...props} data-testid="field-runtime" value={runtimeVersion} onChange={(event) => actions.setField(["runtimeVersion"], event.target.value || undefined, "Chọn phiên bản ứng dụng", false)}>
               <option value="">Chọn…</option>
               {runtimeVersion && !versions.includes(runtimeVersion) && <option value={runtimeVersion}>{runtimeVersion} (không có trong danh mục)</option>}
               {versions.map((version) => <option key={version} value={version}>{version}</option>)}
             </Select>}
           </Field>}
-      <div className="se-coord-grid">
-        <NumberField label="Thời gian tối đa" unit="giây" required hint={`Số nguyên ${LIMITS.timeLimit.min}–${LIMITS.timeLimit.max}.`} data-testid="field-time-limit" value={readNumberField(draft, "timeLimitSeconds")} error={at("$.timeLimitSeconds")} onCommit={(value) => actions.setField(["timeLimitSeconds"], value, "Sửa thời gian tối đa")} />
-        <NumberField label="Biến thể đám cháy" hint="Nhập một số bất kỳ, ví dụ 1, 2, 3. Cùng số thì lửa và khói lan giống nhau mỗi lần chơi; đổi số để có diễn biến khác. Để trống là biến thể 1." data-testid="field-seed" value={readNumberField(draft, "randomSeed")} error={at("$.randomSeed")} onCommit={(value) => actions.setField(["randomSeed"], value, "Sửa biến thể đám cháy")} />
-        <NumberField label="Tần suất tính lại đường thoát" unit="giây" hint={`Người trong tòa nhà và mũi tên chỉ đường cập nhật lối thoát sau mỗi khoảng này. Số nguyên ${LIMITS.replanInterval.min}–${LIMITS.replanInterval.max}.`} data-testid="field-replan" value={readNumberField(draft, "replanIntervalSeconds")} error={at("$.replanIntervalSeconds")} onCommit={(value) => actions.setField(["replanIntervalSeconds"], value, "Sửa tần suất tính lại đường thoát")} />
+      <div className="se-coord-grid se-aligned-field-grid se-scenario-settings">
+        <NumberField label="Thời gian tối đa" unit="giây" required help={`Nhập số nguyên từ ${LIMITS.timeLimit.min} đến ${LIMITS.timeLimit.max} giây.`} data-testid="field-time-limit" value={readNumberField(draft, "timeLimitSeconds")} error={at("$.timeLimitSeconds")} onCommit={(value) => actions.setField(["timeLimitSeconds"], value, "Sửa thời gian tối đa")} />
+        <NumberField label="Biến thể đám cháy" help="Cùng một số sẽ cho diễn biến lửa và khói giống nhau giữa các lượt. Đổi số để tạo diễn biến khác. Để trống sẽ dùng biến thể 1." data-testid="field-seed" value={readNumberField(draft, "randomSeed")} error={at("$.randomSeed")} onCommit={(value) => actions.setField(["randomSeed"], value, "Sửa biến thể đám cháy")} />
+        <NumberField label="Tần suất tính lại đường thoát" unit="giây" help={`Khoảng cách giữa hai lần cập nhật lối thoát cho người trong tòa nhà và mũi tên chỉ đường. Nhập số nguyên từ ${LIMITS.replanInterval.min} đến ${LIMITS.replanInterval.max} giây.`} data-testid="field-replan" value={readNumberField(draft, "replanIntervalSeconds")} error={at("$.replanIntervalSeconds")} onCommit={(value) => actions.setField(["replanIntervalSeconds"], value, "Sửa tần suất tính lại đường thoát")} />
       </div>
     </Group>
 
@@ -175,7 +175,7 @@ export function RubricGroup({ draft, issues, actions, catalog, pathPrefix = "$" 
             <div className="se-criterion-head"><strong>Tiêu chí {index + 1}</strong>
               <Button type="button" variant="ghost" size="icon" aria-label={`Xóa tiêu chí ${index + 1}`} onClick={() => actions.removeItem(["rubric", "criteria"], index, "Xóa tiêu chí")}><Trash2 size={16} aria-hidden="true" /></Button></div>
             {at(path) && <span className="ops-field-error" role="alert">{at(path)}</span>}
-            <div className="se-coord-grid se-criterion-grid">
+            <div className="se-coord-grid se-aligned-field-grid se-criterion-grid">
               {(at(`${path}.id`) || typeof c.id !== "string" || c.id === "") && <TextField label="Tên ngắn của tiêu chí" required hint="Hệ thống tự đặt khi thêm tiêu chí; chỉ sửa khi báo lỗi. Gồm chữ không dấu, số, _ . : -" value={typeof c.id === "string" ? c.id : ""} maxLength={view?.idMaxLength} error={at(`${path}.id`)} data-testid={`criterion-${index}-id`} onCommit={(value) => actions.setField(["rubric", "criteria", index, "id"], value, "Sửa tên ngắn của tiêu chí")} />}
               <Field label="Chỉ số chấm điểm" required error={at(`${path}.metric`)} help={(metric && metricHint(metric)) || "Chọn hành động hoặc kết quả cần chấm."}>
                 {(props) => <Select {...props} data-testid={`criterion-${index}-metric`} value={metric} onChange={(event) => actions.setField(["rubric", "criteria", index, "metric"], event.target.value || undefined, "Chọn chỉ số", false)}>
