@@ -185,8 +185,12 @@
 
 /* ───────── Form controls ───────── */
 .ops-field { display: grid; gap: 6px; min-width: 0; color: var(--muted); font-size: 13px; }
-.ops-field > label, .ops-field-label { color: var(--text); font-size: 13px; font-weight: 600; }
-.ops-field > label[data-required]::after { content: " *"; color: var(--danger); }
+.ops-field > label, .ops-field-heading > label, .ops-field-label { color: var(--text); font-size: 13px; font-weight: 600; }
+.ops-field > label[data-required]::after, .ops-field-heading > label[data-required]::after { content: " *"; color: var(--danger); }
+.ops-field-heading { display: flex; align-items: center; gap: 4px; min-height: 24px; }
+.ops-field-help { display: inline-grid; place-items: center; flex: 0 0 auto; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--dim); font-size: 13px; font-weight: 700; cursor: pointer; }
+.ops-field-help:is(:hover, :focus-visible, [aria-expanded="true"]) { background: var(--bg-soft); color: var(--text); }
+.ops-field-help:focus-visible { outline: 2px solid var(--ember); outline-offset: -2px; }
 .ops-field-hint { color: var(--dim); font-size: 12px; line-height: 1.5; }
 .ops-field-error { color: var(--danger); font-size: 12px; line-height: 1.5; }
 .ops-input { width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--bg-soft); color: var(--text); font: inherit; font-size: 14px; outline: 0; transition: border-color 150ms ease, box-shadow 150ms ease; }

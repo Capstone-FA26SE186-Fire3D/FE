@@ -21,6 +21,7 @@ kbd { display: inline-block; min-width: 18px; padding: 1px 5px; border: 1px soli
 /* ───────── Popover / tooltip / menu ───────── */
 .ops-popover { z-index: 70; min-width: 200px; max-width: min(420px, calc(100vw - 24px)); padding: 6px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface-raised); color: var(--text); box-shadow: var(--shadow-pop); outline: 0; transform-origin: var(--radix-popover-content-transform-origin); animation: ops-pop-in 160ms cubic-bezier(.2,.8,.2,1); }
 .ops-popover[data-state="closed"] { animation: ops-pop-out 120ms ease-in forwards; }
+.ops-popover.ops-field-help-content { min-width: 0; width: max-content; max-width: min(260px, calc(100vw - 24px)); padding: 8px 12px; font-size: 13px; line-height: 1.5; }
 @keyframes ops-pop-in { from { opacity: 0; transform: translateY(-4px) scale(.97); } }
 @keyframes ops-pop-out { to { opacity: 0; transform: translateY(-2px) scale(.98); } }
 .ops-tooltip { z-index: 90; max-width: 260px; padding: 6px 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface-raised); color: var(--text); font-size: 12px; line-height: 1.45; box-shadow: var(--shadow-pop); animation: ops-fade 120ms ease-out; }
