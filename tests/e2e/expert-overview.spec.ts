@@ -35,7 +35,7 @@ function seed(): ExpertReviewItem[] {
   ];
 }
 
-async function install(page: Page, reviews: ExpertReviewItem[], options: { failDecided?: boolean; approvedTotal?: number } = {}) {
+async function install(page: Page, reviews: ExpertReviewItem[], options: { failDecided?: boolean; shortApprovedFirstPage?: boolean } = {}) {
   const calls: string[] = [];
   const queries: URLSearchParams[] = [];
   await page.addInitScript((stored) => sessionStorage.setItem("fire3d-auth-tokens", JSON.stringify(stored)), { accessToken: "ops-access", refreshToken: "ops-refresh" });
@@ -50,8 +50,8 @@ async function install(page: Page, reviews: ExpertReviewItem[], options: { failD
     const pageNumber = Number(query.get("page") ?? 1);
     const all = reviews.filter((review) => review.status === status && ((query.get("assignee") ?? "me") === "all" || review.assigneeId === expert.id));
     const items = all.slice((pageNumber - 1) * pageSize, pageNumber * pageSize);
-    const totalCount = status === "Approved" && options.approvedTotal ? options.approvedTotal : all.length;
-    return route.fulfill({ json: { items: pageNumber === 1 || !options.approvedTotal ? items : [], totalCount, page: pageNumber, pageSize } });
+    const shortPage = options.shortApprovedFirstPage && status === "Approved" && pageNumber === 1;
+    return route.fulfill({ json: { items: shortPage ? items.slice(0, 3) : items, totalCount: all.length, page: pageNumber, pageSize } });
   });
   return { calls, queries };
 }
@@ -81,8 +81,22 @@ test("overview: tiles, my results and charts come from the review list; another 
   expect(decided.every((query) => query.get("assignee") === "all" && query.get("pageSize") === "100")).toBe(true);
 });
 
-test("overview: a decided list longer than one page is read page by page", async ({ page }) => {
-  const { queries } = await install(page, seed(), { approvedTotal: 150 });
+function pagedDecisions(): ExpertReviewItem[] {
+  const otherDecisions = Array.from({ length: 147 }, (_, index) =>
+    item(`other-${index}`, { status: "Approved", assigneeId: "expert-2", decidedAt: ago(12), decidedBy: "expert-2" }),
+  );
+  return [...otherDecisions, ...seed()];
+}
+
+test("overview: the count includes the specialist's decisions from page 2", async ({ page }) => {
+  const { queries } = await install(page, pagedDecisions());
+  await page.goto("/expert/overview");
+  await expect(page.getByTestId("expert-kpi-decided")).toContainText("3");
+  expect(queries.filter((query) => query.get("status") === "Approved").map((query) => query.get("page"))).toEqual(["1", "2"]);
+});
+
+test("overview: a short first page still uses the returned page size to plan reads", async ({ page }) => {
+  const { queries } = await install(page, pagedDecisions(), { shortApprovedFirstPage: true });
   await page.goto("/expert/overview");
   await expect(page.getByTestId("expert-kpi-decided")).toContainText("3");
   expect(queries.filter((query) => query.get("status") === "Approved").map((query) => query.get("page"))).toEqual(["1", "2"]);
