@@ -102,10 +102,11 @@
 .se-criteria { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
 .se-criterion { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-soft); }
 .se-criterion-head { display: flex; align-items: center; justify-content: space-between; }
-.se-criterion-grid { row-gap: 6px; }
-.se-criterion-grid > .ops-field { grid-row: span 3; grid-template-rows: subgrid; align-items: start; }
+.se-aligned-field-grid { row-gap: 6px; }
+.se-aligned-field-grid > .ops-field { grid-row: span 3; grid-template-rows: subgrid; align-items: start; }
+.se-scenario-settings > :last-child { grid-column: 1 / -1; }
 .se-criterion-grid > .ops-field:has([data-testid$="-id"]) { grid-column: 1 / -1; }
-.se-criterion-grid .ops-input { width: 100%; min-width: 0; }
+.se-aligned-field-grid .ops-input { width: 100%; min-width: 0; }
 .se-criterion-mandatory { display: flex; align-items: center; gap: 4px; }
 .se-check { display: flex; align-items: center; gap: 8px; min-height: 44px; align-self: end; color: var(--text); font-size: 13px; }
 .se-check input { width: 18px; height: 18px; accent-color: var(--ember); }
