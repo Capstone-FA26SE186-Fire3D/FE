@@ -84,7 +84,10 @@ test("account profile uses the latest ETags to update a user and its organizatio
   });
 
   await page.goto("/account");
-  await expect(page.getByRole("heading", { name: "Tài khoản của bạn" })).toBeVisible();
+  await expect(page).toHaveURL(/\/workspace\/profile\?tab=account$/);
+  await expect(page.getByRole("tab", { name: "Chi tiết tài khoản", selected: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Đổi mật khẩu", exact: true })).toBeVisible();
+  await expect(page.getByLabel("Tên tổ chức")).toHaveCount(0);
 
   await page.getByLabel("Họ và tên").fill("Nguyen Van B");
   await page.getByLabel("Số điện thoại").fill("+84908889999");
@@ -101,8 +104,12 @@ test("account profile uses the latest ETags to update a user and its organizatio
     },
   }]);
 
+  await page.getByRole("tab", { name: "Hồ sơ tổ chức" }).click();
+  await expect(page).toHaveURL(/\/workspace\/profile$/);
+  await expect(page.getByRole("tab", { name: "Hồ sơ tổ chức", selected: true })).toBeVisible();
+  await expect(page.getByLabel("Tên tổ chức")).toHaveValue("Fire3D Studio");
   await page.getByLabel("Tên tổ chức").fill("Fire3D Safety Studio");
-  await page.getByRole("button", { name: "Lưu hồ sơ tổ chức" }).click();
+  await page.getByRole("button", { name: "Lưu hồ sơ", exact: true }).click();
 
   await expect.poll(() => organizationUpdates).toEqual([{
     ifMatch: '"4"',

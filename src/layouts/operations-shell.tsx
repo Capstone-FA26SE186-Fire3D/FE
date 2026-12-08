@@ -139,7 +139,7 @@ function Shell({ area, children }: { area: OperationsArea; children: ReactNode }
         <CommandPaletteButton />
         {area.id === "organization" && <HelpTrigger />}
         <ThemeToggle />
-        <Link href={area.id === "organization" ? "/workspace/profile" : "/account"} prefetch={false} className="ops-user" title={user.email}><span className="ops-avatar" aria-hidden="true">{initials(user.fullName || user.email)}</span><span className="ops-user-name">{user.fullName || user.email}</span></Link>
+        <Link href={user.role === 1 ? routes.workspaceAccount : routes.account} prefetch={false} className="ops-user" title={user.email}><span className="ops-avatar" aria-hidden="true">{initials(user.fullName || user.email)}</span><span className="ops-user-name">{user.fullName || user.email}</span></Link>
       </header>
       <main id="ops-main" className="ops-main" tabIndex={-1}>
         <TopbarSlotContext.Provider value={crumbSlot}>
