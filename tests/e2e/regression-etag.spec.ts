@@ -41,7 +41,6 @@ async function openProfile(page: Page) {
   await page.route("**/api/organizations/me", (route) => org.handle(route));
   await page.goto("/account");
   await expect(page.getByLabel("Họ và tên")).toHaveValue("Nguyễn Văn A");
-  await expect(page.getByLabel("Tên tổ chức")).toHaveValue("Fire3D Studio");
   return { me, org };
 }
 
@@ -70,18 +69,20 @@ test.describe("412 on the account profile", () => {
 
   test("organization profile: same guarantees", async ({ page }) => {
     const { org } = await openProfile(page);
+    await page.getByRole("tab", { name: "Hồ sơ tổ chức" }).click();
+    await expect(page.getByLabel("Tên tổ chức")).toHaveValue("Fire3D Studio");
     await page.getByLabel("Tên tổ chức").fill("Tên tổ chức tôi gõ");
     org.otherEditor({ address: "Hà Nội, địa chỉ mới" });
 
-    await page.getByRole("button", { name: "Lưu hồ sơ tổ chức" }).click();
-    await expect(page.getByText("Hồ sơ đã thay đổi")).toBeVisible();
+    await page.getByRole("button", { name: "Lưu hồ sơ", exact: true }).click();
+    await expect(page.getByText("Hồ sơ đã được cập nhật ở nơi khác")).toBeVisible();
     await expect(page.getByLabel("Tên tổ chức")).toHaveValue("Tên tổ chức tôi gõ");
 
-    await page.getByRole("button", { name: "Tải bản mới nhất" }).first().click();
+    await page.getByRole("button", { name: "Tải bản mới", exact: true }).click();
     await expect(page.getByLabel("Tên tổ chức")).toHaveValue("Tên tổ chức tôi gõ");
-    await expect(page.getByLabel("Địa chỉ tổ chức")).toHaveValue("Hà Nội, địa chỉ mới");
+    await expect(page.getByLabel("Địa chỉ", { exact: true })).toHaveValue("Hà Nội, địa chỉ mới");
 
-    await page.getByRole("button", { name: "Lưu hồ sơ tổ chức" }).click();
+    await page.getByRole("button", { name: "Lưu hồ sơ", exact: true }).click();
     await expect(page.getByText("Đã lưu hồ sơ tổ chức")).toBeVisible();
     expect(org.state.patches[1].ifMatch).toBe('"5"');
     expect(org.state.record).toMatchObject({ name: "Tên tổ chức tôi gõ", address: "Hà Nội, địa chỉ mới" });

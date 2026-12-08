@@ -1,3 +1,5 @@
+const workspaceProfile = "/workspace/profile";
+
 export const routes = {
   home: "/",
   learn: "/learn",
@@ -35,7 +37,8 @@ export const routes = {
   workspaceIfc: "/workspace/ifc",
   workspaceAi: "/workspace/ai",
   workspaceSupport: "/workspace/support",
-  workspaceProfile: "/workspace/profile",
+  workspaceProfile,
+  workspaceAccount: `${workspaceProfile}?tab=account`,
 } as const;
 
 export type RouteKey = keyof typeof routes;
