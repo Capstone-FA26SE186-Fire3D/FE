@@ -5,5 +5,12 @@ import { SiteHeader } from "@/layouts/site-header";
 export const metadata: Metadata = { title: "Quên mật khẩu" };
 
 export default function ForgotPasswordPage() {
-  return <div className="site-shell"><SiteHeader /><main className="page-main"><div className="login-shell"><ForgotPasswordForm /></div></main></div>;
+  return (
+    <div className="flex min-h-dvh flex-col">
+      <SiteHeader />
+      <main className="grid flex-1 place-items-center px-4 py-8">
+        <ForgotPasswordForm />
+      </main>
+    </div>
+  );
 }

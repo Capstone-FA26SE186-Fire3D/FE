@@ -12,7 +12,7 @@ export function ForgotPasswordForm() {
 
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault(); setError(""); setMessage("");
-    try { await requestPasswordReset(email); setMessage("Đã gửi yêu cầu. Hãy kiểm tra kênh do quản trị viên FET3D hướng dẫn."); }
+    try { await requestPasswordReset(email); setMessage("Đã gửi yêu cầu."); }
     catch (cause) { setError(cause instanceof Error ? cause.message : "Không thể gửi yêu cầu. Vui lòng thử lại."); }
   };
 
@@ -21,7 +21,7 @@ export function ForgotPasswordForm() {
     <p className="text-[var(--muted)]">Nhập email tài khoản để bắt đầu khôi phục mật khẩu.</p>
     <label className="form-field">Email<input required type="email" autoComplete="email" value={email} onChange={event => setEmail(event.target.value)} /></label>
     <Button className="form-submit" type="submit" disabled={pending}>{pending ? "Đang gửi…" : "Gửi yêu cầu"}</Button>
-    {message && <p role="status">{message}</p>}
+    <span className="sr-only" role="status">{message}</span>
     {error && <p role="alert">{error}</p>}
   </form>;
 }
