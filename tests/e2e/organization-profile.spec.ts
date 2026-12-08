@@ -24,6 +24,8 @@ test("shows name, read-only slug, address and phone only (the API has no other f
   });
   await page.goto("/workspace/profile");
   await expect(page.getByRole("heading", { level: 1, name: "Hồ sơ tổ chức" })).toBeVisible();
+  await expect(page.getByRole("main").getByRole("button", { name: "Đăng xuất", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("complementary").getByRole("button", { name: "Đăng xuất", exact: true })).toBeVisible();
   await expect(page.getByLabel("Tên tổ chức")).toHaveValue("Trường ĐH Bách Khoa");
   await expect(page.getByLabel("Mã tổ chức (chỉ đọc)")).toHaveValue("bach-khoa");
   await expect(page.getByLabel("Mã tổ chức (chỉ đọc)")).toHaveAttribute("readonly", "");

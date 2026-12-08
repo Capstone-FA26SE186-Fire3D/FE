@@ -1,10 +1,8 @@
 "use client";
 
-import { LogOut } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Alert } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { routes } from "@/configs/routes";
@@ -13,7 +11,7 @@ import { useAuthSession } from "@/features/auth/auth-session";
 import { OrganizationProfile } from "./organization-profile";
 
 export function WorkspaceProfile() {
-  const { user, logout } = useAuthSession();
+  const { user } = useAuthSession();
   const params = useSearchParams();
   const activeTab = params.get("tab") === "account" ? "account" : "organization";
 
@@ -34,9 +32,6 @@ export function WorkspaceProfile() {
         <TabsContent value="organization"><OrganizationProfile /></TabsContent>
         <TabsContent value="account"><AccountProfile embedded /></TabsContent>
       </Tabs>
-      <div className="mt-4">
-        <Button variant="secondary" onClick={() => void logout()}><LogOut size={16} aria-hidden="true" />Đăng xuất</Button>
-      </div>
     </div>
   );
 }
