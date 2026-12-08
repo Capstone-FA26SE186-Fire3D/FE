@@ -126,17 +126,22 @@ export function GoogleLinkPanel({ accessToken, profile, onProfileChange, onReloa
     } finally { busy.current = false; setWorking(false); }
   };
 
-  const status = googleOnly ? "Chỉ đăng nhập bằng Google" : linked ? "Đã liên kết Google" : "Chưa liên kết Google";
   const alerts = <>
-    {!hasFirebaseAuthConfig && <Alert tone="info" title="Chưa bật đăng nhập Google">Trang này chưa bật đăng nhập Google nên chưa thể liên kết.</Alert>}
+    {(!linked || googleOnly) && !hasFirebaseAuthConfig && <Alert tone="info" title="Chưa bật đăng nhập Google">{googleOnly ? "Trang này chưa bật xác thực Google để đặt mật khẩu." : "Trang này chưa bật đăng nhập Google nên chưa thể liên kết."}</Alert>}
     {wait && <Alert tone="warning" title="Cần chờ trước khi thử lại">Có thể thử lại sau {wait.seconds} giây.</Alert>}
     {notice && <Alert tone="success" title="Đã kiểm tra">{notice}</Alert>}
     {problem && !problem.field && <Alert tone={problem.needsLogin ? "warning" : "danger"} title={problem.needsLogin ? "Cần đăng nhập lại" : "Không hoàn tất được"} action={problem.needsLogin ? <Button asChild size="sm" variant="secondary" className="mt-3"><Link href={routes.login}>Đăng nhập lại</Link></Button> : problem.reload ? <Button type="button" size="sm" variant="secondary" className="mt-3" onClick={onReload}>Tải lại hồ sơ</Button> : undefined}>{problem.message}</Alert>}
   </>;
 
-  return <Panel title="Đăng nhập bằng Google" description="Liên kết Google để đăng nhập nhanh hơn. Email, vai trò và quyền truy cập không thay đổi." data-testid="google-link-panel" bodyClassName="ops-stack">
-    <div><StatusBadge tone={linked ? "success" : "neutral"}>{status}</StatusBadge></div>
-    {linked && hasLocalLogin && <p className="ops-muted">Tài khoản này đã liên kết Google và có mật khẩu FET3D. Hiện chưa có thao tác hủy liên kết trong ứng dụng.</p>}
+  if (linked && hasLocalLogin) return notice || problem ? alerts : null;
+
+  return <Panel
+    title={googleOnly ? "Đặt mật khẩu FET3D" : "Đăng nhập bằng Google"}
+    description={googleOnly ? undefined : "Liên kết Google để đăng nhập nhanh hơn. Email, vai trò và quyền truy cập không thay đổi."}
+    data-testid="google-link-panel"
+    bodyClassName="ops-stack"
+  >
+    <div><StatusBadge tone={linked ? "success" : "neutral"}>{googleOnly ? "Chỉ đăng nhập bằng Google" : "Chưa liên kết Google"}</StatusBadge></div>
 
     {!linked && <form onSubmit={link} noValidate className="ops-stack" aria-label="Liên kết Google">
       <p className="ops-muted">Nhập mật khẩu hiện tại, sau đó xác thực tài khoản Google. Khi liên kết thành công, mọi phiên đăng nhập sẽ bị thu hồi và bạn đăng nhập lại.</p>
@@ -152,7 +157,5 @@ export function GoogleLinkPanel({ accessToken, profile, onProfileChange, onReloa
       {alerts}
       <div><Button type="submit" disabled={disabled}><GoogleIcon />{working ? "Đang xác thực…" : "Xác thực Google và đặt mật khẩu"}</Button></div>
     </form>}
-
-    {linked && hasLocalLogin && (problem || notice || !hasFirebaseAuthConfig) && alerts}
   </Panel>;
 }

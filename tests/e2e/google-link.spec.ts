@@ -199,9 +199,8 @@ test.describe("link Google", () => {
     server.user = { ...server.user, googleLinked: true };
     await identity(page, "uid-same");
     await submitLink(page);
-    await expect(panel(page).getByText("đã được liên kết từ trước")).toBeVisible();
-    await expect(panel(page).getByText("Đã liên kết Google").first()).toBeVisible();
-    await expect(panel(page).getByRole("button", { name: "Xác thực Google và liên kết" })).toHaveCount(0);
+    await expect(page.getByText("đã được liên kết từ trước")).toBeVisible();
+    await expect(panel(page)).toHaveCount(0);
     expect(await destinations(page)).toEqual([]);
     expect(await sessionTokens(page)).not.toBeNull();
   });
@@ -217,12 +216,13 @@ test.describe("link Google", () => {
     await expect(page.getByText("Bạn cần đăng nhập để xem trang này.")).toBeVisible();
   });
 
-  test("an already-linked account shows its status with no link form, and reload restores it from the server", async ({ page }) => {
+  test("an already-linked account hides the whole Google panel after loading and reloading", async ({ page }) => {
     await openProfile(page, { ...localUser, googleLinked: true });
-    await expect(panel(page).getByText("Đã liên kết Google").first()).toBeVisible();
-    await expect(panel(page).getByLabel("Mật khẩu hiện tại")).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Bảo mật" })).toBeVisible();
+    await expect(panel(page)).toHaveCount(0);
     await page.reload();
-    await expect(panel(page).getByText("Đã liên kết Google").first()).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Bảo mật" })).toBeVisible();
+    await expect(panel(page)).toHaveCount(0);
   });
 
   test("the panel stays hidden when the API does not report the link state", async ({ page }) => {
@@ -243,7 +243,8 @@ test.describe("first local password for a Google-only account", () => {
 
   test("replaces change-password with set-password, revokes sessions and routes to login", async ({ page }) => {
     const server = await openProfile(page, googleOnly);
-    await expect(panel(page).getByText("Chỉ đăng nhập bằng Google")).toBeVisible();
+    await expect(panel(page).getByRole("heading", { name: "Đặt mật khẩu FET3D" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Đăng nhập bằng Google" })).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Bảo mật" })).toHaveCount(0);
     await expect(page.getByLabel("Mật khẩu hiện tại")).toHaveCount(0);
     await identity(page, "uid-own");
@@ -269,7 +270,8 @@ test.describe("first local password for a Google-only account", () => {
     await identity(page, "uid-set");
     await submitPassword(page);
     await expect(page.getByRole("heading", { name: "Bảo mật" })).toBeVisible();
-    await expect(panel(page).getByText("Tài khoản đã có mật khẩu")).toBeVisible();
+    await expect(page.getByText("Tài khoản đã có mật khẩu")).toBeVisible();
+    await expect(panel(page)).toHaveCount(0);
     expect(await destinations(page)).toEqual([]);
     expect(await sessionTokens(page)).not.toBeNull();
   });
@@ -313,12 +315,18 @@ test.describe("layout on the real profile page", () => {
           await page.setViewportSize({ width, height: width < 768 ? 800 : 900 });
           await page.goto("/account");
           const section = page.getByTestId("google-link-panel");
-          await expect(section).toBeVisible();
-          await expect(section.getByText(label === "google-only" ? "Chỉ đăng nhập bằng Google" : label === "linked" ? "Đã liên kết Google" : "Chưa liên kết Google", { exact: true })).toBeVisible();
-          // The build may or may not carry a public Firebase config (.env): only when it does not, the Google button is locked with an explanation.
-          if (label !== "linked" && (await section.getByText("Chưa bật đăng nhập Google").count()) > 0) await expect(section.getByRole("button", { name: /Xác thực Google/ })).toBeDisabled();
+          if (label === "linked") {
+            const security = page.getByRole("heading", { name: "Bảo mật" });
+            await expect(security).toBeVisible();
+            await expect(section).toHaveCount(0);
+            await security.scrollIntoViewIfNeeded();
+          } else {
+            await expect(section.getByRole("heading", { name: label === "google-only" ? "Đặt mật khẩu FET3D" : "Đăng nhập bằng Google" })).toBeVisible();
+            // Without public Firebase config the Google action is disabled.
+            if ((await section.getByText("Chưa bật đăng nhập Google").count()) > 0) await expect(section.getByRole("button", { name: /Xác thực Google/ })).toBeDisabled();
+            await section.scrollIntoViewIfNeeded();
+          }
           expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-          await section.scrollIntoViewIfNeeded();
           await page.screenshot({ path: testInfo.outputPath(`google-${label}-${scheme}-${width}.png`) });
         });
       }
