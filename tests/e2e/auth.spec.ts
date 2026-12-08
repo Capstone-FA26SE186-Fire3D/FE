@@ -16,6 +16,61 @@ test("login screen uses a Fire3D password session and keeps Google optional", as
   await expect(page.getByRole("heading", { name: "Quên mật khẩu?" })).toBeVisible();
 });
 
+test("password recovery requests an email OTP and resets with the six-digit code", async ({ page }) => {
+  const email = "recovery@fire3d.test";
+  const requests: unknown[] = [];
+  const resets: unknown[] = [];
+  await page.route("**/api/auth/forgot-password", async (route) => {
+    requests.push(route.request().postDataJSON());
+    await route.fulfill({ status: 202, json: {} });
+  });
+  await page.route("**/api/auth/reset-password", async (route) => {
+    resets.push(route.request().postDataJSON());
+    if (resets.length === 1) {
+      await route.fulfill({ status: 400, json: { code: "INVALID_RESET_CODE" } });
+      return;
+    }
+    await route.fulfill({ status: 204 });
+  });
+
+  await page.goto("/forgot-password");
+  await page.getByLabel("Email", { exact: true }).fill(email);
+  await page.getByRole("button", { name: "Gửi mã OTP" }).click();
+  await expect(page.getByRole("heading", { name: "Đặt lại mật khẩu" })).toBeVisible();
+  expect(requests).toEqual([{ email }]);
+  await expect(page.getByRole("button", { name: /Gửi lại mã/ })).toBeDisabled();
+
+  const code = page.getByLabel("Mã OTP", { exact: true });
+  const password = page.getByLabel("Mật khẩu mới", { exact: true });
+  const confirmation = page.getByLabel("Xác nhận mật khẩu mới", { exact: true });
+  const submit = page.getByRole("button", { name: "Đặt lại mật khẩu", exact: true });
+  await code.fill("987654");
+  await password.fill("new-password");
+  await confirmation.fill("wrong-confirmation");
+  await submit.click();
+  await expect(page.getByRole("main").getByRole("alert")).toHaveText("Mật khẩu xác nhận chưa khớp.");
+  expect(resets).toEqual([]);
+
+  await confirmation.fill("new-password");
+  await submit.click();
+  await expect(page.getByRole("main").getByRole("alert")).toContainText("Mã OTP chưa đúng.");
+  await code.fill("012345");
+  await submit.click();
+  await expect(page.getByRole("heading", { name: "Đã đặt lại mật khẩu" })).toBeVisible();
+  expect(resets).toEqual([
+    { email, code: "987654", newPassword: "new-password" },
+    { email, code: "012345", newPassword: "new-password" },
+  ]);
+  await page.getByRole("main").getByRole("link", { name: "Đăng nhập", exact: true }).click();
+  await expect(page).toHaveURL(/\/login$/);
+});
+
+test("an old password reset link returns to the OTP request form", async ({ page }) => {
+  await page.goto("/reset-password?token=old-format");
+  await expect(page).toHaveURL(/\/forgot-password$/);
+  await expect(page.getByRole("heading", { name: "Quên mật khẩu?" })).toBeVisible();
+});
+
 test("password login posts credentials directly to the Fire3D API", async ({ page }) => {
   let payload: unknown;
 
