@@ -35,7 +35,7 @@ type AuthSessionContextValue = {
   endSession: () => void;
   register: (input: RegisterInput) => Promise<void>;
   requestPasswordReset: (email: string) => Promise<void>;
-  resetPassword: (token: string, newPassword: string) => Promise<void>;
+  resetPassword: (email: string, code: string, newPassword: string) => Promise<void>;
   updateUser: (user: AuthUser) => void;
 };
 
@@ -295,16 +295,23 @@ export function AuthSessionProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const resetPassword = useCallback(async (token: string, newPassword: string) => {
+  const endSession = useCallback(() => {
+    clearSession();
+    forgetAccountBoundData();
+    lastUserId.current = null;
+  }, [clearSession]);
+
+  const resetPassword = useCallback(async (email: string, code: string, newPassword: string) => {
     setPending(true);
     try {
-      await authApi.resetPassword(token, newPassword);
+      await authApi.resetPassword(email, code, newPassword);
+      if (user?.email.toLowerCase() === email.toLowerCase()) endSession();
     } catch (error) {
       throw new Error(toMessage(error));
     } finally {
       setPending(false);
     }
-  }, []);
+  }, [endSession, user]);
 
   const logout = useCallback(async () => {
     const token = accessToken;
@@ -319,12 +326,6 @@ export function AuthSessionProvider({ children }: { children: ReactNode }) {
       // A local logout must succeed even if an expired token is rejected by the API.
     }
   }, [accessToken, clearSession, router]);
-
-  const endSession = useCallback(() => {
-    clearSession();
-    forgetAccountBoundData();
-    lastUserId.current = null;
-  }, [clearSession]);
 
   const updateUser = useCallback((nextUser: AuthUser) => {
     setUser(nextUser);

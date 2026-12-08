@@ -187,8 +187,8 @@ export const authApi = {
   forgotPassword(email: string) {
     return apiClient.request<ForgotPasswordAccepted | undefined>("/api/auth/forgot-password", { method: "POST", json: { email } });
   },
-  resetPassword(token: string, newPassword: string) {
-    return apiClient.request<void>("/api/auth/reset-password", { method: "POST", json: { token, newPassword } });
+  resetPassword(email: string, code: string, newPassword: string) {
+    return apiClient.request<void>("/api/auth/reset-password", { method: "POST", json: { email, code, newPassword } });
   },
 };
 
