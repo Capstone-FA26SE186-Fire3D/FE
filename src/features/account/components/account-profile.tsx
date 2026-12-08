@@ -29,8 +29,7 @@ const supportedAvatarTypes = ["image/jpeg", "image/png", "image/webp"];
 const maxAvatarBytes = 5 * 1024 * 1024;
 
 type ProfileForm = { dob: string; fullName: string; gender: "" | `${UserGender}`; phoneNumber: string; username: string };
-type OrganizationForm = { address: string; name: string; phoneNumber: string };
-type FormKey = "profile" | "organization" | "avatar" | "password";
+type FormKey = "profile" | "avatar" | "password";
 type FormProblem = { message: string; fields: Record<string, string | undefined>; stale: boolean };
 
 function etagFrom(headers: Headers, revision?: number) {
@@ -45,10 +44,6 @@ function toProfileForm(user: AuthUser): ProfileForm {
     phoneNumber: user.phoneNumber ?? "",
     username: user.username ?? "",
   };
-}
-
-function toOrganizationForm(organization: OrganizationProfile): OrganizationForm {
-  return { address: organization.address ?? "", name: organization.name, phoneNumber: organization.phoneNumber ?? "" };
 }
 
 /** Turns an API failure into text shown next to the action that failed, plus per-field messages when the API sends them. */
@@ -71,18 +66,16 @@ function Avatar({ avatarUrl, initials }: { avatarUrl?: string | null; initials: 
   return <span style={{ ...frame, display: "grid", placeItems: "center", background: "var(--ember-soft)", color: "var(--ember)", fontWeight: 650 }} aria-hidden="true">{initials}</span>;
 }
 
-export function AccountProfile() {
+export function AccountProfile({ embedded = false }: { embedded?: boolean }) {
   const { accessToken, isAuthenticated, logout, ready, updateUser, user } = useAuthSession();
   const router = useRouter();
   const toast = useToast();
   const [profile, setProfile] = useState<AuthUser | null>(user);
   const [profileEtag, setProfileEtag] = useState<string | null>(null);
-  // The server values each form was last filled from; a field differs from it only if the user edited it.
-  const saved = useRef<{ profile: ProfileForm | null; organization: OrganizationForm | null }>({ profile: null, organization: null });
+  // Keep the last server values to distinguish edits from untouched fields.
+  const saved = useRef<ProfileForm | null>(null);
   const [profileForm, setProfileForm] = useState<ProfileForm>(() => user ? toProfileForm(user) : { dob: "", fullName: "", gender: "", phoneNumber: "", username: "" });
   const [organization, setOrganization] = useState<OrganizationProfile | null>(null);
-  const [organizationEtag, setOrganizationEtag] = useState<string | null>(null);
-  const [organizationForm, setOrganizationForm] = useState<OrganizationForm>({ address: "", name: "", phoneNumber: "" });
   const [problems, setProblems] = useState<Partial<Record<FormKey, FormProblem>>>({});
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -105,23 +98,17 @@ export function AccountProfile() {
       const profileResponse = await authApi.meWithMeta(accessToken);
       setProfile(profileResponse.data);
       const latestProfile = toProfileForm(profileResponse.data);
-      const profileBase = saved.current.profile;
-      saved.current.profile = latestProfile;
+      const profileBase = saved.current;
+      saved.current = latestProfile;
       setProfileForm((current) => (keepForms ? keepEdits(current, profileBase, latestProfile) : latestProfile));
       setProfileEtag(etagFrom(profileResponse.headers, profileResponse.data.profileRevision));
       updateUser(profileResponse.data);
       if (profileResponse.data.role !== 1) {
         setOrganization(null);
-        setOrganizationEtag(null);
         return;
       }
       const organizationResponse = await organizationsApi.getMine(accessToken);
       setOrganization(organizationResponse.data);
-      const latestOrganization = toOrganizationForm(organizationResponse.data);
-      const organizationBase = saved.current.organization;
-      saved.current.organization = latestOrganization;
-      setOrganizationForm((current) => (keepForms ? keepEdits(current, organizationBase, latestOrganization) : latestOrganization));
-      setOrganizationEtag(etagFrom(organizationResponse.headers, organizationResponse.data.profileRevision));
     } catch (cause) {
       setLoadError(describeApiError(cause, "Không tải được hồ sơ."));
     } finally {
@@ -132,7 +119,7 @@ export function AccountProfile() {
 
   useEffect(() => {
     // loadProfile changes with every token renewal; after the first load, keep what the user typed (same path as a 412).
-    const task = window.setTimeout(() => { void loadProfile(saved.current.profile !== null); }, 0);
+    const task = window.setTimeout(() => { void loadProfile(saved.current !== null); }, 0);
     return () => window.clearTimeout(task);
   }, [loadProfile]);
 
@@ -154,26 +141,10 @@ export function AccountProfile() {
         gender: profileForm.gender === "" ? null : Number(profileForm.gender) as UserGender,
         phoneNumber: profileForm.phoneNumber.trim() || null,
       });
-      saved.current.profile = toProfileForm(next.data);
+      saved.current = toProfileForm(next.data);
       setProfile(next.data); setProfileForm(toProfileForm(next.data)); setProfileEtag(etagFrom(next.headers, next.data.profileRevision)); updateUser(next.data);
       toast.notify({ tone: "success", title: "Đã lưu hồ sơ cá nhân" });
     } catch (cause) { setProblem("profile", problemOf(cause, ["fullName", "username", "dob", "gender", "phoneNumber"])); } finally { setBusy("profile", false); }
-  };
-
-  const saveOrganization = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!accessToken || !organizationEtag || saving.organization) return;
-    setBusy("organization", true); setProblem("organization");
-    try {
-      const next = await organizationsApi.updateMine(accessToken, organizationEtag, {
-        name: organizationForm.name.trim(),
-        address: organizationForm.address.trim() || null,
-        phoneNumber: organizationForm.phoneNumber.trim() || null,
-      });
-      saved.current.organization = toOrganizationForm(next.data);
-      setOrganization(next.data); setOrganizationForm(toOrganizationForm(next.data)); setOrganizationEtag(etagFrom(next.headers, next.data.profileRevision));
-      toast.notify({ tone: "success", title: "Đã lưu hồ sơ tổ chức" });
-    } catch (cause) { setProblem("organization", problemOf(cause, ["name", "address", "phoneNumber"])); } finally { setBusy("organization", false); }
   };
 
   const uploadAvatar = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -235,8 +206,8 @@ export function AccountProfile() {
   const avatarLocked = Boolean(saving.avatar) || !profileEtag;
   const fieldError = (key: FormKey, name: string) => problems[key]?.fields[name];
 
-  return <div style={{ maxWidth: 760 }}>
-    <PageHeader title="Tài khoản của bạn" description="Cập nhật thông tin cá nhân, tổ chức và bảo mật. Email, vai trò và quyền truy cập do FET3D quản lý." />
+  return <div style={embedded ? undefined : { maxWidth: 760 }}>
+    {!embedded && <PageHeader title="Tài khoản của bạn" description="Cập nhật thông tin cá nhân và bảo mật. Email, vai trò và quyền truy cập do FET3D quản lý." />}
     <div className="ops-stack">
       {loadError && <Alert tone="danger" title="Không tải được hồ sơ" action={<Button size="sm" variant="secondary" className="mt-3" onClick={() => void loadProfile()}>Thử lại</Button>}>{loadError}</Alert>}
 
@@ -275,18 +246,6 @@ export function AccountProfile() {
         </fieldset></form>
       </Panel>
 
-      {displayUser?.role === 1 && <Panel title="Hồ sơ tổ chức" description="Chỉ tài khoản của tổ chức này mới cập nhật được thông tin tổ chức.">
-        <form onSubmit={saveOrganization} noValidate className="ops-stack"><fieldset disabled={initialLoad} className="ops-fieldset" style={{ minWidth: 0 }}>
-          <div className="ops-form-grid">
-            <Field label="Tên tổ chức" required error={fieldError("organization", "name")} className="ops-span-all">{(p) => <Input {...p} required maxLength={200} value={organizationForm.name} onChange={(event) => setOrganizationForm((value) => ({ ...value, name: event.target.value }))} />}</Field>
-            <Field label="Địa chỉ tổ chức" error={fieldError("organization", "address")}>{(p) => <Input {...p} maxLength={500} value={organizationForm.address} onChange={(event) => setOrganizationForm((value) => ({ ...value, address: event.target.value }))} />}</Field>
-            <Field label="Điện thoại tổ chức" error={fieldError("organization", "phoneNumber")}>{(p) => <Input {...p} inputMode="tel" maxLength={30} value={organizationForm.phoneNumber} onChange={(event) => setOrganizationForm((value) => ({ ...value, phoneNumber: event.target.value }))} />}</Field>
-          </div>
-          {errorAlert("organization", true)}
-          <div><Button type="submit" disabled={saving.organization || loading || !organizationEtag}>{saving.organization ? "Đang lưu…" : "Lưu hồ sơ tổ chức"}</Button></div>
-        </fieldset></form>
-      </Panel>}
-
       {displayUser?.hasLocalLogin !== false && <Panel title="Bảo mật" description="Sau khi đổi mật khẩu, bạn sẽ bị đăng xuất khỏi mọi thiết bị và cần đăng nhập lại.">
         <form onSubmit={changePassword} noValidate className="ops-stack">
           <Field label="Mật khẩu hiện tại" required error={fieldError("password", "currentPassword")}>{(p) => <PasswordInput {...p} className="ops-input" visibilityLabel="mật khẩu hiện tại" autoComplete="current-password" required maxLength={128} value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} />}</Field>
@@ -299,7 +258,7 @@ export function AccountProfile() {
 
       {accessToken && displayUser && <GoogleLinkPanel accessToken={accessToken} profile={displayUser} onReload={() => { setProblem("password"); void loadProfile(true); }} onProfileChange={(next, etag) => { setProfile(next); setProfileEtag(etag ?? (next.profileRevision ? `"${next.profileRevision}"` : null)); updateUser(next); }} />}
 
-      <div><Button variant="secondary" onClick={() => void logout()}><LogOut size={16} aria-hidden="true" />Đăng xuất</Button></div>
+      {!embedded && <div><Button variant="secondary" onClick={() => void logout()}><LogOut size={16} aria-hidden="true" />Đăng xuất</Button></div>}
     </div>
   </div>;
 }

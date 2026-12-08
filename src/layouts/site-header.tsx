@@ -61,7 +61,7 @@ export function SiteHeader() {
               <p className="account-popover-name">{displayName}</p>
               <p className="account-popover-email">{user.email}</p>
               <Link href={dashboardHref} role="menuitem" onClick={() => setAccountOpen(false)}><Iconsax name="user" size={16} /> Không gian của tôi</Link>
-              <Link href={routes.account} role="menuitem" onClick={() => setAccountOpen(false)}><Iconsax name="user" size={16} /> Chi tiết tài khoản</Link>
+              <Link href={user.role === 1 ? routes.workspaceAccount : routes.account} role="menuitem" onClick={() => setAccountOpen(false)}><Iconsax name="user" size={16} /> Chi tiết tài khoản</Link>
               <button type="button" role="menuitem" onClick={() => { setAccountOpen(false); void logout(); }}><Iconsax name="logout" size={16} /> Đăng xuất</button>
             </div>}
           </div>

@@ -1,18 +1,15 @@
 "use client";
 
-import { LogOut, RefreshCw } from "lucide-react";
-import Link from "next/link";
+import { RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError } from "@/api";
 import { describeApiError } from "@/api/describe-error";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
-import { PageHeader } from "@/components/ui/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SubmitButton, LoadingBlock } from "@/components/ui/spinner";
 import { useToast } from "@/components/ui/toast";
-import { routes } from "@/configs/routes";
 import { useAuthSession } from "@/features/auth/auth-session";
 import { keepEdits } from "@/utils/keep-edits";
 import { organizationsApi } from "../api";
@@ -44,7 +41,7 @@ function problemOf(error: unknown): Problem {
  * reloads the newer record under them (`keepEdits`), like the account profile.
  */
 export function OrganizationProfile() {
-  const { accessToken, logout, ready, user } = useAuthSession();
+  const { accessToken, ready, user } = useAuthSession();
   const toast = useToast();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [etag, setEtag] = useState<string | null>(null);
@@ -110,14 +107,13 @@ export function OrganizationProfile() {
   };
 
   if (!ready) return <LoadingBlock label="Đang kiểm tra phiên đăng nhập…" />;
-  if (!allowed) return <Alert tone="danger" title="Không có quyền truy cập">Hồ sơ tổ chức dành cho tài khoản tổ chức. Tài khoản cá nhân nằm ở <Link href={routes.account}>Tài khoản của bạn</Link>.</Alert>;
+  if (!allowed) return <Alert tone="danger" title="Không có quyền truy cập">Hồ sơ tổ chức dành cho tài khoản tổ chức.</Alert>;
 
   const locked = loading && !profile;
   const dirty = savedForm !== null && (form.name !== savedForm.name || form.address !== savedForm.address || form.phoneNumber !== savedForm.phoneNumber);
   const reset = () => { if (savedForm) setForm(savedForm); setProblem(null); };
 
   return <div className="org org-profile">
-    <PageHeader eyebrow="Quản lý" title="Hồ sơ tổ chức" description="Thông tin hiển thị cho đội vận hành và trên hóa đơn báo giá." breadcrumbs={[{ label: "Hồ sơ tổ chức" }]} />
     {loadError && <Alert tone="danger" className="mb-4" title="Không tải được hồ sơ tổ chức" action={<Button size="sm" variant="secondary" className="mt-3" onClick={() => void load()}>Thử lại</Button>}>{loadError}</Alert>}
     <div className="org-stack">
       {problem && <Alert tone={problem.stale ? "warning" : "danger"} title={problem.stale ? "Hồ sơ đã được cập nhật ở nơi khác" : "Không thể lưu thay đổi"} action={problem.stale ? <div className="ops-actions" style={{ marginTop: 10 }}>
@@ -141,8 +137,6 @@ export function OrganizationProfile() {
           </div>
         </form>}
       </section>
-      <p className="org-card-sub" style={{ margin: 0 }}>Đổi mật khẩu, ảnh đại diện hoặc liên kết Google nằm ở <Link href={routes.account}>Tài khoản của bạn</Link>.</p>
-      <div><Button variant="secondary" onClick={() => void logout()}><LogOut size={16} aria-hidden="true" />Đăng xuất</Button></div>
     </div>
   </div>;
 }
