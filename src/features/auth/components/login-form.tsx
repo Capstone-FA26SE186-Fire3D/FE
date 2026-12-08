@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { CircleAlert } from "lucide-react";
@@ -9,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { LoadingBlock } from "@/components/ui/spinner";
 import { PasswordInput } from "@/components/ui/password-input";
 import { hasFirebaseAuthConfig } from "@/configs/env";
+import { routes } from "@/configs/routes";
 import { authApi, firstLoginChallengeOf } from "../api";
 import { useAuthSession } from "../auth-session";
 import { postLoginRoute } from "../redirect";
@@ -370,6 +372,7 @@ export function LoginForm() {
       {!googleOnboarding && <>
       <label className="form-field">Email<input required type="email" maxLength={254} value={email} onChange={(event) => changeEmail(event.target.value)} autoComplete="email" aria-invalid={!!fieldErrors.email} /> <FieldError message={fieldErrors.email} /></label>
       <label className="form-field">Mật khẩu<PasswordInput visibilityLabel="mật khẩu" required minLength={mode === "register" ? 6 : undefined} maxLength={128} value={password} onChange={(event) => setPassword(event.target.value)} autoComplete={mode === "login" ? "current-password" : "new-password"} aria-invalid={!!fieldErrors.password} aria-label="Mật khẩu" /> <FieldError message={fieldErrors.password} /></label>
+      {mode === "login" && <Link className="justify-self-end text-sm underline" href={routes.forgotPassword}>Quên mật khẩu?</Link>}
       {mode === "register" && <label className="form-field">Xác nhận mật khẩu<PasswordInput visibilityLabel="xác nhận mật khẩu" required minLength={6} maxLength={128} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} autoComplete="new-password" aria-invalid={!!fieldErrors.confirmpassword} aria-label="Xác nhận mật khẩu" /> <FieldError message={fieldErrors.confirmpassword} /></label>}
       </>}
       </fieldset>

@@ -11,6 +11,9 @@ test("login screen uses a Fire3D password session and keeps Google optional", as
   await expect(page.getByText("Đăng nhập FET3D")).toBeVisible();
   await expect(page.getByText("Tài khoản trải nghiệm")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Tiếp tục với Google" })).toBeVisible();
+  await page.getByRole("link", { name: "Quên mật khẩu?" }).click();
+  await expect(page).toHaveURL(/\/forgot-password$/);
+  await expect(page.getByRole("heading", { name: "Quên mật khẩu?" })).toBeVisible();
 });
 
 test("password login posts credentials directly to the Fire3D API", async ({ page }) => {
