@@ -41,7 +41,8 @@ const isWhole = (value: string) => /^\d+$/.test(value.trim());
 /** Smallest bank transfer PayOS accepts; a quote below it can never be paid (UAT 27/11, BE#241). */
 const MIN_TOTAL_VND = 2000;
 /** Acceptance deadline must close this long before the earliest service start, so a payment credited a few seconds late still activates. */
-const START_MARGIN_MS = 15 * 60_000;
+const START_MARGIN_MINUTES = 5;
+const START_MARGIN_MS = START_MARGIN_MINUTES * 60_000;
 
 function policyLabel(policy: QuotaPolicy) {
   return `${quotaUnitLabel(policy.quotaUnit)} · áp dụng từ ${formatDateTime(policy.effectiveFrom)}`;
@@ -52,7 +53,7 @@ function policyLabel(policy: QuotaPolicy) {
  * service start (New; Renewal may continue the committed period); Upgrade lines need effective time, the new
  * learner limit and the one-time fee; a top-up needs the policy, quota units, amount and interval. Totals shown
  * afterwards are the BE's; the form only previews subtotal − discount (or top-up amount) + tax to refuse a total below
- * the 2.000 ₫ bank minimum, and refuses a deadline closer than 15 minutes to the earliest start (BE#241).
+ * the 2.000 ₫ bank minimum, and refuses a deadline too close to the earliest start (BE#241).
  */
 function IssueForm({ accessToken, quotation, etag, onIssued, onStale }: { accessToken: string; quotation: Quotation; etag: string | null; onIssued: (next: WithEtag<Quotation>) => void; onStale: () => void }) {
   const toast = useToast();
@@ -107,7 +108,7 @@ function IssueForm({ accessToken, quotation, etag, onIssued, onStale }: { access
     if (!iso || new Date(iso) <= new Date()) found.validUntil = "Chọn thời hạn chấp nhận trong tương lai.";
     else {
       const earliest = earliestStart();
-      if (earliest !== null && new Date(iso).getTime() > earliest - START_MARGIN_MS) found.validUntil = `Hạn chấp nhận phải sớm hơn ngày bắt đầu sớm nhất ít nhất 15 phút (muộn nhất ${formatDateTime(new Date(earliest - START_MARGIN_MS).toISOString())}), để khoản thanh toán đến trễ vài giây vẫn kích hoạt được.`;
+      if (earliest !== null && new Date(iso).getTime() > earliest - START_MARGIN_MS) found.validUntil = `Hạn chấp nhận phải sớm hơn ngày bắt đầu sớm nhất ít nhất ${START_MARGIN_MINUTES} phút (muộn nhất ${formatDateTime(new Date(earliest - START_MARGIN_MS).toISOString())}), để khoản thanh toán đến trễ vài giây vẫn kích hoạt được.`;
     }
 
     const input: IssueQuotationInput = { taxAmount: Number(tax), terms: terms.trim(), validUntil: iso as string };
@@ -118,9 +119,9 @@ function IssueForm({ accessToken, quotation, etag, onIssued, onStale }: { access
       if (!isWhole(topUp.quotaUnits) || Number(topUp.quotaUnits) < 1) found.topUpUnits = "Số lượng hạn mức là số nguyên lớn hơn 0.";
       if (!isWhole(topUp.amount) || Number(topUp.amount) < 1) found.topUpAmount = "Số tiền là số nguyên VND lớn hơn 0.";
       if (!startsAt) found.topUpStart = "Chọn thời điểm bắt đầu hiệu lực hạn mức.";
-      // BE#241: the top-up also starts at least 15 minutes after the payment deadline.
+      // Top-ups use the same minimum gap as service periods.
       else if (iso && new Date(startsAt).getTime() < new Date(iso).getTime() + START_MARGIN_MS)
-        found.topUpStart = `Hiệu lực phải bắt đầu sau hạn chấp nhận ít nhất 15 phút (sớm nhất ${formatDateTime(new Date(new Date(iso).getTime() + START_MARGIN_MS).toISOString())}).`;
+        found.topUpStart = `Hiệu lực phải bắt đầu sau hạn chấp nhận ít nhất ${START_MARGIN_MINUTES} phút (sớm nhất ${formatDateTime(new Date(new Date(iso).getTime() + START_MARGIN_MS).toISOString())}).`;
       if (!endsAt || (startsAt && new Date(endsAt) <= new Date(startsAt))) found.topUpEnd = "Thời điểm kết thúc phải sau thời điểm bắt đầu.";
       if (!Object.keys(found).length) input.topUp = { policyVersionId: topUp.policyVersionId, quotaUnits: Number(topUp.quotaUnits), amount: Number(topUp.amount), startsAt: startsAt as string, endsAt: endsAt as string };
     } else {
@@ -176,7 +177,7 @@ function IssueForm({ accessToken, quotation, etag, onIssued, onStale }: { access
         <Field label="Chính sách hạn mức" required error={errors.topUpPolicy}>{(p) => policyPick(p, "Chính sách hạn mức", topUp.policyVersionId, (value) => setTopUp({ ...topUp, policyVersionId: value }))}</Field>
         <Field label="Số lượng hạn mức cấp" required error={errors.topUpUnits}>{(p) => <Input {...p} inputMode="numeric" value={topUp.quotaUnits} onChange={(event) => setTopUp({ ...topUp, quotaUnits: event.target.value })} />}</Field>
         <Field label="Số tiền (VND)" required error={errors.topUpAmount}>{(p) => <Input {...p} inputMode="numeric" value={topUp.amount} onChange={(event) => setTopUp({ ...topUp, amount: event.target.value })} />}</Field>
-        <Field label="Hiệu lực từ" required error={errors.topUpStart} hint="Sau hạn chấp nhận ít nhất 15 phút.">{(p) => <Input {...p} type="datetime-local" value={topUp.startsAt} onChange={(event) => setTopUp({ ...topUp, startsAt: event.target.value })} />}</Field>
+        <Field label="Hiệu lực từ" required error={errors.topUpStart} hint={`Sau hạn chấp nhận ít nhất ${START_MARGIN_MINUTES} phút.`}>{(p) => <Input {...p} type="datetime-local" value={topUp.startsAt} onChange={(event) => setTopUp({ ...topUp, startsAt: event.target.value })} />}</Field>
         <Field label="Hiệu lực đến" required error={errors.topUpEnd}>{(p) => <Input {...p} type="datetime-local" value={topUp.endsAt} onChange={(event) => setTopUp({ ...topUp, endsAt: event.target.value })} />}</Field>
       </div>
     </fieldset> : quotation.items.map((item) => {
@@ -199,7 +200,7 @@ function IssueForm({ accessToken, quotation, etag, onIssued, onStale }: { access
     <fieldset className="ops-fieldset"><legend>Giá và điều khoản</legend>
       <div className="ops-form-grid">
         <Field label="Thuế (VND)" required error={errors.taxAmount}>{(p) => <Input {...p} inputMode="numeric" value={tax} onChange={(event) => setTax(event.target.value)} />}</Field>
-        <Field label="Hạn chấp nhận" required error={errors.validUntil} hint="Theo giờ địa phương; sớm hơn ngày bắt đầu sớm nhất ít nhất 15 phút.">{(p) => <Input {...p} type="datetime-local" value={validUntil} onChange={(event) => setValidUntil(event.target.value)} />}</Field>
+        <Field label="Hạn chấp nhận" required error={errors.validUntil} hint={`Theo giờ địa phương; sớm hơn ngày bắt đầu sớm nhất ít nhất ${START_MARGIN_MINUTES} phút.`}>{(p) => <Input {...p} type="datetime-local" value={validUntil} onChange={(event) => setValidUntil(event.target.value)} />}</Field>
         <Field label="Điều khoản" required className="ops-span-all" error={errors.terms}>{(p) => <Textarea {...p} maxLength={10000} value={terms} onChange={(event) => setTerms(event.target.value)} />}</Field>
       </div>
     </fieldset>
