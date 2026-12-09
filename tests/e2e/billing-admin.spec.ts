@@ -249,19 +249,19 @@ test.describe("admin commerce (mock)", () => {
     expect(issues[0].body).toMatchObject({ taxAmount: 800 });
   });
 
-  test("issue refuses an acceptance deadline less than 15 minutes before the earliest service start", async ({ page }) => {
+  test("issue refuses an acceptance deadline less than 5 minutes before the earliest service start", async ({ page }) => {
     const mock = newMock();
     await signIn(page, admin);
     await mockBilling(page, mock);
     await page.goto(`/admin/commerce?tab=quotes&quotation=${ids.quoteDraft}`);
     await page.getByLabel("Điều khoản").fill("Điều khoản thử");
     await page.getByLabel("Bắt đầu dịch vụ").fill("2027-01-05T08:00");
-    await page.getByLabel("Hạn chấp nhận").fill("2027-01-05T08:00");
+    await page.getByLabel("Hạn chấp nhận").fill("2027-01-05T07:56");
     await page.getByRole("button", { name: "Phát hành báo giá" }).click();
-    await expect(page.getByText(/Hạn chấp nhận phải sớm hơn ngày bắt đầu sớm nhất ít nhất 15 phút \(muộn nhất .+\), để khoản thanh toán đến trễ vài giây vẫn kích hoạt được\./)).toBeVisible();
+    await expect(page.getByText(/Hạn chấp nhận phải sớm hơn ngày bắt đầu sớm nhất ít nhất 5 phút \(muộn nhất .+\), để khoản thanh toán đến trễ vài giây vẫn kích hoạt được\./)).toBeVisible();
     expect(callsTo(mock, "POST", `/api/admin/quotations/${ids.quoteDraft}/issue`)).toHaveLength(0);
-    // Exactly 15 minutes earlier is accepted.
-    await page.getByLabel("Hạn chấp nhận").fill("2027-01-05T07:45");
+    // Exactly 5 minutes earlier is accepted.
+    await page.getByLabel("Hạn chấp nhận").fill("2027-01-05T07:55");
     await page.getByRole("button", { name: "Phát hành báo giá" }).click();
     await expect(page.getByTestId("quotation-total")).toBeVisible();
     expect(callsTo(mock, "POST", `/api/admin/quotations/${ids.quoteDraft}/issue`)).toHaveLength(1);
