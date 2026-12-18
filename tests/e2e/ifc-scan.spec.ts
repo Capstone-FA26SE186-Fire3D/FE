@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { resolve } from "node:path";
 import { buildIfcGeometry, releaseIfcBinding } from "../../src/features/ifc-scan/ifc-loader";
 import { buildSceneScan, buildScenarioSuggestion, categorizeIfcType, classifyIfcType } from "../../src/features/ifc-scan/scan-suggestions";
 
@@ -84,4 +85,14 @@ test("serves the IFC WebAssembly asset and rejects a non-IFC file", async ({ pag
     buffer: Buffer.from("not an IFC model"),
   });
   await expect(page.getByText("Hãy chọn một tệp IFC (.ifc) không rỗng.")).toBeVisible();
+});
+
+test("synthetic one stair and two flights visibly counts one stair while retaining anchors", async ({ page }) => {
+  await page.goto("/demo/ifc");
+  await page.getByLabel("Chọn tệp IFC").setInputFiles(resolve("tests/fixtures/ifc/review3-one-stair.ifc"));
+  const inventory = page.getByRole("button", { name: "Cầu thang 1", exact: true });
+  await expect(inventory).toBeVisible({ timeout: 30000 });
+  await expect(page.getByText(/1 cầu thang · 2 vế thang · 1 dốc/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Cửa (chưa xác nhận lối thoát) 3", exact: true })).toBeVisible();
+  await page.screenshot({ path: ".codex/local/review3-browser-ifc-source-counts.png", fullPage: true });
 });

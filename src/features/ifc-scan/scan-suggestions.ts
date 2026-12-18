@@ -69,5 +69,11 @@ export function buildSceneScan(fileName: string, schema: string, elements: IfcSc
   const inventory: Record<IfcElementKind, number> = { storey: 0, wall: 0, exit: 0, stair: 0, room: 0, other: 0 };
   for (const element of elements) inventory[element.kind] += 1;
 
-  return { fileName, schema, elements, inventory, suggestion: buildScenarioSuggestion(elements) };
+  const sourceCounts = { stairs: 0, stairFlights: 0, ramps: 0, rampFlights: 0 };
+  const keys = { IFCSTAIR: "stairs", IFCSTAIRFLIGHT: "stairFlights", IFCRAMP: "ramps", IFCRAMPFLIGHT: "rampFlights" } as const;
+  for (const element of elements) {
+    const key = keys[element.typeName.toUpperCase() as keyof typeof keys];
+    if (key) sourceCounts[key] += 1;
+  }
+  return { fileName, schema, elements, inventory, sourceCounts, suggestion: buildScenarioSuggestion(elements) };
 }

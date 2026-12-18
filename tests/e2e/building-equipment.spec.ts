@@ -42,7 +42,10 @@ async function setup(page: Page, state: State, issues: unknown[] = []) {
   await page.route("**/api/buildings/building-1", (route) => route.fulfill({ json: building, headers: { ...EXPOSED, ETag: '"3"' } }));
   await page.route("**/api/buildings/building-1/revisions?*", (route) => route.fulfill({ json: page1([revision(state.status)]) }));
   await page.route("**/api/buildings/building-1/scenarios?*", (route) => route.fulfill({ json: page1([]) }));
-  await page.route("**/api/revisions/*/processing-jobs?*", (route) => route.fulfill({ json: page1([]) }));
+  const geometryJob = { id: "job-1", revisionId: "rev-1", sourceDocumentId: "source", scenarioVersionId: null, kind: "Geometry", status: "Succeeded", createdAt: "2026-10-02T00:00:00Z" };
+  await page.route("**/api/revisions/*/processing-jobs?*", (route) => route.fulfill({ json: page1(issues.length ? [geometryJob] : []) }));
+  await page.route("**/api/processing-jobs/job-1", (route) => route.fulfill({ json: { job: geometryJob, inputHash: "a".repeat(64), currentAttemptId: "att-1", currentAttempt: { id: "att-1", attemptNumber: 1, status: "Succeeded", toolchainVersion: "synthetic/1", startedAt: "2026-10-02T00:00:00Z", finishedAt: "2026-10-02T00:00:00Z", outputHash: null } } }));
+  await page.route("**/api/processing-jobs/job-1/qa?*", (route) => route.fulfill({ json: { jobId: "job-1", currentAttemptId: "att-1", validationRuns: page1([{ id: "run-1", revisionId: "rev-1", processingJobId: "job-1", processingAttemptId: "att-1", scope: "Geometry", status: "Passed", createdAt: "2026-10-02T00:00:00Z" }]) } }));
   await page.route("**/api/revisions/*/issues?*", (route) => route.fulfill({ json: page1(issues) }));
   for (const part of ["processing-logs", "artifacts", "bim-facts"]) await page.route(`**/api/revisions/*/${part}?*`, (route) => route.fulfill({ json: page1([]) }));
   await page.route("**/api/revisions/*/annotations", (route) => route.fulfill({ json: { revisionId: "rev-1", id: null, version: 0, data: { items: [] }, provenance: null, createdBy: null, createdAt: null } }));
@@ -146,7 +149,7 @@ test.describe("IFC equipment candidates", () => {
     // Highlighting switches to the "Preview 3D" sub-tab; clearing lives in the viewer's floating toolbar.
     await row.getByTestId("issue-highlight").click();
     await expect(page).toHaveURL(/sub=preview/);
-    await expect(page.getByTestId("preview-highlight-ids")).toHaveText("Đang đánh dấu 2 cấu kiện");
+    await expect(page.getByTestId("preview-highlight-ids")).toContainText("Yêu cầu đánh dấu 2 mã cấu kiện");
     await page.getByRole("toolbar", { name: "Thao tác xem trước 3D" }).getByRole("button", { name: "Bỏ đánh dấu cấu kiện" }).click();
     await expect(page.getByTestId("preview-highlight-ids")).toHaveCount(0);
   });

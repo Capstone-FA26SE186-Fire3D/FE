@@ -120,17 +120,20 @@ export function useIfcUploadFlow({ accessToken, buildingId, onRevisionChanged }:
         session: session.current,
         signal: abort.signal,
         onStage: (stage) => {
+          if (abort.signal.aborted) return;
           failedStep = stageToStep[stage];
           setCompleted((count) => Math.max(count, stageToStep[stage]));
           if (stage === "complete") setProgress(null);
         },
         onProgress: ({ stage, loaded, total }) => {
+          if (abort.signal.aborted) return;
           if (stage === "hash" || stage === "upload") setProgress({ stage, fraction: total > 0 ? loaded / total : 1 });
         },
         // Same payload → same key, so retries after a timeout/lost response/URL expiry replay the same upload intent.
         initiate: (input) => buildingsApi.initiateUpload(accessToken, buildingId, input, initiateKey.keyFor({ buildingId, ...input })),
         finalize: (id, input) => buildingsApi.finalizeUpload(accessToken, id, input),
       });
+      if (abort.signal.aborted) throw new DOMException("Aborted", "AbortError");
       initiateKey.done();
       setRevisionId(uploaded.revisionId);
       setCompleted(4);
@@ -139,18 +142,18 @@ export function useIfcUploadFlow({ accessToken, buildingId, onRevisionChanged }:
 
       failedStep = 4;
       const accepted = await buildingsApi.processRevision(accessToken, uploaded.revisionId, processKey.keyFor({ revisionId: uploaded.revisionId }));
+      if (abort.signal.aborted) throw new DOMException("Aborted", "AbortError");
       processKey.done();
       setJobId(accepted.jobId);
       setCompleted(5);
       setStatus("done");
       callback.current(uploaded.revisionId, "processing", accepted.jobId);
     } catch (cause) {
-      if (isAbortError(cause)) {
+      if (abort.signal.aborted || isAbortError(cause)) {
         setStatus("idle");
         setProgress(null);
-        setNotice("Đã hủy. Chưa có gì được lưu trên máy chủ; bạn có thể bắt đầu lại.");
-        setCompleted(1);
-        session.current = { sha256Hash: session.current.sha256Hash };
+        setNotice(session.current.uploaded ? "Đã dừng theo dõi. Tệp đã tải lên kho lưu trữ; thử lại để tiếp tục xác nhận và xử lý." : "Đã hủy. Có thể thử lại yêu cầu tải tệp đang chọn.");
+        setCompleted(session.current.completed ? 4 : session.current.uploaded ? 3 : 1);
         return;
       }
       const classified = failedStep >= 4
@@ -175,8 +178,7 @@ export function useIfcUploadFlow({ accessToken, buildingId, onRevisionChanged }:
       });
       setStatus("error");
     } finally {
-      running.current = false;
-      controller.current = null;
+      if (controller.current === abort) { running.current = false; controller.current = null; }
     }
   }, [accessToken, buildingId, file, initiateKey, processKey, versionLabel]);
 

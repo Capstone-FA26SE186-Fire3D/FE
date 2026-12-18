@@ -61,20 +61,8 @@ function disposeModel(root: THREE.Object3D) {
 type ViewerStatus = "loading" | "ready" | "error" | "context-lost";
 type Rig = { setTheme: (theme: ResolvedTheme) => void; setHighlight: (ids: string[]) => number; skipBuild: () => void; replayBuild: () => void };
 
-/** GlobalId → glTF node names from `semanticMapping` (`[{ ifcGlobalId, nodeId }]`); a node named after the GlobalId also counts. */
-export function nodeNamesFor(ids: string[], semanticMapping: unknown): Set<string> {
-  const names = new Set<string>(ids);
-  if (Array.isArray(semanticMapping)) {
-    const wanted = new Set(ids);
-    for (const entry of semanticMapping) {
-      if (entry && typeof entry === "object") {
-        const row = entry as Record<string, unknown>;
-        if (typeof row.ifcGlobalId === "string" && wanted.has(row.ifcGlobalId) && typeof row.nodeId === "string") names.add(row.nodeId);
-      }
-    }
-  }
-  return names;
-}
+import { nodeNamesFor } from "../runtime-preview-highlights";
+export { nodeNamesFor } from "../runtime-preview-highlights";
 
 const HIGHLIGHT = 0xff7a1a;
 

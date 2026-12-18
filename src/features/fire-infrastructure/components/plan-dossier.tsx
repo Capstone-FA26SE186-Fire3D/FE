@@ -31,7 +31,7 @@ function ItemList({ items, empty }: { items: DossierItem[]; empty: string }) {
  * shortcut: sections do not open the 3D model yet; add the links when the preview can focus an item by id.
  */
 export function PlanDossierView({ accessToken, buildingId }: { accessToken: string; buildingId: string }) {
-  const query = useAsyncData(`plan-dossier:${buildingId}`, (signal) => planDossierApi.get(accessToken, buildingId, signal), Boolean(accessToken));
+  const query = useAsyncData(`plan-dossier:${accessToken}:${buildingId}`, (signal) => planDossierApi.get(accessToken, buildingId, signal), Boolean(accessToken), { keepPrevious: false });
   if (query.loading && !query.data) return <div role="status" aria-label="Đang tải hồ sơ phương án"><SkeletonDetail rows={6} /></div>;
   if (!query.data) return <Alert tone="danger" title="Không tải được hồ sơ phương án" action={<Button size="sm" variant="secondary" className="mt-3" onClick={query.reload}>Thử lại</Button>} />;
 
@@ -41,6 +41,7 @@ export function PlanDossierView({ accessToken, buildingId }: { accessToken: stri
   const force = d.facility.onSiteForce;
 
   return <div className="ops-stack" data-testid="plan-dossier">
+    {d.hazard.riskStatus === "Incomplete" && <Alert tone="warning" title="Chưa đủ dữ liệu phân nhóm nguy cơ">Cần bổ sung: {(d.hazard.riskMissingFields ?? []).map((field) => field === "floorAreaSquareMeters" ? "Tổng diện tích sàn" : field).join(", ")}. Diện tích chưa khai báo chưa được tính là 0.</Alert>}
     <Alert tone="info" title="Bản tham khảo">Trang này sắp xếp dữ liệu của công trình theo thứ tự Mẫu PC06 để tiện đối chiếu. Đây không phải phương án đã được người đứng đầu cơ sở phê duyệt, và số liệu luyện tập trên mô phỏng không thay buổi thực tập phương án.</Alert>
 
     <Panel title="Thông tin chung" description={`Phương án năm ${d.header.year}`}>

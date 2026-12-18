@@ -117,11 +117,13 @@ export function BuildingsWorkspace({ organizationId: organizationIdProp }: { org
   const needsOrganization = ready && isAdmin && !scopedOrgId;
   const blocked = ready && user?.role === 1 && !user.organizationId;
   const enabled = Boolean(accessToken) && ready && !blocked && !needsOrganization;
+  const categoryCatalog = useAsyncData(`building-categories:${accessToken}`, (signal) => buildingsApi.categories(accessToken as string, Boolean(isAdmin), signal), enabled, { keepPrevious: false });
+  const categoryLabel = (code: string | null) => categoryCatalog.data?.items.find((item) => item.code === code)?.label ?? buildingTypeLabel(code);
   const { data, error, loading, reload } = useAsyncData(
-    `buildings:${scopedOrgId ?? "own"}:${page}:${status}:${urlSearch}`,
+    `buildings:${accessToken}:${scopedOrgId ?? "own"}:${page}:${status}:${urlSearch}`,
     (signal) => buildingsApi.list(accessToken as string, { page, pageSize: PAGE_SIZE, search: urlSearch.trim() || undefined, isActive: statusToFilter(status), organizationId: scopedOrgId }, signal),
     enabled,
-    { scope: scopedOrgId ?? "own" },
+    { scope: `${accessToken}:${scopedOrgId ?? "own"}` },
   );
   const organizations = useAsyncData(
     "buildings:org-picker",
@@ -293,7 +295,7 @@ export function BuildingsWorkspace({ organizationId: organizationIdProp }: { org
 
   const columns: DataColumn<BuildingSummary>[] = [
     { key: "name", header: "Công trình", primary: true, width: "34%", render: (building) => <CellTitle title={<span id={`building-name-${building.id}`}>{building.name}</span>} sub={building.buildingType ? undefined : "Chưa phân loại"} /> },
-    { key: "type", header: "Loại", width: 130, render: (building) => { const risk = riskGroupInfo(building.riskGroup); return buildingTypeLabel(building.buildingType) ? <>{buildingTypeLabel(building.buildingType)}{risk && <> <StatusBadge tone={risk.tone} title="Nhóm nguy cơ cháy">{risk.label}</StatusBadge></>}</> : <span className="ops-muted">—</span>; } },
+    { key: "type", header: "Loại", width: 170, render: (building) => { const risk = riskGroupInfo(building.riskGroup); return <>{categoryLabel(building.buildingType) || "—"}{building.riskStatus === "Incomplete" ? <StatusBadge tone="warning" title="Cần bổ sung thông tin cơ sở">Chưa đủ dữ liệu nguy cơ</StatusBadge> : risk && <> <StatusBadge tone={risk.tone} title="Nhóm nguy cơ cháy">{risk.label}</StatusBadge></>}</>; } },
     { key: "floors", header: "Tầng", width: 70, align: "center", hideBelow: 900, render: (building) => building.totalFloors },
     ...(isAdmin
       ? [{ key: "status", header: "Trạng thái", width: 150, render: (building: BuildingSummary) => <StatusBadge tone={building.isActive ? "success" : "neutral"}>{building.isActive ? "Hoạt động" : "Đã lưu trữ"}</StatusBadge> }]

@@ -18,7 +18,7 @@ export type PlanDossier = {
   header: { name: string; address: string | null; phone: string | null; year: number };
   siteLayout: { revisionId: string; infrastructureId: string; infrastructureVersion: number; exits: DossierItem[]; assemblyPoints: DossierItem[] } | null;
   facility: { name: string; facilityHeadName: string | null; facilityHeadPhone: string | null; onSiteForce: OnSiteForce | null; emergencyContacts: EmergencyContact[]; equipment: Array<{ catalogKey: string; count: number }>; waterSources: DossierItem[] };
-  hazard: { buildingType: string | null; riskGroup?: string | null; totalFloors: number; floorAreaSquareMeters: number | null };
+  hazard: { buildingType: string | null; riskGroup?: string | null; riskStatus?: "Complete" | "Incomplete"; riskMissingFields?: string[]; totalFloors: number; floorAreaSquareMeters: number | null };
   scenarios: DossierScenario[];
   coverage: { inHours: boolean; offHours: boolean; complete?: boolean };
   history: Array<{ id: string; version: number; status: string; submittedAt: string | null; decidedAt: string | null }>;

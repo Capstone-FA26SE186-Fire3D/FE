@@ -61,5 +61,6 @@ export type IfcSceneScan = {
   schema: string;
   elements: IfcScanElement[];
   inventory: Record<IfcElementKind, number>;
+  sourceCounts: { stairs: number; stairFlights: number; ramps: number; rampFlights: number };
   suggestion: ScenarioSuggestion;
 };

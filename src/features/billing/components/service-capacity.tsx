@@ -33,7 +33,7 @@ function PeriodCard({ view, kind }: { view: ServiceEntitlementView; kind: "curre
   const days = daysUntil(view.endsAt);
   return <div className="bill-period" data-testid={`period-${kind}`}>
     <div className="bill-row">
-      <div><p className="ops-field-label" style={{ margin: 0 }}>{kind === "current" ? "Kỳ hiện tại" : "Kỳ sắp tới"}</p><strong>{formatDate(view.startsAt)} – {formatDate(view.endsAt)}</strong></div>
+      <div><p className="ops-field-label" style={{ margin: 0 }}>Thời hạn sử dụng · {kind === "current" ? "Kỳ hiện tại" : "Kỳ sắp tới"}</p><strong>{formatDate(view.startsAt)} – {formatDate(view.endsAt)}</strong></div>
       <div className="ops-actions">
         <StatusBadge tone={view.isEffective ? "success" : "neutral"}>{view.isEffective ? "Đang hiệu lực" : kind === "upcoming" ? "Chưa đến kỳ" : "Không hiệu lực"}</StatusBadge>
         <StatusBadge tone="neutral">{statusLabel[view.status] ?? "Không rõ"}</StatusBadge>

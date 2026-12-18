@@ -20,7 +20,7 @@ import "@/assets/styles/ops-v2.css";
 const inventoryRows: { kind: IfcElementKind; label: string; icon: typeof BrickWall }[] = [
   { kind: "storey", label: "Tầng", icon: Layers3 },
   { kind: "wall", label: "Tường", icon: BrickWall },
-  { kind: "exit", label: "Cửa / lối ra", icon: DoorOpen },
+  { kind: "exit", label: "Cửa (chưa xác nhận lối thoát)", icon: DoorOpen },
   { kind: "stair", label: "Cầu thang", icon: Waypoints },
   { kind: "room", label: "Không gian", icon: Box },
 ];
@@ -31,7 +31,7 @@ export const categoryLabels: Record<IfcCategory, string> = {
   roof: "Mái",
   door: "Cửa đi",
   window: "Cửa sổ / kính",
-  stair: "Cầu thang",
+  stair: "Cầu thang / vế thang / dốc",
   railing: "Lan can",
   structure: "Cột / dầm",
   space: "Không gian (phòng)",
@@ -43,7 +43,7 @@ export const categoryLabels: Record<IfcCategory, string> = {
 
 const categoryOrder: IfcCategory[] = ["wall", "slab", "roof", "door", "window", "stair", "railing", "structure", "space", "furniture", "equipment", "site", "other"];
 const defaultHidden: IfcCategory[] = ["space"];
-const anchorLabels: Record<ScenarioAnchorKind, string> = { room: "không gian nguồn cháy", stair: "cầu thang", exit: "cửa / lối thoát" };
+const anchorLabels: Record<ScenarioAnchorKind, string> = { room: "không gian nguồn cháy", stair: "cầu thang", exit: "cửa ứng viên" };
 const phaseLabels = { parse: "Đang đọc cấu trúc IFC", geometry: "Đang dựng mô hình 3D", edges: "Đang dựng nét viền" } as const;
 
 function safeErrorMessage(error: unknown) {
@@ -352,9 +352,10 @@ export function IfcScanWorkspace({
           {scan ? <>
             <div className={styles.inventory}>
               {inventoryRows.map(({ kind, label, icon: Icon }) => <button type="button" key={kind} onClick={() => cycleKind(kind)} disabled={!scan.inventory[kind]} title="Bấm nhiều lần để duyệt từng phần tử">
-                <Icon size={16} aria-hidden="true" /><span>{label}</span><strong>{scan.inventory[kind]}</strong>
+                <Icon size={16} aria-hidden="true" /><span>{label}</span><strong>{kind === "stair" ? scan.sourceCounts.stairs : scan.inventory[kind]}</strong>
               </button>)}
             </div>
+            <p className={styles.empty}>Nguồn: đọc IFC trong trình duyệt · {scan.schema}. {scan.sourceCounts.stairs} cầu thang · {scan.sourceCounts.stairFlights} vế thang · {scan.sourceCounts.ramps} dốc · {scan.sourceCounts.rampFlights} vế dốc. Không tự gộp thành cầu thang vật lý.</p>
             {scan.suggestion.readyForReview
               ? <p className={styles.ready}><CheckCircle2 size={16} aria-hidden="true" /> Đủ điểm neo (không gian, cầu thang, cửa) để soạn kịch bản. Cửa thoát vẫn phải được xác nhận trong trình soạn.</p>
               : <p className={styles.warning}><AlertTriangle size={16} aria-hidden="true" /> Cần kiểm tra hoặc chọn bổ sung: {scan.suggestion.missingAnchorKinds.map((kind) => anchorLabels[kind]).join(", ")}.</p>}

@@ -7,12 +7,14 @@ export type ContactRow = { name: string; phone: string; role: string };
 /** Facility sheet of Mẫu PC06 part II (BE#212). Every field is optional; text inputs keep what the user typed. */
 export type FormState = {
   name: string; buildingType: string; totalFloors: string; address: string; city: string; district: string;
+  provinceCode: string; wardCode: string;
   floorArea: string; headName: string; headPhone: string;
   teamSize: string; leaderName: string; leaderPhone: string; inHours: boolean; offHours: boolean;
   contacts: ContactRow[];
 };
 export const emptyForm: FormState = {
   name: "", buildingType: "", totalFloors: "1", address: "", city: "", district: "",
+  provinceCode: "", wardCode: "",
   floorArea: "", headName: "", headPhone: "", teamSize: "", leaderName: "", leaderPhone: "", inHours: false, offHours: false, contacts: [],
 };
 export const MAX_CONTACTS = 20;
@@ -26,6 +28,8 @@ export function formFromBuilding(building: Building): FormState {
     address: building.location?.address ?? "",
     city: building.location?.city ?? "",
     district: building.location?.district ?? "",
+    provinceCode: building.location?.provinceCode ?? "",
+    wardCode: building.location?.wardCode ?? "",
     floorArea: building.floorAreaSquareMeters != null ? String(building.floorAreaSquareMeters) : "",
     headName: building.facilityHeadName ?? "",
     headPhone: building.facilityHeadPhone ?? "",
@@ -89,12 +93,14 @@ export function buildingFormToInput(form: FormState, existing?: Building): Build
   const city = form.city.trim() || null;
   const district = form.district.trim() || null;
   const kept = existing?.location ? withoutId(existing.location) : { address: null, city: null, district: null, latitude: null, longitude: null, geojson: null };
-  const hasLocation = Boolean(address || city || district || existing?.location);
+  const provinceCode = form.provinceCode?.trim() || null;
+  const wardCode = form.wardCode?.trim() || null;
+  const hasLocation = Boolean(address || city || district || provinceCode || wardCode || existing?.location);
   return {
     name: form.name.trim(),
     buildingType: form.buildingType || null,
     totalFloors: Number(form.totalFloors),
-    location: hasLocation ? { ...kept, address, city, district } : null,
+    location: hasLocation ? { ...kept, address, city, district, provinceCode, wardCode } : null,
     contact: existing?.contact ? withoutId(existing.contact) : null,
     floorAreaSquareMeters: form.floorArea.trim() ? Number(form.floorArea) : null,
     facilityHeadName: form.headName.trim() || null,
