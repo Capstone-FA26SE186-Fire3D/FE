@@ -27,13 +27,14 @@ const MAX_POLLS = 24; // ~2 minutes, like the editor preview; then a manual chec
  * and requested again when loading fails (most likely expired). `NotReady` is a normal 200 and is re-checked every 5s
  * for ~2 minutes; `ReprocessRequired` is final for this revision.
  */
-export function PreviewPanel({ accessToken, buildingId, revisionId, reloadKey, highlight, onClearHighlight, onUploadNew }: {
+export function PreviewPanel({ accessToken, buildingId, revisionId, reloadKey, highlight, highlightAttemptId, onClearHighlight, onUploadNew }: {
   accessToken: string;
   buildingId: string;
   revisionId: string;
   reloadKey: string;
   /** IFC GlobalIds to emphasize in the model (from a QA issue or an equipment candidate). */
   highlight?: string[];
+  highlightAttemptId?: string | null;
   onClearHighlight?: () => void;
   onUploadNew?: () => void;
 }) {
@@ -81,8 +82,8 @@ export function PreviewPanel({ accessToken, buildingId, revisionId, reloadKey, h
     </Alert></div>;
   } else if (data && hasRuntimePreview(data)) {
     body = <>
-      <RuntimePreviewViewer key={data.downloadUrl} downloadUrl={data.downloadUrl} onLoadError={renewUrl} highlight={highlight} semanticMapping={data.semanticMapping} />
-      {highlight && highlight.length > 0 && <p className="bd-preview-highlight" data-testid="preview-highlight-ids">Đang đánh dấu {highlight.length} cấu kiện</p>}
+      <RuntimePreviewViewer key={data.downloadUrl} downloadUrl={data.downloadUrl} onLoadError={renewUrl} highlight={highlightAttemptId && data.attemptId === highlightAttemptId ? highlight : undefined} semanticMapping={data.semanticMapping} />
+      {highlight && highlight.length > 0 && <p className="bd-preview-highlight" data-testid="preview-highlight-ids">Yêu cầu đánh dấu {highlight.length} mã cấu kiện; chỉ hiện các mã có ánh xạ trong mô hình hiện tại. Mã chưa có ánh xạ: chưa xác định được vị trí.</p>}
     </>;
   } else {
     body = <Alert tone="warning" title="Chưa mở được bản xem trước 3D">Hệ thống chưa gửi được liên kết tải mô hình. Hãy bấm Tải lại sau ít phút.</Alert>;

@@ -53,6 +53,7 @@ export async function checkIfcHeader(file: File, maxBytes = IFC_MAX_BYTES): Prom
 
 export type IfcContentCounts = {
   storeys: number; spaces: number; doors: number; walls: number; slabs: number; stairs: number;
+  stairFlights?: number; ramps?: number; rampFlights?: number;
   /** Storeys that hold at least one room. Absent when the file does not say which storey its rooms belong to. */
   occupiedStoreys?: number;
   /** Length unit of the model: "metre", or the other unit as written in the file ("millimetre", "foot"). Absent when it cannot be read. */
@@ -60,19 +61,23 @@ export type IfcContentCounts = {
 };
 export type IfcCriterion = { id: "storey" | "space" | "door" | "shell" | "stair" | "unit"; label: string; passed: boolean; blocking: boolean; detail: string };
 
-const COUNTED: Record<string, "storeys" | "spaces" | "doors" | "walls" | "slabs" | "stairs"> = {
+const COUNTED: Record<string, "storeys" | "spaces" | "doors" | "walls" | "slabs" | "stairs" | "stairFlights" | "ramps" | "rampFlights"> = {
   IFCBUILDINGSTOREY: "storeys",
   IFCSPACE: "spaces",
   IFCDOOR: "doors",
+  IFCDOORSTANDARDCASE: "doors",
   IFCWALL: "walls",
   IFCWALLSTANDARDCASE: "walls",
+  IFCWALLELEMENTEDCASE: "walls",
   IFCSLAB: "slabs",
+  IFCSLABSTANDARDCASE: "slabs",
+  IFCSLABELEMENTEDCASE: "slabs",
   IFCSTAIR: "stairs",
-  IFCSTAIRFLIGHT: "stairs",
-  IFCRAMP: "stairs",
-  IFCRAMPFLIGHT: "stairs",
+  IFCSTAIRFLIGHT: "stairFlights",
+  IFCRAMP: "ramps",
+  IFCRAMPFLIGHT: "rampFlights",
 };
-const ENTITY = /(?:#(\d+)\s*)?=\s*(IFC[A-Z0-9]+)\s*\(/g;
+const ENTITY = /^\s*#(\d+)\s*=\s*(IFC[A-Z0-9]+)\s*\(/;
 const MAX_CARRY = 1024 * 1024;
 
 /**
@@ -88,21 +93,49 @@ const CONVERSION_LENGTH = /\.LENGTHUNIT\.\s*,\s*'([^']*)'/;
 
 /** Counts entity instances in a piece of STEP text; `counts` (and `state`, when given) are updated in place. */
 export function countIfcEntities(text: string, counts: IfcContentCounts, state?: IfcScanState): void {
-  ENTITY.lastIndex = 0;
-  for (let match = ENTITY.exec(text); match; match = ENTITY.exec(text)) {
+  const records = stepRecords((record) => countIfcRecord(record, counts, state));
+  records.write(text);
+  records.end();
+}
+
+/** Stateful lexical framing: STEP strings use doubled quotes and comments can span chunks. */
+function stepRecords(emit: (record: string) => void) {
+  let record = "", quoted = false, quotePending = false, slashPending = false, comment = false, star = false;
+  const append = (char: string) => { if (record.length < MAX_CARRY) record += char; };
+  const write = (text: string) => {
+    for (const char of text) {
+      if (comment) { if (star && char === "/") { comment = false; star = false; append(" "); } else star = char === "*"; continue; }
+      if (quoted) {
+        if (!quotePending) { append(char); if (char === "'") quotePending = true; continue; }
+        quotePending = false;
+        if (char === "'") { append(char); continue; }
+        quoted = false;
+      }
+      if (slashPending) { slashPending = false; if (char === "*") { comment = true; continue; } append("/"); }
+      if (char === "/") { slashPending = true; continue; }
+      if (char === "'") quoted = true;
+      if (char === ";") { emit(record + ";"); record = ""; } else append(char);
+    }
+  };
+  return { write, end: () => { if (record.trim()) emit(record); } };
+}
+
+function countIfcRecord(text: string, counts: IfcContentCounts, state?: IfcScanState): void {
+  const match = ENTITY.exec(text);
+  if (match) {
     const name = match[2];
     const key = COUNTED[name];
-    if (key) counts[key] += 1;
-    if (!state) continue;
+    if (key) counts[key] = (counts[key] ?? 0) + 1;
+    if (!state) return;
     const id = match[1] ? Number(match[1]) : NaN;
-    if (name === "IFCBUILDINGSTOREY") { if (!Number.isNaN(id)) state.storeyIds.add(id); continue; }
-    if (name === "IFCSPACE") { if (!Number.isNaN(id)) state.spaceIds.add(id); continue; }
-    if (name !== "IFCRELAGGREGATES" && name !== "IFCSIUNIT" && name !== "IFCCONVERSIONBASEDUNIT") continue;
+    if (name === "IFCBUILDINGSTOREY") { if (!Number.isNaN(id)) state.storeyIds.add(id); return; }
+    if (name === "IFCSPACE") { if (!Number.isNaN(id)) state.spaceIds.add(id); return; }
+    if (name !== "IFCRELAGGREGATES" && name !== "IFCSIUNIT" && name !== "IFCCONVERSIONBASEDUNIT") return;
     // The arguments run to the instance's `;`. An instance cut by the end of this piece is skipped: a missed link only
     // makes the stair row a warning instead of a block, and the geometry worker checks again.
-    const end = text.indexOf(";", ENTITY.lastIndex);
-    if (end < 0) continue;
-    const args = text.slice(ENTITY.lastIndex, end);
+    const end = text.lastIndexOf(";");
+    if (end < 0) return;
+    const args = text.slice(match[0].length, end);
     if (name === "IFCRELAGGREGATES") {
       const link = AGGREGATE.exec(args);
       if (link) state.aggregates.push({ parent: Number(link[1]), children: Array.from(link[2].matchAll(/#(\d+)/g), (child) => Number(child[1])) });
@@ -119,9 +152,9 @@ export function countIfcEntities(text: string, counts: IfcContentCounts, state?:
 /** Storeys that hold a room, and the length unit, from what a pass remembered. Fields stay absent when the file does not tell. */
 export function resolveIfcScan(state: IfcScanState): Pick<IfcContentCounts, "occupiedStoreys" | "lengthUnit"> {
   const parentOf = new Map<number, number>();
-  for (const { parent, children } of state.aggregates) for (const child of children) if (state.spaceIds.has(child)) parentOf.set(child, parent);
+  for (const { parent, children } of state.aggregates) for (const child of children) parentOf.set(child, parent);
   const occupied = new Set<number>();
-  for (const space of parentOf.keys()) {
+  for (const space of state.spaceIds) {
     // A room can sit inside another room (a zone split into parts); a few steps up is enough to reach its storey.
     let current: number | undefined = space;
     for (let depth = 0; depth < 6 && current !== undefined; depth += 1) {
@@ -136,12 +169,12 @@ export function resolveIfcScan(state: IfcScanState): Pick<IfcContentCounts, "occ
 
 /** Layer 2: one streaming pass over the whole file. `onProgress` gets 0..1; aborting rejects with an AbortError. */
 export async function scanIfcContent(file: File, options: { onProgress?: (fraction: number) => void; signal?: AbortSignal } = {}): Promise<IfcContentCounts> {
-  const counts: IfcContentCounts = { storeys: 0, spaces: 0, doors: 0, walls: 0, slabs: 0, stairs: 0 };
+  const counts: IfcContentCounts = { storeys: 0, spaces: 0, doors: 0, walls: 0, slabs: 0, stairs: 0, stairFlights: 0, ramps: 0, rampFlights: 0 };
   const state = newIfcScanState();
   const reader = file.stream().getReader();
   // Entity names are ASCII; latin1 never throws on the bytes of localized names inside strings.
   const decoder = new TextDecoder("latin1");
-  let carry = "";
+  const records = stepRecords((record) => countIfcRecord(record, counts, state));
   let read = 0;
   try {
     for (;;) {
@@ -149,17 +182,10 @@ export async function scanIfcContent(file: File, options: { onProgress?: (fracti
       const { done, value } = await reader.read();
       if (done) break;
       read += value.byteLength;
-      const text = carry + decoder.decode(value, { stream: true });
-      // Count only up to the last line break (or the last instance start in a file written as one line), so no entity
-      // is seen twice or cut in half. A tail that never breaks is flushed before it can grow without bound.
-      const lineBreak = text.lastIndexOf("\n");
-      let cut = lineBreak >= 0 ? lineBreak : text.lastIndexOf("#");
-      if (cut < 0 || text.length - cut > MAX_CARRY) cut = text.length;
-      countIfcEntities(text.slice(0, cut), counts, state);
-      carry = text.slice(cut);
+      records.write(decoder.decode(value, { stream: true }));
       options.onProgress?.(file.size ? read / file.size : 1);
     }
-    countIfcEntities(carry, counts, state);
+    records.end();
   } finally {
     reader.releaseLock();
   }
@@ -172,9 +198,10 @@ export function ifcCriteria(counts: IfcContentCounts): IfcCriterion[] {
   // without rooms does not make a one-floor building multi-storey. The missing stair blocks only when the file tells
   // which storey its rooms belong to; otherwise it stays a warning and the worker decides.
   const occupied = counts.occupiedStoreys;
+  const connections = counts.stairs + (counts.stairFlights ?? 0) + (counts.ramps ?? 0) + (counts.rampFlights ?? 0);
   const multiStorey = occupied !== undefined ? occupied > 1 : counts.storeys > 1;
   const stairDetail = !multiStorey ? (counts.storeys > 1 ? "Chỉ một tầng có phòng" : "Công trình một tầng")
-    : counts.stairs > 0 ? `${counts.stairs} cầu thang, dốc`
+    : connections > 0 ? `${counts.stairs} cầu thang, ${counts.stairFlights ?? 0} vế thang, ${counts.ramps ?? 0} dốc, ${counts.rampFlights ?? 0} vế dốc`
     : occupied !== undefined ? `${occupied} tầng có phòng nhưng không có cầu thang hoặc dốc nối các tầng; người ở tầng trên sẽ không có đường thoát. Hãy dựng hoặc xuất cầu thang rồi chọn lại tệp.`
     : "Không thấy cầu thang giữa các tầng; người chơi sẽ không đi được giữa các tầng.";
   const unit: IfcCriterion[] = counts.lengthUnit === undefined ? [] : [{
@@ -186,7 +213,7 @@ export function ifcCriteria(counts: IfcContentCounts): IfcCriterion[] {
     { id: "space", label: "Có phòng, không gian", passed: counts.spaces > 0, blocking: true, detail: counts.spaces > 0 ? `${counts.spaces} phòng` : "Mô hình không có phòng. Hãy bật xuất phòng/không gian (Rooms, Spaces) khi xuất IFC." },
     { id: "door", label: "Có cửa", passed: counts.doors > 0, blocking: true, detail: counts.doors > 0 ? `${counts.doors} cửa` : "Mô hình không có cửa nên không xác định được lối ra." },
     { id: "shell", label: "Có tường hoặc sàn", passed: counts.walls + counts.slabs > 0, blocking: true, detail: counts.walls + counts.slabs > 0 ? `${counts.walls} tường, ${counts.slabs} sàn` : "Mô hình không có tường và sàn. Đây có thể là tệp kết cấu hoặc cơ điện, không phải mô hình kiến trúc." },
-    { id: "stair", label: "Nhiều tầng thì có cầu thang", passed: !multiStorey || counts.stairs > 0, blocking: occupied !== undefined, detail: stairDetail },
+    { id: "stair", label: "Nhiều tầng thì có cầu thang", passed: !multiStorey || connections > 0, blocking: occupied !== undefined, detail: stairDetail },
     ...unit,
   ];
 }

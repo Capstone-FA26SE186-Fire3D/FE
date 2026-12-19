@@ -8,35 +8,49 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Combobox } from "@/components/ui/combobox";
 import { Field, Input } from "@/components/ui/field";
-import { buildingTypeLabel, buildingTypes } from "../data/building-types";
-import { districtsOf, provinceNames } from "../data/vn-provinces";
+import { buildingTypeLabel } from "../data/building-types";
+import { useAuthSession } from "@/features/auth/auth-session";
+import { useAsyncData } from "@/api/use-async-data";
+import { buildingsApi } from "../api";
 import { formatDateTime } from "../format";
 
 export { buildingFormToInput, emptyForm, formFromBuilding, MAX_CONTACTS, validateBuildingForm, type ContactRow, type FormState } from "../building-form-model";
 
-const typeOptions = buildingTypes.map((type) => ({ value: type.value, label: type.label }));
-const cityOptions = provinceNames.map((name) => ({ value: name, label: name }));
 
 /**
- * Figma "Modal / Create building": name · type (combobox) + floors · province (combobox) + district (combobox that
- * depends on the province) · street address, then the optional facility sheet of Mẫu PC06 part II (folded until opened).
- * City/district are suggestions only (BE stores plain strings, so those comboboxes accept any typed value).
+ * Facility declaration uses the server category catalog and verified province/ward codes.
+ * Historic city/district strings remain separate; changing the province clears the ward.
  */
 export function BuildingForm({ form, errors, onChange, autoFocus }: { form: FormState; errors: ReturnType<typeof validateBuildingForm>; onChange: (patch: Partial<FormState>) => void; autoFocus?: boolean }) {
-  const districtOptions = useMemo(() => districtsOf(form.city).map((district) => ({ value: district, label: district })), [form.city]);
+  const { accessToken } = useAuthSession();
+  const token = accessToken ?? "";
+  const categories = useAsyncData(`building-categories:${token}`, (signal) => buildingsApi.categories(token, false, signal), Boolean(token), { keepPrevious: false });
+  const provinces = useAsyncData(`address-provinces:${token}`, (signal) => buildingsApi.provinces(token, signal), Boolean(token), { keepPrevious: false });
+  const wards = useAsyncData(`address-wards:${token}:${form.provinceCode}`, (signal) => buildingsApi.wards(token, form.provinceCode, signal), Boolean(token && form.provinceCode), { keepPrevious: false });
+  const typeOptions = useMemo(() => {
+    const active = (categories.data?.items ?? []).filter((item) => item.isActive && (item.code === "Apartment" || item.code === "School")).map((item) => ({ value: item.code, label: item.label, disabled: false }));
+    if (form.buildingType && !active.some((item) => item.value === form.buildingType)) active.push({ value: form.buildingType, label: categories.data?.items.find((item) => item.code === form.buildingType)?.label ?? buildingTypeLabel(form.buildingType), disabled: true });
+    return active;
+  }, [categories.data, form.buildingType]);
+  const provinceOptions = (provinces.data?.items ?? []).map((item) => ({ value: item.code, label: item.name }));
+  const wardOptions = (wards.data?.items ?? []).filter((item) => item.provinceCode === form.provinceCode).map((item) => ({ value: item.code, label: item.name }));
   const setContact = (index: number, patch: Partial<ContactRow>) => onChange({ contacts: form.contacts.map((contact, at) => (at === index ? { ...contact, ...patch } : contact)) });
   const facilityFilled = Boolean(form.floorArea || form.headName || form.headPhone || hasForce(form) || form.contacts.length);
   const facilityError = ["floorArea", "headName", "headPhone", "teamSize", "leaderPhone"].some((key) => errors[key]) || Object.keys(errors).some((key) => key.startsWith("contacts."));
   return <div className="ops-stack" data-testid="building-form">
     <Field label="Tên công trình" required error={errors.name}>{(p) => <Input {...p} required maxLength={200} value={form.name} autoFocus={autoFocus} placeholder="Trường Tiểu học Hòa Bình" onChange={(event) => onChange({ name: event.target.value })} />}</Field>
     <div className="ops-form-grid">
-      <Field label="Loại công trình" required error={errors.buildingType} hint={form.buildingType === "School" ? "Trường học: từ tiểu học trở lên." : undefined}>{(p) => <Combobox {...p} value={form.buildingType} options={typeOptions} placeholder="Chọn loại công trình" searchPlaceholder="Tìm loại công trình…" aria-label="Loại công trình" onChange={(value) => onChange({ buildingType: value })} />}</Field>
+      <Field label="Loại công trình" required error={errors.buildingType} hint={form.buildingType === "School" ? "Trường học: từ tiểu học trở lên." : undefined}>{(p) => <Combobox {...p} value={form.buildingType} options={typeOptions} disabled={!categories.data || categories.loading} loading={categories.loading} placeholder="Chọn loại công trình" searchPlaceholder="Tìm loại công trình…" aria-label="Loại công trình" onChange={(value) => onChange({ buildingType: value })} />}</Field>
       <Field label="Số tầng" required error={errors.totalFloors}>{(p) => <Input {...p} required min="1" inputMode="numeric" type="number" value={form.totalFloors} onChange={(event) => onChange({ totalFloors: event.target.value })} />}</Field>
     </div>
+    {categories.error !== undefined && <Alert tone="warning" title="Chưa tải được danh mục loại công trình" action={<Button type="button" variant="secondary" onClick={categories.reload}>Tải lại loại công trình</Button>}>Chưa thể chọn loại mới. Loại đã khai báo được giữ để tiếp tục lưu bản nháp.</Alert>}
     <div className="ops-form-grid">
-      <Field label="Tỉnh / Thành phố">{(p) => <Combobox {...p} value={form.city} options={cityOptions} placeholder="Chọn tỉnh / thành phố" searchPlaceholder="Tìm tỉnh / thành phố…" groupLabel="Tỉnh / thành phố" allowCustom clearable aria-label="Tỉnh / Thành phố" onChange={(value) => onChange({ city: value, district: value === form.city ? form.district : "" })} />}</Field>
-      <Field label="Quận / Huyện" hint={districtOptions.length === 0 && form.city ? "Nhập tay quận / huyện (hoặc phường / xã)." : undefined}>{(p) => <Combobox {...p} value={form.district} options={districtOptions} placeholder="Chọn quận / huyện" searchPlaceholder="Tìm quận / huyện…" groupLabel="Gợi ý" emptyText="Nhập tên để dùng giá trị đó" allowCustom clearable aria-label="Quận / Huyện" onChange={(value) => onChange({ district: value })} />}</Field>
+      <Field label="Tỉnh / Thành phố">{(p) => <Combobox {...p} value={form.provinceCode} options={provinceOptions} placeholder="Chọn tỉnh / thành phố" clearable aria-label="Tỉnh / Thành phố" onChange={(value) => onChange({ provinceCode: value, wardCode: value === form.provinceCode ? form.wardCode : "" })} />}</Field>
+      <Field label="Phường / Xã">{(p) => <Combobox {...p} value={form.wardCode} options={wardOptions} placeholder="Chọn tỉnh rồi chọn phường / xã" clearable aria-label="Phường / Xã" disabled={!form.provinceCode || wards.loading} onChange={(value) => onChange({ wardCode: value })} />}</Field>
     </div>
+    {(form.city || form.district) && <p className="ops-field-hint">Địa chỉ cũ: {[form.city, form.district].filter(Boolean).join(" · ")}. Dữ liệu cũ được giữ riêng với mã tỉnh, phường / xã.</p>}
+    {(provinces.error !== undefined || wards.error !== undefined) && <Alert tone="warning" title="Chưa tải được danh mục địa chỉ" action={<Button type="button" variant="secondary" onClick={() => { provinces.reload(); wards.reload(); }}>Tải lại danh mục</Button>}>Có thể lưu bản nháp; chỉ chọn mã địa chỉ từ danh mục đã xác minh.</Alert>}
+    {provinces.data && <p className="ops-field-hint">Danh mục địa chỉ: {provinces.data.source} · {provinces.data.version}</p>}
     <Field label="Địa chỉ">{(p) => <Input {...p} maxLength={300} value={form.address} placeholder="Số nhà, đường, phường / xã" onChange={(event) => onChange({ address: event.target.value })} />}</Field>
 
     {/* Open when it already has data or an error, so nothing the user must fix stays folded away. */}

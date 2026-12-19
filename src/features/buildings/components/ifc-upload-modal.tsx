@@ -147,7 +147,7 @@ export function IfcUploadModal({ open, onOpenChange, accessToken, buildingId, on
         <progress id={`${progressId}-check`} max={100} value={Math.round(precheck.fraction * 100)} />
         <span aria-hidden="true">{Math.round(precheck.fraction * 100)}%</span>
       </div>}
-      {criteria && !locked && <IfcCriteriaList items={criteria} />}
+      {criteria && !locked && <><p className="ops-field-hint">Nguồn: quét sơ bộ trong trình duyệt (STEP/1). Cửa là ứng viên; cần xác nhận lối thoát sau xử lý.</p><IfcCriteriaList items={criteria} /></>}
       {contentBlocked && !locked && <Alert tone="danger" title="Tệp chưa đủ điều kiện để tải lên">Mô hình thiếu các mục đánh dấu không đạt ở trên. Hãy sửa trong phần mềm thiết kế, xuất lại IFC rồi chọn tệp mới. Tệp này chưa được gửi đi.</Alert>}
 
       <Field label="Tên bản IFC" required error={labelTooLong ? "Tên bản IFC tối đa 100 ký tự." : undefined}>

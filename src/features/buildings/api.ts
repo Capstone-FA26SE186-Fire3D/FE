@@ -7,6 +7,9 @@ import type {
   AnnotationSnapshot,
   BimFactPage,
   Building,
+  BuildingCategoryCatalog,
+  AddressCatalog,
+  FacilityConfirmationView,
   BuildingAccess,
   BuildingFilters,
   BuildingInput,
@@ -43,6 +46,24 @@ function orgQuery(organizationId?: string) {
 }
 
 export const buildingsApi = {
+  categories(accessToken: string, admin = false, signal?: AbortSignal) {
+    return apiClient.request<BuildingCategoryCatalog>(admin ? "/api/admin/building-categories" : "/api/building-categories", { headers: headers(accessToken), signal });
+  },
+  updateCategory(accessToken: string, code: string, input: { label: string; isActive: boolean; ruleKey: string }, etag: string) {
+    return apiClient.request(`/api/admin/building-categories/${encodeURIComponent(code)}`, { headers: headers(accessToken), method: "PUT", json: input, ifMatch: etag });
+  },
+  provinces(accessToken: string, signal?: AbortSignal) {
+    return apiClient.request<AddressCatalog>("/api/address-catalog/provinces", { headers: headers(accessToken), signal });
+  },
+  wards(accessToken: string, provinceCode: string, signal?: AbortSignal) {
+    return apiClient.request<AddressCatalog>("/api/address-catalog/wards", { headers: headers(accessToken), query: { provinceCode }, signal });
+  },
+  facilityConfirmations(accessToken: string, buildingId: string, revisionId: string, signal?: AbortSignal) {
+    return apiClient.request<FacilityConfirmationView>(`/api/buildings/${buildingId}/facility-confirmations`, { headers: headers(accessToken), query: { revisionId }, signal });
+  },
+  confirmFacility(accessToken: string, buildingId: string, input: { sourceRevisionId: string; sourceAttemptId: string; reason: string }, etag: string, idempotencyKey: string) {
+    return apiClient.request<FacilityConfirmationView>(`/api/buildings/${buildingId}/facility-confirmations`, { headers: headers(accessToken), json: input, ifMatch: etag, idempotencyKey });
+  },
   /** `filters.organizationId` is required for PlatformAdmin and must be omitted for OrganizationUser. */
   list(accessToken: string, filters: BuildingFilters, signal?: AbortSignal) {
     return apiClient.request<BuildingPage>("/api/buildings", {

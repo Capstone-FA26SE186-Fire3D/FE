@@ -230,7 +230,7 @@ export async function loadIfcFile(file: File, onProgress?: (progress: IfcLoadPro
     const semantic: IfcScanElement[] = [];
     for (const { typeID, typeName } of api.GetAllTypesOfModel(openModel)) {
       const kind = classifyIfcType(typeName);
-      if (kind === "other") continue;
+      if (kind === "other" && !["IFCRAMP", "IFCRAMPFLIGHT"].includes(typeName.toUpperCase())) continue;
       const ids = api.GetLineIDsWithType(openModel, typeID);
       for (let index = 0; index < ids.size(); index += 1) {
         const expressID = ids.get(index);

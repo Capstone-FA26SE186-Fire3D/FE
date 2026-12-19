@@ -22,6 +22,7 @@ import type { RevisionPipeline } from "../pipeline";
 import type { Building, BuildingRevision, RevisionIssue } from "../types";
 import { BuildingConflictAlert, BuildingForm, buildingFormToInput, formFromBuilding, validateBuildingForm, type FormState } from "./building-form";
 import { buildingTypeLabel, riskGroupInfo } from "../data/building-types";
+import { useBuildingAddress } from "../use-building-address";
 import { SignedPlan } from "./signed-plan";
 import "../journey.css";
 
@@ -121,7 +122,7 @@ export function JourneyOverview({ accessToken, building, etag, revision, pipelin
     }
   })();
 
-  const address = [building.location?.address, building.location?.district, building.location?.city].filter(Boolean).join(", ");
+  const address = useBuildingAddress(accessToken, building.location);
 
   return <div className="jr-stack">
     <section className="org-card jr-journey" aria-label="Hành trình công trình">
@@ -166,6 +167,8 @@ function InfoCard({ accessToken, building, etag, address, isAdmin, onSaved }: { 
   const [stale, setStale] = useState<{ current: Building; etag: string | null; adopted?: boolean } | null>(null);
   const base = stale?.current ?? building;
   const risk = riskGroupInfo(building.riskGroup);
+  const categories = useAsyncData(`info-categories:${accessToken}`, (signal) => buildingsApi.categories(accessToken, isAdmin, signal), true, { keepPrevious: false });
+  const categoryLabel = categories.data?.items.find((item) => item.code === building.buildingType)?.label ?? buildingTypeLabel(building.buildingType);
 
   const openEdit = () => { setForm(formFromBuilding(building)); setErrors({}); setFormError(""); setStale(null); setOpen(true); };
 
@@ -211,10 +214,10 @@ function InfoCard({ accessToken, building, etag, address, isAdmin, onSaved }: { 
     </div>
     <dl className="jr-kv">
       <div><dt>Tên</dt><dd>{building.name}</dd></div>
-      <div><dt>Loại công trình</dt><dd>{buildingTypeLabel(building.buildingType) || "Chưa phân loại"}</dd></div>
+      <div><dt>Loại công trình</dt><dd>{categoryLabel || "Chưa phân loại"}</dd></div>
       <div><dt>Số tầng</dt><dd>{building.totalFloors}</dd></div>
       <div><dt>Tổng diện tích sàn</dt><dd>{building.floorAreaSquareMeters != null ? `${building.floorAreaSquareMeters.toLocaleString("vi-VN")} m²` : "Chưa nhập"}</dd></div>
-      <div><dt>Nhóm nguy cơ cháy</dt><dd data-testid="risk-group">{risk ? <><StatusBadge tone={risk.tone}>{risk.label}</StatusBadge> <small className="ops-field-hint">{risk.note}</small></> : "Chưa xác định (cần chọn loại công trình)"}</dd></div>
+      <div><dt>Nhóm nguy cơ cháy</dt><dd data-testid="risk-group">{building.riskStatus === "Incomplete" ? "Chưa đủ dữ liệu (cần bổ sung thông tin cơ sở)" : risk ? <><StatusBadge tone={risk.tone}>{risk.label}</StatusBadge> <small className="ops-field-hint">{risk.note}</small></> : "Chưa xác định (cần chọn loại công trình)"}</dd></div>
       <div><dt>Người đứng đầu cơ sở</dt><dd>{building.facilityHeadName ? `${building.facilityHeadName}${building.facilityHeadPhone ? ` · ${building.facilityHeadPhone}` : ""}` : "Chưa nhập"}</dd></div>
       <div><dt>Lực lượng PCCC tại chỗ</dt><dd>{building.onSiteForce ? `${building.onSiteForce.teamSize} người${building.onSiteForce.availableInHours ? " · trong giờ" : ""}${building.onSiteForce.availableOffHours ? " · ngoài giờ" : ""}` : "Chưa nhập"}</dd></div>
       <div><dt>Danh bạ khẩn cấp</dt><dd>{building.emergencyContacts?.length ? `${building.emergencyContacts.length} liên hệ` : "Chưa nhập"}</dd></div>

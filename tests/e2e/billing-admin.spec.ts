@@ -6,6 +6,31 @@ import { admin, callsTo, etagOf, grant, ids, iso, mockBilling, newMock, owner, p
 // DataTable rows: `<tr>` on desktop, cards under 640px.
 const quotaPolicyRows = (page: Page) => page.getByTestId("admin-quota-policies-table").locator("tbody tr, li.ops-dt-card");
 
+for (const zoom of [1.25, 1.5]) {
+  test(`service edit long labels at ${zoom * 100}% CSS zoom align paired controls`, async ({ page }) => {
+    const mock = newMock();
+    mock.packages[0].name = "Gói dịch vụ huấn luyện cho công trình với tên dài để kiểm tra bố cục quản trị";
+    await page.setViewportSize({ width: 1280, height: 1000 });
+    await signIn(page, admin); await mockBilling(page, mock);
+    await page.goto("/admin/commerce?tab=packages");
+    await page.getByRole("row", { name: /BLD-12/ }).first().click();
+    const dialog = page.getByRole("dialog", { name: "Sửa gói dịch vụ" });
+    await page.evaluate(value => { document.documentElement.style.zoom = String(value); }, zoom);
+    await expect(dialog.getByLabel("Tên gói")).toHaveValue(mock.packages[0].name);
+    await expect(dialog.getByLabel("Suất học viên", { exact: true })).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Lưu gói" })).toBeVisible();
+    expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true);
+    await dialog.screenshot({ path: `.codex/local/review3-service-edit-${zoom * 100}.png`, animations: "disabled" });
+    for (const [leftLabel, rightLabel] of [["Mã gói", "Tên gói"], ["Đơn giá/tháng (VND)", "Thời hạn (tháng)"], ["Suất học viên", "Hạn mức AI kèm gói"]]) {
+      const left = await dialog.getByLabel(leftLabel, { exact: true }).boundingBox();
+      const right = await dialog.getByLabel(rightLabel, { exact: true }).boundingBox();
+      expect(left).not.toBeNull(); expect(right).not.toBeNull();
+      expect(Math.abs(left!.y - right!.y), `${leftLabel} top ${left!.y}, ${rightLabel} top ${right!.y}`).toBeLessThanOrEqual(1);
+    }
+  });
+}
+
 test.describe("admin commerce (mock)", () => {
   test("only PlatformAdmin opens it and tabs live in the URL", async ({ page }) => {
     const mock = newMock();
@@ -47,7 +72,7 @@ test.describe("admin commerce (mock)", () => {
     await page.getByLabel(/Đơn giá/).fill("750000");
     await page.getByLabel(/Thời hạn \(tháng\)/).click();
     await page.getByRole("option", { name: "12 tháng" }).click();
-    await page.getByLabel("Học viên mỗi kỳ").fill("80");
+    await page.getByLabel("Suất học viên", { exact: true }).fill("80");
     await page.getByLabel("Hạn mức AI kèm gói").fill("2500");
     await page.getByRole("button", { name: "Lưu gói" }).click();
     await expect(page.getByText("Gói có hạn mức AI phải chọn phiên bản chính sách hạn mức.")).toBeVisible();
