@@ -12,7 +12,7 @@ dependencies: [1, 2]
 
 ## Công việc
 
-- [ ] Trong src/features/scenarios/web-preview/ tạo preview-panel.tsx, game.ts và game-view.tsx. Lazy-load phần 2D khi có job hợp lệ. Tách trạng thái tải, dựng, sẵn sàng, lỗi và thử lại riêng. Theo dõi trạng thái Android xuyên suốt.
+- [ ] Trong src/features/scenarios/web-preview/ tạo preview-panel.tsx, game.ts và game-view.tsx. Lazy-load phần 2D sau khi BE xác nhận job hợp lệ. Nếu chưa có bản đồ AI, báo rõ thiếu dữ liệu và giữ phần Android hoạt động. Tách trạng thái tải, dựng, sẵn sàng, lỗi và thử lại riêng. Theo dõi trạng thái Android xuyên suốt.
 - [ ] Dùng Canvas nhìn từ trên xuống với điểm xuất phát, đích, tường, cửa, cầu thang, nhân vật, ký hiệu lửa và khói. Hiển thị tên tầng, chú giải, đồng hồ và cảnh báo độ chính xác. Nhãn phải đọc được khi không phân biệt màu.
 - [ ] WASD hoặc phím mũi tên di chuyển từng bước. Phím E chuyển tầng tại đầu nối hợp lệ. Giới hạn nhân vật trong vùng đi bộ, xử lý va chạm và vùng nguy cơ. Khi chạm đích hoặc hết giờ hiển thị kết quả tạm và nút chơi lại.
 - [ ] Không gọi prepare, start, submit, analytics học viên hoặc API trừ lượt. Lượt đang chơi được kết thúc sau khi 3D xong. Ẩn lựa chọn chơi lại khi job đã kết thúc. Đóng modal trả focus và dừng đồng hồ.
