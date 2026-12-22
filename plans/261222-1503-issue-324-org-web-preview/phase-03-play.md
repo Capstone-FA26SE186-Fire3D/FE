@@ -1,26 +1,31 @@
 ---
-title: "Trò chơi và màn Dựng gói"
+title: "Hai cách chơi thử cho Tổ chức"
 status: pending
 priority: P1
-effort: "1–2d"
 dependencies: [1, 2]
 ---
 
-# 03 · Trò chơi và màn Dựng gói
+# 03 · Hai cách chơi thử cho Tổ chức
 
-**Chủ trì** FE. Dùng Panel, StatusBadge, Button và Modal của console. Tách game khỏi màn phát hành và QR.
+[Kiến trúc C](./plan.md) · [Ma trận nghiệm thu](./verification.md)
 
-## Công việc
+**Phụ trách** [FE #324](https://github.com/Capstone-FA26SE186-Fire3D/FE/issues/324) và [Mobile #132](https://github.com/Capstone-FA26SE186-Fire3D/Mobile/issues/132), tích hợp theo [BE #259](https://github.com/Capstone-FA26SE186-Fire3D/BE/issues/259).
 
-- [ ] Trong src/features/scenarios/web-preview/ tạo preview-panel.tsx, game.ts và game-view.tsx. Lazy-load phần 2D sau khi BE xác nhận job hợp lệ. Nếu chưa có bản đồ AI, báo rõ thiếu dữ liệu và giữ phần Android hoạt động. Tách trạng thái tải, dựng, sẵn sàng, lỗi và thử lại riêng. Theo dõi trạng thái Android xuyên suốt.
-- [ ] Dùng Canvas nhìn từ trên xuống với điểm xuất phát, đích, tường, cửa, cầu thang, nhân vật, ký hiệu lửa và khói. Hiển thị tên tầng, chú giải, đồng hồ và cảnh báo độ chính xác. Nhãn phải đọc được khi không phân biệt màu.
-- [ ] WASD hoặc phím mũi tên di chuyển từng bước. Phím E chuyển tầng tại đầu nối hợp lệ. Giới hạn nhân vật trong vùng đi bộ, xử lý va chạm và vùng nguy cơ. Khi chạm đích hoặc hết giờ hiển thị kết quả tạm và nút chơi lại.
-- [ ] Không gọi prepare, start, submit, analytics học viên hoặc API trừ lượt. Lượt đang chơi được kết thúc sau khi 3D xong. Ẩn lựa chọn chơi lại khi job đã kết thúc. Đóng modal trả focus và dừng đồng hồ.
+## Màn phiên bản trên web
 
-## Bổ sung sau rà soát
+- [ ] Trong versions-workspace.tsx và package-build-panel.tsx, đặt **Dựng gói 3D** và **Chơi thử 2D** cạnh nhau. Tách nút 2D khỏi form bị ẩn khi job đang chạy hoặc đã xong. Không tự dựng khi mở 2D và không tự mở game khi bấm dựng.
+- [ ] Bỏ tùy chọn dựng PlaytestPackage riêng khỏi luồng mới. Chỉ gửi ReleasePackage khi người dùng chọn dựng. Dùng khóa chống gửi lặp và khôi phục tiến độ khi tải lại. Vẫn đọc được lịch sử gói cũ.
+- [ ] Cho mở hoặc chơi lại 2D trên phiên bản đã lưu khi đủ quyền và dữ liệu, kể cả chưa có job, đang chờ, đang dựng, thành công hoặc thất bại. Lỗi 2D có thông báo và thử lại riêng. Trạng thái 3D cập nhật ngay cả khi đang chơi.
+- [ ] Tải phần 2D khi cần. Dùng Web Worker cho xử lý bản đồ, Canvas nhìn từ trên xuống cho màn chơi. Hiển thị tầng, chú giải, tường, cửa, cầu thang, nhân vật, lửa, khói, đích và đồng hồ. Ký hiệu có nhãn, không phụ thuộc riêng màu sắc. Ghi rõ đây là bản thử bố trí.
+- [ ] WASD hoặc phím mũi tên di chuyển, E đổi tầng ở đầu nối hợp lệ. Kiểm tra va chạm và vùng nguy cơ. Chạm đích hoặc hết giờ cho xem kết quả tạm và chơi lại. Đóng trả focus, dừng đồng hồ. Rời trang, đổi phiên bản hoặc mất quyền thì xóa dữ liệu và hủy worker.
+- [ ] Không gọi prepare, start, submit, API trừ lượt hoặc analytics học viên từ game web. Không gửi bản đồ ra dịch vụ ngoài. Không mô phỏng NPC hoặc động lực học khói.
 
-- [ ] Tách điều kiện mở game khỏi vòng đời lượt đã mở. Khi job chuyển trạng thái kết thúc, hủy tải đang chờ, không mở lượt mới và cho lượt hiện tại kết thúc nếu vẫn đủ quyền. Nếu 3D xong trước thì hiển thị kết quả Android ngay.
+## Thử 3D trên điện thoại
 
-## Kiểm chứng
+- [ ] Hiện **Thử 3D trên điện thoại** khi BE xác nhận có gói phù hợp đã đạt QA. Cho biết lý do nếu chưa đủ điều kiện. Dùng QR/deep link chạy thử riêng để mở đúng ReleasePackage trước khi phát hành. Không tạo job thứ hai.
+- [ ] Mobile xác minh tài khoản, mã, manifest, checksum, runtime và quyền chạy thử. Rà các chỗ buộc loại PlaytestPackage. Tận dụng bridge hiện có nếu tương thích. Từ chối gói sai, không chuyển sang phiên học. Ghi và đồng bộ kết quả theo chế độ Tổ chức.
+- [ ] Đối chiếu khi quay về ứng dụng, mất mạng sau start, QR hết hạn và phiên cũ. Giao diện phân biệt rõ thử 3D với phát hành. Không cung cấp 2D cho Học viên.
 
-Trong tests/e2e/scenario-versions.spec.ts giữ job Android ở Running. Chơi tới đích, thử lại, mô phỏng lỗi tải và hoàn tất job giữa lượt. Kiểm số lần POST và vị trí focus. Hai loại job dùng chung giao diện, chỉ tiêu đề Android khác nhau.
+## Kịch bản trình bày
+
+Chọn phiên bản, bấm dựng 3D, mở 2D ngay bên cạnh, thử cửa bị chặn và cầu thang, quay lại xem QA. Khi đạt, quét QR Tổ chức và kiểm tra gói trên điện thoại. Không cần phát hành cho Học viên để demo.

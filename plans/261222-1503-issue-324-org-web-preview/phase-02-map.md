@@ -1,25 +1,29 @@
 ---
-title: "Bản đồ từ hình học IFC"
+title: "Bản đồ tĩnh từ IFC"
 status: pending
 priority: P1
-effort: "2–3d"
 dependencies: [1]
 ---
 
-# 02 · Bản đồ từ hình học IFC
+# 02 · Bản đồ tĩnh từ IFC
 
-**Chủ trì** [AI #49](https://github.com/Capstone-FA26SE186-Fire3D/AI/issues/49). AI tạo dữ liệu tĩnh khi xử lý IFC. FE chỉ ghép tình huống và kiểm tra khả năng di chuyển khi dựng gói.
+[Kiến trúc C](./plan.md) · [Ma trận nghiệm thu](./verification.md)
 
-## Công việc
+**Chủ trì** [Unity #180](https://github.com/Capstone-FA26SE186-Fire3D/Unity/issues/180) tại [Tools/GeometryWorker](https://github.com/Capstone-FA26SE186-Fire3D/Unity/tree/main/Tools/GeometryWorker). Phối hợp [BE #259](https://github.com/Capstone-FA26SE186-Fire3D/BE/issues/259), [FE #324](https://github.com/Capstone-FA26SE186-Fire3D/FE/issues/324) và [Unity #179](https://github.com/Capstone-FA26SE186-Fire3D/Unity/issues/179).
 
-- [ ] AI cập nhật ifc-worker/worker/pipeline/geometry.py, metadata.py và process.py. Gắn dữ liệu tĩnh với nguồn, bản hình học và kết quả xử lý. Đầu ra 2D là tùy chọn, có lỗi riêng. Cô lập bước tạo bản đồ với giới hạn thời gian và bộ nhớ riêng để giữ lại kết quả chính. Không làm sai preview.glb hoặc building_metadata.json.
-- [ ] FE tạo map.worker.ts và map.ts trong src/features/scenarios/web-preview/. Kiểm tra schema, hash, tọa độ và liên kết do BE cấp. Không tự tải tài nguyên ngoài. Giới hạn số ô, bộ nhớ và thời gian dựng lưới.
-- [ ] AI ánh xạ GlobalId và mặt bằng trong cùng hệ tọa độ với GLB. FE chuyển placement.position qua floors[].transform bằng localToGlb đúng một lần. Phân tầng trong không gian mét Y-up.
-- [ ] AI trích xuất vùng đi bộ. FE raster hóa sàn thật, tường mỏng, xiên, cột, cửa và cấu kiện bị chặn. Kiểm tra độ rộng đi qua với khoảng hở nhân vật. Không đục tường để tạo cửa giả. Loại bản đồ thiếu sàn, tường hay neo bắt buộc.
-- [ ] AI cung cấp liên kết. FE chỉ cho chuyển qua cầu thang xác minh được hai đầu và đường nối liên tục, mỗi đầu chạm vùng đi bộ hợp lệ. Không nối bằng tên tầng, độ cao hoặc hộp bao đơn thuần. Trường hợp mơ hồ thì khóa liên kết và báo rõ.
-- [ ] Đặt Spawn, Goal, Hazard, BlockedElement từ snapshot. Cảnh báo khi không có đường tới đích. Không tự chọn cửa thoát, tự dẫn đường hay đánh giá an toàn thực tế.
+## Khi xử lý IFC
 
-## Kiểm chứng
+- [ ] Dùng Python và IfcOpenShell trong Geometry Worker để trích xuất một lần cho mỗi revision. Bản đồ là đầu ra tùy chọn có phiên bản, dùng chung giữa các kịch bản. Không yêu cầu Unity Editor, LLM hay RAG.
+- [ ] Xuất vùng sàn, lỗ sàn, tường, cột, cửa và vật cản theo GlobalId. Giữ hệ tọa độ mét Y-up và gốc của GLB. Ghi rõ phép chuyển từ IFC, đơn vị nguồn và quy tắc chuyển sang hệ Unity.
+- [ ] Xác minh hai đầu cầu thang theo vế thang, chiếu nghỉ và mặt đi được liên tục. Thiếu bằng chứng thì khóa liên kết và nêu tầng gặp lỗi. Không tự nối bằng tên, cao độ hoặc hộp bao.
+- [ ] Cô lập lỗi, thời gian và bộ nhớ phần xuất 2D. GLB, preview_metadata.json, building_metadata.json và gói Android vẫn phải xử lý được khi 2D không khả dụng. Gửi BE thông tin xác minh nguồn và trạng thái riêng.
 
-[Unity #179](https://github.com/Capstone-FA26SE186-Fire3D/Unity/issues/179) đối chiếu BuildWorker.cs và StairVolume.cs bằng EditMode hoặc PlayMode. Dùng mẫu hình học nhỏ có lỗ sàn, tường chéo, cửa đóng, hai cầu thang gần nhau, tọa độ tầng xoay và đơn vị sai. Đổi sang IFC thứ hai mà không sửa engine. Nếu thiếu dữ liệu liên kết, giữ nguyên tiến trình 3D và chỉ rõ tầng gặp lỗi.
+## Khi Tổ chức mở 2D
 
+- [ ] FE kiểm tra schema và hash trong Web Worker. Giới hạn thử nghiệm 96 MiB và 60 giây khi tải, đếm byte theo luồng dù thiếu Content-Length. Hủy khi quá ngưỡng. Chuyển ArrayBuffer bằng transfer list và giới hạn số ô lưới, bộ nhớ, thời gian xử lý.
+- [ ] Đổi placement.position qua floors[].transform bằng localToGlb đúng một lần. Raster hóa sàn, tường mỏng hoặc xiên, cột và cửa với khoảng hở cho nhân vật. Không khoét tường giả, tự tạo điểm thoát hoặc dùng bản đồ mẫu để che lỗi.
+- [ ] Ghép Spawn, Goal, Hazard, BlockedElement từ snapshot. Thiếu neo bắt buộc thì dừng 2D. Báo rõ khi không có đường tới đích. Không tự dẫn đường hay đánh giá an toàn thực tế.
+
+## Đối chứng
+
+Thử hai IFC độc lập, một mẫu ba tầng. Kiểm tra tường chéo, lỗ sàn, cửa khóa, hai cầu thang gần nhau, đầu nối thiếu, tầng xoay, đơn vị mm và GlobalId không tồn tại. So sánh với bản vẽ và Unity trên cùng phiên bản. Đo kích thước và thời gian xuất. Chỉ chia sẻ mẫu được phép.

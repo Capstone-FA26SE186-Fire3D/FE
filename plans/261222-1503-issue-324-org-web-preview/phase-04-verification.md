@@ -1,30 +1,27 @@
 ---
-title: "Kiểm thử và nghiệm thu"
+title: "Kiểm thử tích hợp và nghiệm thu"
 status: pending
 priority: P1
-effort: "1–2d"
 dependencies: [1, 2, 3]
 ---
 
-# 04 · Kiểm thử và nghiệm thu
+# 04 · Kiểm thử tích hợp và nghiệm thu
 
-**Chủ trì** FE và QA cùng Unity #179. AI #49 và BE #259 cung cấp fixture và kết quả kiểm tra hợp đồng. Dùng môi trường thử được phép và dữ liệu không nhạy cảm. Đối chiếu trên cùng phiên bản khớp với Unity.
+[Kiến trúc C](./plan.md) · [Ma trận nghiệm thu](./verification.md)
 
-## Công việc
+**Điều phối** [FE #324](https://github.com/Capstone-FA26SE186-Fire3D/FE/issues/324), [Unity #179](https://github.com/Capstone-FA26SE186-Fire3D/Unity/issues/179) và [Mobile #132](https://github.com/Capstone-FA26SE186-Fire3D/Mobile/issues/132). [Unity #180](https://github.com/Capstone-FA26SE186-Fire3D/Unity/issues/180) cung cấp mẫu hình học. [BE #259](https://github.com/Capstone-FA26SE186-Fire3D/BE/issues/259) xác minh quyền và nguồn gốc gói.
 
-- [ ] Dùng CI chạy từng lệnh bên dưới trong FE, ghi lại SHA, phiên bản trình duyệt, kết quả và lỗi. Thử mất mạng, URL hết hạn, file hỏng, thay phiên bản giữa lúc tải, quyền bị thu hồi, bấm dựng lặp và đổi tab.
-- [ ] Hai IFC độc lập, có một tòa ba tầng. Lập bảng đối chiếu từng tầng với bản vẽ và Unity gồm vị trí đầu, đích, cửa, cầu thang, vùng cấm và nguy cơ. Ghi sai lệch, thiếu neo và trường hợp không hỗ trợ.
-- [ ] Đo dung lượng bản đồ, đỉnh bộ nhớ, thời gian tải, dựng lưới, thời gian tới lúc chơi và trạng thái 3D lúc đó. Chạy ít nhất ba lần mỗi mẫu trên cùng máy. Tách kết quả lạnh và đã tải. Không dùng dự báo trong đề xuất làm số đo.
-- [ ] Kiểm tra không phát sinh phiên học, điểm, quota, trial hay thay đổi quyền publish. Chạy lại luồng Android từ dựng tới QA, duyệt, xuất bản thử và tải với tài khoản học viên trên môi trường kiểm thử.
+## Kiểm tra trên môi trường thử
 
-## Bổ sung sau rà soát
+- [ ] Dùng hai IFC được phép, một mẫu ba tầng. Với mỗi mẫu lập bảng đối chiếu bản vẽ, Canvas và Unity theo tầng, cửa, chiếu nghỉ, điểm đầu, đích, vùng cấm và nguy cơ. Thử hai snapshot khác nhau trên cùng GLB.
+- [ ] Unity đối chiếu BuildWorker.cs, StairVolume.cs, phép chuyển trục và GlobalId qua EditMode hoặc PlayMode. Thử tường mỏng, cửa khóa, lỗ sàn, thang sát nhau hoặc thiếu đầu nối. Ghi rõ sai lệch và mức hỗ trợ.
+- [ ] Trên FE kiểm tra ma trận trạng thái trong plan.md, chơi lại, bấm dựng lặp, tải lại trang, đóng modal và trả focus. Thử mất mạng, URL hết hạn, file hỏng hoặc vượt giới hạn không khai báo dung lượng, mất quyền khi tải và khi chơi. Không để kết quả đến muộn vẽ lại dữ liệu cũ.
+- [ ] Thử worker cũ, map thiếu, quá thời gian hoặc bộ nhớ. Kiểm tra GLB, metadata và job Android vẫn hoàn tất. Kiểm tra chiều ngược lại khi 3D lỗi nhưng 2D vẫn dùng được.
+- [ ] Đo ít nhất ba lượt tải lạnh cho mỗi IFC trên cùng thiết bị, tách lượt đã tải. Ghi dung lượng, đỉnh bộ nhớ, thời gian tải, dựng lưới và thời gian mở game. Đo cả lúc demo đang dựng 3D. Tốc độ dựng Android không quyết định quyền chơi 2D.
+- [ ] Thử 3D trên điện thoại bằng tài khoản Tổ chức trước phát hành. Kiểm tra camera, ánh sáng, va chạm, thao tác thiết bị, quyền và đồng bộ đúng phiên. Ghi số job, mã gói, manifest và hash trước và sau thử. Không thay trạng thái phát hành.
+- [ ] Kiểm tra Học viên bị chặn trước phát hành. Sau khi qua các điều kiện nghiệp vụ, phát hành trên môi trường thử và kiểm tra QR công trình, tải gói, mở Unity, học và đồng bộ kể cả mất mạng sau start. Đối chiếu cùng artifact và hash. Kiểm tra suất theo Mobile #130, không tính lặp hoặc trộn dữ liệu chạy thử.
 
-- [ ] Trên mỗi IFC, ít nhất hai trong ba lượt tải lạnh phải mở được game trước khi job Android thật hoàn tất. Đây là ngưỡng nghiệm thu đề xuất. Nếu không đạt, ghi số đo và đánh giá kích thước map và chi phí tạo lưới trước khi mở rộng.
-- [ ] Thử bản đồ quá giới hạn không khai báo dung lượng và job kết thúc lúc tải. Theo dõi Android vẫn cập nhật. Thu hồi quyền lúc tải và lúc chơi phải xóa dữ liệu ngay khi FE nhận tín hiệu mất quyền.
-
-- [ ] Kiểm tra trên CI khi thiếu dữ liệu 2D, worker cũ và khi ép bước 2D vượt giới hạn thời gian hoặc bộ nhớ. Xác nhận cả GLB và metadata vẫn hoàn tất. Unity phải dựng thành công với đầu vào hiện hữu. Mobile kiểm thử QR, tải và xác minh gói, mở Unity, gửi kết quả. Chỉ tách issue Mobile khi có lỗi cụ thể hoặc thay đổi contract.
-
-## Lệnh kiểm tra
+## Lệnh FE dự kiến khi triển khai
 
 ```sh
 pnpm typecheck
@@ -34,7 +31,8 @@ pnpm exec playwright test tests/e2e/scenario-versions.spec.ts
 pnpm build
 ```
 
+Ghi SHA từng repo, phiên bản trình duyệt, ứng dụng, Unity, thiết bị, kết quả và giới hạn trong [ma trận](./verification.md). Tách bằng chứng test tự động, thử trên thiết bị và triển khai. Không dùng dữ liệu khách hàng.
+
 ## Dừng và khôi phục
 
-Không nghiệm thu khi lộ dữ liệu, vượt quyền, ghi điểm, đi xuyên tường, nối sai tầng, treo trang hoặc làm gián đoạn Android. Gỡ mount của preview và worker để trở lại luồng cũ. Giữ khả năng đọc dữ liệu cũ nếu tắt đầu ra AI hoặc endpoint BE. Nếu có thay đổi lưu trữ, BE phải kiểm tra đường lui trước khi phát hành. Khi đủ bằng chứng mới đưa nhánh tính năng qua PR vào develop. Theo yêu cầu phát hành, kiểm tra CI trước khi qua main và xác minh deployment trên server. BE và AI dùng PR vào main theo nhánh thực tế. Không thay đổi dữ liệu khách hàng khi kiểm tra.
-
+Dừng nghiệm thu nếu vượt quyền, sai gói, tạo thêm job khi thử, trộn phiên, đi xuyên tường, sai tầng hoặc ảnh hưởng Android. Có thể tắt riêng 2D và quyền thử bằng ReleasePackage, giữ luồng phát hành và phiên đã khởi động. Kiểm tra đường lui của thay đổi lưu trữ trước khi phát hành.

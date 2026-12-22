@@ -1,34 +1,30 @@
 ---
-title: "Quyền và phiên bản"
+title: "Quyền, phiên bản và gói dùng lại"
 status: pending
 priority: P1
-effort: "1d"
 dependencies: []
 ---
 
-# 01 · Quyền và phiên bản
+# 01 · Quyền, phiên bản và gói dùng lại
 
-**Chủ trì** [BE #259](https://github.com/Capstone-FA26SE186-Fire3D/BE/issues/259) phối hợp FE và AI. Kiểm tra lại trên nhánh task từ develop đã fetch và đối chiếu schema với BE trước khi ghép code thử.
+[Kiến trúc C](./plan.md) · [Ma trận nghiệm thu](./verification.md)
 
-## Hợp đồng cần thống nhất trước
+**Chủ trì** [BE #259](https://github.com/Capstone-FA26SE186-Fire3D/BE/issues/259). Chốt với [Unity #180](https://github.com/Capstone-FA26SE186-Fire3D/Unity/issues/180), [FE #324](https://github.com/Capstone-FA26SE186-Fire3D/FE/issues/324) và [Mobile #132](https://github.com/Capstone-FA26SE186-Fire3D/Mobile/issues/132) trước tích hợp.
 
-- [ ] BE và AI chốt schema bản đồ có phiên bản, ví dụ hợp lệ, thiếu dữ liệu và phiên bản cũ. Xác thực nguồn IFC, geometry artifact, attempt, kích thước và hash bản đồ trước khi cung cấp cho FE. Không buộc worker cũ tạo đầu ra mới.
-- [ ] BE kiểm tra actor, tổ chức, quyền công trình, job Android và phiên bản ở máy chủ khi tải và mở lượt. Phân biệt từ chối truy cập với job kết thúc. Không thay đổi endpoint editor dùng chung thành endpoint chỉ cho Org. Ghi ví dụ lỗi, test chéo tenant và quy tắc hết hạn cho FE.
+## Bản đồ 2D độc lập
 
-## Công việc
+- [ ] Thống nhất schema bản đồ tùy chọn. Gắn nguồn IFC, buildingId, revisionId, geometry artifact, attempt hợp lệ, kích thước và hash. Chuẩn bị ví dụ dữ liệu đúng, thiếu, sai và worker cũ. Thiếu bản đồ không làm hỏng quy trình Android.
+- [ ] Kiểm tra OrganizationUser, tổ chức, quyền công trình và scenarioVersionId ở BE khi lấy dữ liệu hoặc mở lại. Không yêu cầu jobId hay trạng thái dựng. Giữ nguyên API editor dùng chung. Không dùng canAct của FE thay kiểm quyền vì có thể bao gồm Admin.
+- [ ] Đối chiếu stateSnapshot của đúng ScenarioVersionDetail đã lưu, không chọn bản mới nhất. Thử hai phiên bản chung GLB, khác Spawn và Goal. Bàn giao mẫu lỗi thiếu dữ liệu, mất quyền, sai phiên bản và hết hạn.
+- [ ] URL ký ngắn hạn, cấp lại khi thử lại. Không kèm cookie khi tải từ kho, không truyền token vào worker, không ghi URL hoặc mô hình vào log hay lưu trữ bền. Kiểm quyền lại khi trở về tab. Khi nhận 401/403 hoặc đổi danh tính, hủy tải, xóa Canvas và bỏ kết quả đến muộn.
 
-- [ ] Tại src/features/scenarios/components/versions/versions-workspace.tsx, chỉ bật khi người dùng có vai trò OrganizationUser và organizationId khớp phiên bản. Không dùng canAct vì bao gồm Admin.
-- [ ] Tại package-build-panel.tsx, dùng jobId do POST package-builds trả về và khôi phục từ use-version-jobs.ts khi tải lại. Chỉ nhận ReleasePackage hoặc PlaytestPackage đúng revisionId, scenarioVersionId và trạng thái Queued hoặc Running.
-- [ ] Tạo src/features/scenarios/web-preview/scenario.ts. Dùng hợp đồng đã chốt ở BE #259. Kiểm tra buildingId, revisionId, schema, artifactId và hash bản đồ cùng pin hình học của stateSnapshot. Không dùng riêng editorPreview để mở lượt.
-- [ ] Chỉ dùng URL ký từ server, tải không kèm cookie, không gửi token vào worker, không ghi URL hoặc mô hình vào log và bộ nhớ bền. Mỗi lần thử lại xin URL mới. Nếu BE không kiểm tra quyền theo tổ chức, dừng tích hợp và mở yêu cầu BE.
-- [ ] Đổi user, tổ chức, phiên bản hoặc rời trang phải xóa dữ liệu, hủy fetch, worker và kết quả cũ. Ưu tiên kiểm tra identity trước khi render lại.
+## Chạy thử 3D trước phát hành
 
-## Bổ sung sau rà soát
+- [ ] Rà lệnh tạo playtest, điều kiện SQL, ràng buộc lưu trữ, bước đổi mã và start đang yêu cầu PlaytestPackage. Cho luồng mới tham chiếu ReleasePackage đã đạt QA của đúng tổ chức, công trình, revision, phiên bản, content hash và runtime. BE xác minh artifact, validation run, manifest và hash. Không chọn gói bất kỳ theo ID từ client.
+- [ ] Ghim đúng gói khi tạo yêu cầu. Nếu gói bị thay hoặc không còn hợp lệ trước start, từ chối và yêu cầu chọn lại. Không tạo job, sao chép gói hoặc phát hành ngầm. Giữ khả năng tiếp tục và đồng bộ phiên cũ đã bắt đầu theo quyền đã cấp.
+- [ ] QR chạy thử riêng, mã ngắn hạn dùng một lần. Xác minh tài khoản Tổ chức khi đổi mã và bắt đầu. Áp chính sách Trial/dịch vụ hiện hành tại start 3D, retry không tính lặp. Chế độ chạy thử không tạo suất hay lịch sử Học viên. Tách khỏi QR công trình.
+- [ ] Đặc tả hành vi tương thích của phiên PlaytestPackage cũ và phương án quay lui nếu có thay đổi lưu trữ. Giữ nguyên kiểm tra kỹ thuật, thẩm định và phát hành.
 
-- [ ] Lấy stateSnapshot duy nhất từ ScenarioVersionDetail có id bằng scenarioVersionId của job. Thử hai phiên bản dùng chung bản đồ nhưng đổi Spawn và Goal.
-- [ ] Khi nhận 401/403, mất vai trò, hết phiên hoặc đổi danh tính, dừng cả lượt đang chơi, xóa Canvas và hủy kết quả đến muộn. Kiểm tra lại quyền khi mở hoặc quay lại tab. Không xem URL đã ký là bằng chứng còn quyền.
-- [ ] Đặt giới hạn thử nghiệm 96 MiB và 60 giây cho tải bản đồ. Đếm byte thực đọc theo luồng, kể cả khi thiếu Content-Length, hủy ngay lúc vượt ngưỡng. Chuyển ArrayBuffer bằng transfer list và kiểm tra hash trong worker.
+## Bằng chứng yêu cầu
 
-## Kiểm chứng
-
-Dùng tests/unit/web-preview.test.mjs với phiên bản sai, bản nháp, hash khác, job khác và trạng thái kết thúc. Dùng tài khoản khác tổ chức thử request trực tiếp, kỳ vọng 403 hoặc 404. Không đưa dữ liệu sai sang Canvas. Không tạo thêm yêu cầu dựng Android.
+Kiểm thử trực tiếp API bằng chủ sở hữu, khác tổ chức, Admin, Học viên, quyền đã thu hồi, QR hết hạn hoặc dùng lại, gói sai hash, sai phiên bản, QA lỗi và runtime không hỗ trợ. Không cấp lượt sai. Gửi mẫu phản hồi đã khử dữ liệu riêng cho FE và Mobile.
