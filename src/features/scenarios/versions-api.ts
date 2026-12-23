@@ -112,12 +112,22 @@ export const scenarioVersionsApi = {
   },
 
   /** Jobs of the revision (newest first); the caller filters by `scenarioVersionId`. Up to 100 per page. */
-  listRevisionJobs(accessToken: string, revisionId: string, signal?: AbortSignal) {
-    return apiClient.request<ProcessingJobPage>(`/api/revisions/${revisionId}/processing-jobs`, {
-      headers: headers(accessToken),
-      query: { page: 1, pageSize: 100 },
-      signal,
-    });
+  async listRevisionJobs(accessToken: string, revisionId: string, signal?: AbortSignal) {
+    const items: ProcessingJobPage["items"] = [];
+    const seen = new Set<string>();
+    for (let page = 1; page <= 100; page++) {
+      const result = await apiClient.request<ProcessingJobPage>(`/api/revisions/${revisionId}/processing-jobs`, {
+        headers: headers(accessToken), query: { page, pageSize: 100 }, signal,
+      });
+      for (const job of result.items) {
+        if (seen.has(job.id)) throw new Error("Danh sách lượt dựng vừa thay đổi. Vui lòng tải lại.");
+        seen.add(job.id);
+        items.push(job);
+      }
+      if (items.length >= result.totalCount) return { ...result, items };
+      if (!result.items.length) break;
+    }
+    throw new Error("Chưa đọc đủ lịch sử dựng gói.");
   },
   /** 202: queued only. `{jobId}`; poll `getJob` / `getJobQa`. */
   startPackageBuild(accessToken: string, versionId: string, input: PackageBuildRequest, idempotencyKey: string) {

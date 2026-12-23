@@ -7,7 +7,7 @@ const blockerText: Record<string, string> = {
   PLAYTEST_LAUNCH_UNAVAILABLE: "Chức năng chạy thử chưa được bật trên hệ thống.",
   PLAYTEST_HANDOFF_UNAVAILABLE: "Chức năng mở bài trên điện thoại chưa được bật trên hệ thống.",
   PLAYTEST_ENTITLEMENT_REQUIRED: "Công trình chưa có dịch vụ còn hiệu lực và gói dùng thử không còn lượt chạy thử.",
-  PLAYTEST_PACKAGE_REQUIRED: "Phiên bản này chưa có gói chạy thử đã dựng và kiểm tra đạt.",
+  PLAYTEST_PACKAGE_REQUIRED: "Phiên bản này chưa có gói 3D đã dựng và kiểm tra đạt.",
 };
 
 const UNKNOWN_BLOCKER = "Còn một điều kiện khác chưa đạt. Thử lại sau hoặc liên hệ bộ phận hỗ trợ.";

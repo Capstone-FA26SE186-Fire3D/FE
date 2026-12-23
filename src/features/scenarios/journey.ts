@@ -65,12 +65,12 @@ function playtestBranch(input: JourneyInput): JourneyStep {
   const state = input.playtestPackage;
   const make = (s: JourneyState, label: string, detail: string) => step("playtest", "Chạy thử (tùy chọn)", target, "Mở Chạy thử", s, label, detail, true);
   if (!input.version || !state || state.kind === "loading" || state.kind === "error") {
-    return make("unknown", NO_DATA_TEXT, "Chưa đọc được trạng thái gói chạy thử. Chạy thử trên điện thoại là tùy chọn.");
+    return make("unknown", NO_DATA_TEXT, "Chưa đọc được trạng thái gói 3D. Thử 3D trên điện thoại là tùy chọn.");
   }
-  if (state.kind === "succeeded" && state.qa === "passed") return make("done", "Gói chạy thử sẵn sàng", "Có thể mở chạy thử trên điện thoại. Việc này không thay kiểm tra hay thẩm định nội dung.");
+  if (state.kind === "succeeded" && state.qa === "passed") return make("done", "Gói 3D sẵn sàng", "Có thể mở chạy thử trên điện thoại. Việc này không thay kiểm tra hay thẩm định nội dung.");
   const missing = packageMissing(state);
-  if (state.kind === "none") return make("todo", "Chưa dựng gói chạy thử", missing[0] ?? "Dựng loại gói chạy thử ở tab Dựng gói.");
-  if (state.kind === "building" || (state.kind === "succeeded" && (state.qa === "checking" || state.qa === "none"))) return make("active", "Đang chờ gói", missing[0] ?? "Đang chờ gói chạy thử.");
+  if (state.kind === "none") return make("todo", "Chưa dựng gói 3D", missing[0] ?? "Dựng gói 3D ở tab Dựng gói.");
+  if (state.kind === "building" || (state.kind === "succeeded" && (state.qa === "checking" || state.qa === "none"))) return make("active", "Đang chờ gói", missing[0] ?? "Đang chờ gói 3D.");
   return make("blocked", "Gói chưa dùng được", missing[0] ?? "Xem tab Dựng gói.");
 }
 

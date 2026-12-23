@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 /**
  * Evidence level: Playwright route MOCKS of the BE contract at main @ 1eaf988 (ScenariosController incl. drafts/readiness,
  * ScenarioPackageBuildsController, ScenarioContentReviewsController, ReleasesController incl. list/publish, IfcQueriesController).
@@ -296,7 +297,7 @@ test.describe("package build and technical readiness", () => {
     // The platform is a select with Android only and preselected (the BE serves no other target by default).
     await expect(page.getByLabel("Nền tảng", { exact: true })).toHaveValue("Android");
     await expect(page.getByLabel("Nền tảng", { exact: true }).getByRole("option")).toHaveCount(1);
-    await page.getByRole("button", { name: "Dựng gói", exact: true }).click();
+    await page.getByRole("button", { name: "Dựng gói 3D", exact: true }).click();
     await expect(page.getByText("Đã gửi yêu cầu dựng gói")).toBeVisible();
     expect(mock.buildCalls[0].body).toEqual({ kind: "ReleasePackage", buildTarget: "Android" });
     await expect(page.getByText("Đang chờ kết quả")).toBeVisible();
@@ -317,7 +318,7 @@ test.describe("package build and technical readiness", () => {
     await page.goto(`${base}?tab=build`);
     await expect(page.getByRole("status").filter({ hasText: "Gói phát hành: Đang chờ máy dựng" })).toBeVisible();
     // No second build can be started while one is queued or running (the BE runs one job per revision at a time).
-    await expect(page.getByRole("button", { name: "Dựng gói", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Dựng gói 3D", exact: true })).toHaveCount(0);
     await expect(page.getByLabel("Loại gói")).toHaveCount(0);
     // The job being watched says so; it is not a button that does nothing.
     await expect(page.getByRole("button", { name: "Đang xem" })).toHaveCount(0);
@@ -326,13 +327,14 @@ test.describe("package build and technical readiness", () => {
     await expect(page.getByRole("status").filter({ hasText: "Chưa có máy dựng nhận" })).toBeVisible();
   });
 
-  test("a succeeded Release build hides its form; only the other package kind stays available", async ({ page }) => {
+  test("a succeeded Release build hides its form; 2D remains available without a second build", async ({ page }) => {
     const mock = newMock({ jobList: [job("Succeeded")] });
     await setup(page, mock);
     await page.goto(`${base}?tab=build`);
     await expect(page.getByRole("status").filter({ hasText: "Gói phát hành đã dựng xong" })).toBeVisible();
-    await expect(page.getByLabel("Loại gói")).toHaveValue("PlaytestPackage");
-    await expect(page.getByLabel("Loại gói").getByRole("option")).toHaveCount(1);
+    await expect(page.getByLabel("Loại gói")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Chơi thử 2D" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Dựng gói 3D" })).toHaveCount(0);
   });
 
   test("a failed Release build offers the failed job and \"Chạy lại job\", not a new build of the same input", async ({ page }) => {
@@ -340,7 +342,8 @@ test.describe("package build and technical readiness", () => {
     await setup(page, mock);
     await page.goto(`${base}?tab=build`);
     await expect(page.getByRole("alert").filter({ hasText: "Gói phát hành dựng bị lỗi" })).toBeVisible();
-    await expect(page.getByLabel("Loại gói")).toHaveValue("PlaytestPackage");
+    await expect(page.getByLabel("Loại gói")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Chơi thử 2D" })).toBeVisible();
     await page.getByRole("button", { name: "Xem lượt dựng lỗi" }).click();
     await expect(page.locator("#ver-job-monitor")).toBeInViewport();
     await expect(page.getByRole("button", { name: "Dựng lại", exact: true })).toBeVisible();
@@ -401,7 +404,7 @@ test.describe("package build and technical readiness", () => {
     const mock = newMock({ buildResponses: [0, 202] });
     await setup(page, mock);
     await page.goto(`${base}?tab=build`);
-    await page.getByRole("button", { name: "Dựng gói", exact: true }).click();
+    await page.getByRole("button", { name: "Dựng gói 3D", exact: true }).click();
     await expect(page.getByText("Bấm thử lại an toàn")).toBeVisible();
     await page.getByRole("button", { name: "Thử lại", exact: true }).click();
     await expect(page.getByText("Đã gửi yêu cầu dựng gói")).toBeVisible();
@@ -658,3 +661,49 @@ for (const theme of ["dark", "light"] as const) {
     });
   }
 }
+
+test.describe("saved 2D preview",()=>{
+  for (const status of ["none","Queued","Running","Failed","Succeeded"]) {
+    test("2D can run independently while Android is "+status,async({page})=>{
+      const mock=newMock(status==="none"?{}:{jobList:[job(status)],jobSequence:[status]});
+      await setup(page,mock);
+      const geometry={artifactId:IDS.artifact,sha256Hash:HASH};
+      const stateSnapshot={schemaVersion:"fet3d.editor/1",geometry,objects:["Spawn","Goal"].map((kind,i)=>({
+        kind,placement:{floorId:"L1",position:{x:1+i*0.10,y:0,z:2}}
+      }))};
+      const matrix=[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1];
+      const body=JSON.stringify({schema:"fet3d.map2d/1",sourceSha256:HASH,revisionId:IDS.revision,units:"m",axis:"Y-up",coordinateTransform:matrix,
+        issues:[],stairs:[],floors:[{id:"L1",elevation:0,transform:matrix,doors:[],obstacles:[],
+          walkable:[{ifcGlobalId:"floor",outer:[[0,0],[6,0],[6,5],[0,5]],holes:[]}]}]});
+      let reads=0,downloads=0,writes=0;
+      await page.route("**/api/scenario-versions/"+IDS.version,route=>route.fulfill({json:{...versionBase,...versionExtra,stateSnapshot}}));
+      await page.route("**/api/scenario-versions/"+IDS.version+"/web-preview",route=>{
+        reads++;
+        return route.fulfill({json:{scenarioVersionId:IDS.version,scenarioHash:HASH,revisionId:IDS.revision,sourceSha256:HASH,
+          geometryArtifactId:IDS.artifact,geometrySha256:HASH,attemptId:"att",mapArtifactId:"map",mapSha256:createHash("sha256").update(body).digest("hex"),
+          sizeBytes:Buffer.byteLength(body),url:"https://fixture.test/plan"}});
+      });
+      await page.route("https://fixture.test/plan",route=>{
+        downloads++;
+        expect(route.request().headers().authorization).toBeUndefined();
+        return route.fulfill({headers:{"access-control-allow-origin":"*"},body});
+      });
+      page.on("request",req=>{if(req.method()==="POST"&&/playtests|package-builds|training-sessions/.test(req.url()))writes++;});
+      await page.goto(base+"?tab=build");
+      const trigger=page.getByRole("button",{name:"Chơi thử 2D"});
+      await trigger.click();
+      const board=page.getByLabel("Mặt bằng chơi thử 2D");
+      await expect(board).toBeFocused();
+      await board.press("ArrowRight");
+      await expect(page.getByText("Đã đến đích",{exact:true})).toBeVisible();
+      await page.getByRole("button",{name:"Chơi lại"}).click();
+      await expect(board).toBeFocused();
+      expect(reads).toBeGreaterThanOrEqual(2);
+      expect(downloads).toBe(1);
+      await page.keyboard.press("Escape");
+      await expect(trigger).toBeFocused();
+      expect(mock.buildCalls).toHaveLength(0);
+      expect(writes).toBe(0);
+    });
+  }
+});
