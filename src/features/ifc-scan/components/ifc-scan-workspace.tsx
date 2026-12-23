@@ -17,11 +17,20 @@ import { categoryPalette, IfcViewer, type IfcColorMode, type IfcViewerHandle } f
 import styles from "./ifc-scan.module.css";
 import "@/assets/styles/ops-v2.css";
 
-const inventoryRows: { kind: IfcElementKind; label: string; icon: typeof BrickWall }[] = [
+type InventoryRowKind = IfcElementKind | "flight";
+
+function sourceCount(scan: IfcSceneScan, kind: InventoryRowKind) {
+  if (kind === "stair") return scan.sourceCounts.stairs;
+  if (kind === "flight") return scan.sourceCounts.stairFlights;
+  return scan.inventory[kind];
+}
+
+const inventoryRows: { kind: InventoryRowKind; label: string; icon: typeof BrickWall }[] = [
   { kind: "storey", label: "Tầng", icon: Layers3 },
   { kind: "wall", label: "Tường", icon: BrickWall },
-  { kind: "exit", label: "Cửa / lối ra", icon: DoorOpen },
+  { kind: "exit", label: "Cửa (chưa xác nhận lối thoát)", icon: DoorOpen },
   { kind: "stair", label: "Cầu thang", icon: Waypoints },
+  { kind: "flight", label: "Vế thang", icon: Waypoints },
   { kind: "room", label: "Không gian", icon: Box },
 ];
 
@@ -31,7 +40,7 @@ export const categoryLabels: Record<IfcCategory, string> = {
   roof: "Mái",
   door: "Cửa đi",
   window: "Cửa sổ / kính",
-  stair: "Cầu thang",
+  stair: "Cầu thang / vế thang / dốc",
   railing: "Lan can",
   structure: "Cột / dầm",
   space: "Không gian (phòng)",
@@ -43,7 +52,7 @@ export const categoryLabels: Record<IfcCategory, string> = {
 
 const categoryOrder: IfcCategory[] = ["wall", "slab", "roof", "door", "window", "stair", "railing", "structure", "space", "furniture", "equipment", "site", "other"];
 const defaultHidden: IfcCategory[] = ["space"];
-const anchorLabels: Record<ScenarioAnchorKind, string> = { room: "không gian nguồn cháy", stair: "cầu thang", exit: "cửa / lối thoát" };
+const anchorLabels: Record<ScenarioAnchorKind, string> = { room: "không gian nguồn cháy", stair: "cầu thang", exit: "cửa ứng viên" };
 const phaseLabels = { parse: "Đang đọc cấu trúc IFC", geometry: "Đang dựng mô hình 3D", edges: "Đang dựng nét viền" } as const;
 
 function safeErrorMessage(error: unknown) {
@@ -109,7 +118,7 @@ export function IfcScanWorkspace({
   const [copied, setCopied] = useState(false);
   const viewerRef = useRef<IfcViewerHandle>(null);
   const stageRef = useRef<HTMLDivElement>(null);
-  const kindCursor = useRef<Partial<Record<IfcElementKind, number>>>({});
+  const kindCursor = useRef<Partial<Record<InventoryRowKind, number>>>({});
 
   useEffect(() => () => { model?.dispose(); }, [model]);
   // Each openFile call takes a number; a load that is no longer the latest (another file was chosen, or the page closed)
@@ -212,9 +221,15 @@ export function IfcScanWorkspace({
     });
   }
 
-  function cycleKind(kind: IfcElementKind) {
+  function cycleKind(kind: InventoryRowKind) {
     if (!scan) return;
-    const candidates = scan.elements.filter((element) => element.kind === kind && (kind === "storey" || element.bounds));
+    const candidates = scan.elements.filter((element) => {
+      if (kind === "storey") return element.kind === kind;
+      if (!element.bounds) return false;
+      if (kind === "stair") return element.typeName.toUpperCase() === "IFCSTAIR";
+      if (kind === "flight") return element.typeName.toUpperCase() === "IFCSTAIRFLIGHT";
+      return element.kind === kind;
+    });
     if (!candidates.length) return;
     if (kind === "storey") {
       const storeys = model?.storeys ?? [];
@@ -351,10 +366,11 @@ export function IfcScanWorkspace({
           <div className={styles.panelHead}><h2 id="ifc-scan-title">Kết quả quét</h2>{scan && model && <p title={scan.fileName}>{scan.fileName}{fileSize !== null ? ` · ${formatBytes(fileSize)}` : ""} · {scan.schema}</p>}</div>
           {scan ? <>
             <div className={styles.inventory}>
-              {inventoryRows.map(({ kind, label, icon: Icon }) => <button type="button" key={kind} onClick={() => cycleKind(kind)} disabled={!scan.inventory[kind]} title="Bấm nhiều lần để duyệt từng phần tử">
-                <Icon size={16} aria-hidden="true" /><span>{label}</span><strong>{scan.inventory[kind]}</strong>
+              {inventoryRows.map(({ kind, label, icon: Icon }) => <button type="button" key={kind} onClick={() => cycleKind(kind)} disabled={!sourceCount(scan, kind)} title="Bấm nhiều lần để duyệt từng phần tử">
+                <Icon size={16} aria-hidden="true" /><span>{label}</span><strong>{sourceCount(scan, kind)}</strong>
               </button>)}
             </div>
+            <p className={styles.empty}>Nguồn: đọc IFC trong trình duyệt · {scan.schema}. {scan.sourceCounts.stairs} cầu thang · {scan.sourceCounts.stairFlights} vế thang · {scan.sourceCounts.ramps} dốc · {scan.sourceCounts.rampFlights} vế dốc. Không tự gộp thành cầu thang vật lý.</p>
             {scan.suggestion.readyForReview
               ? <p className={styles.ready}><CheckCircle2 size={16} aria-hidden="true" /> Đủ điểm neo (không gian, cầu thang, cửa) để soạn kịch bản. Cửa thoát vẫn phải được xác nhận trong trình soạn.</p>
               : <p className={styles.warning}><AlertTriangle size={16} aria-hidden="true" /> Cần kiểm tra hoặc chọn bổ sung: {scan.suggestion.missingAnchorKinds.map((kind) => anchorLabels[kind]).join(", ")}.</p>}

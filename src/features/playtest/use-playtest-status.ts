@@ -60,6 +60,7 @@ export function usePlaytestStatus({ accessToken, playtestId, intervalMs = 3000 }
   // Derive state from the newest poll during render (no effect): only a poll we have not seen yet is merged.
   if (polling.data !== seen) {
     setSeen(polling.data);
+    if (polling.data?.kind === "fatal") setLatest(undefined);
     if (polling.data?.kind === "ok") setLatest((current) => acceptStatus(current, (polling.data as { status: PlaytestStatus }).status));
   }
 

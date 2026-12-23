@@ -88,6 +88,9 @@
 
 .bill-table { min-width: 640px; }
 .bill-form-grid, .ops-drawer .ops-form-grid { align-items: start; }
+/* Share label/control/hint/error tracks within each service-form row, including wrapped text. */
+.bill-package-form-grid { row-gap: 6px; }
+.bill-package-form-grid > .ops-field { grid-row: span 4; grid-template-rows: subgrid; align-content: start; align-items: start; }
 .bill-totals dd { white-space: nowrap; }
 /* Figma "Dịch vụ và thanh toán": quota summary beside the latest quotations, under the service cards. */
 .bill-overview { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 16px; align-items: start; margin-top: 16px; }
@@ -123,3 +126,13 @@
 .bill-chip-form { display: grid; gap: 10px; min-width: min(300px, calc(100vw - 48px)); }
 .bill-chip-form .bill-chip-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .bill-hint { margin: 10px 0 0; color: var(--dim); font-size: 12px; }
+
+/* Long Vietnamese labels remain readable at narrow widths and browser zoom. */
+.bill-row > *, .bill-stats > *, .bill-form-grid > *, .bill-period > * { min-width: 0; }
+.bill-states .ops-badge, .bill-period .ops-field-label { white-space: normal; overflow-wrap: anywhere; }
+.bill-row { flex-wrap: wrap; }
+.bill-toolbar-pick.bill-toolbar-pick { min-width: min(180px, 100%); max-width: 100%; }
+@media (max-width: 520px) {
+  .bill-stats, .bill-form-grid { grid-template-columns: minmax(0, 1fr); }
+  .bill-row-actions { justify-content: flex-start; flex-wrap: wrap; }
+}

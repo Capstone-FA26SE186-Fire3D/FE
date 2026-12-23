@@ -97,7 +97,7 @@ function IssuesTab({ issues, processed, onHighlight, onAction }: { issues: Issue
               {guide?.guidance && <span className="ops-cell-sub" data-testid="issue-guidance">Cách xử lý: {guide.guidance}</span>}
               {guide?.action && onAction && <span className="ops-cell-sub"><IssueAction action={guide.action} onAction={onAction} /></span>}
               {ids.length > 0 && <span className="ops-cell-sub">{ids.length} cấu kiện liên quan
-                {onHighlight && <Button type="button" size="sm" variant="quiet" onClick={() => onHighlight(ids)} data-testid="issue-highlight">Đánh dấu trong xem trước 3D</Button>}</span>}
+                {onHighlight && issue.isCurrentAttempt && <Button type="button" size="sm" variant="quiet" onClick={() => onHighlight(ids)} data-testid="issue-highlight">Đánh dấu trong xem trước 3D</Button>}</span>}
               <SupportCode code={issue.issueCode} detail={[!guide && !readable ? issue.message : null, ids.length ? ids.join(", ") : null].filter(Boolean).join(" · ") || undefined} />
             </td>
             <td>{ISSUE_STATUS[issue.status] ?? "Khác"}</td>

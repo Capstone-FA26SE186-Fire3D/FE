@@ -39,6 +39,9 @@ import { buildingTypeLabel } from "../data/building-types";
 import { ScenariosPanel } from "./scenarios-panel";
 import "../building-v2.css";
 import { LoadingBlock } from "@/components/ui/spinner";
+import { FacilityConfirmationPanel } from "./facility-confirmation-panel";
+import { IfcInventoryPanel } from "./ifc-inventory-panel";
+import { useBuildingAddress } from "../use-building-address";
 
 // The page opens on "Hành trình" (or IFC › Tiến trình): panels of the other tabs / sub-tabs and the upload modal are their
 // own chunks, fetched when first shown (the QR panel alone brings `qrcode`), as on the versions page.
@@ -112,6 +115,11 @@ function isIfcSub(value: string): value is IfcSub {
  * (⌘K and the list's "Việc tiếp theo"). The newest model-building (Geometry) job of the selected revision is polled every 3s until it ends.
  */
 export function BuildingDetailWorkspace({ buildingId, defaultTab = "journey" }: { buildingId: string; defaultTab?: BuildingTab }) {
+  const { user } = useAuthSession();
+  return <BuildingDetailContent key={`${user?.id}:${user?.organizationId}:${user?.role}:${buildingId}`} buildingId={buildingId} defaultTab={defaultTab} />;
+}
+
+function BuildingDetailContent({ buildingId, defaultTab = "journey" }: { buildingId: string; defaultTab?: BuildingTab }) {
   const { accessToken, ready, user } = useAuthSession();
   const { get, setParams } = useUrlParams();
   const token = accessToken ?? "";
@@ -131,9 +139,9 @@ export function BuildingDetailWorkspace({ buildingId, defaultTab = "journey" }: 
   // The QR panel stays mounted once opened: a freshly issued token exists only in its memory and must survive tab switches.
   const [qrOpened, setQrOpened] = useState(false);
   // IFC elements emphasized in the preview, bound to the revision they were chosen on.
-  const [highlight, setHighlight] = useState<{ revisionId: string; ids: string[] }>({ revisionId: "", ids: [] });
+  const [highlight, setHighlight] = useState<{ revisionId: string; attemptId: string | null; ids: string[] }>({ revisionId: "", attemptId: null, ids: [] });
   const showInPreview = (revisionId: string, ids: string[]) => {
-    setHighlight({ revisionId, ids });
+    setHighlight({ revisionId, attemptId: pipeline.detail?.currentAttemptId ?? null, ids });
     setParams({ tab: "ifc", sub: "preview" }, "replace");
   };
   if (tab === "access" && accessSub === "qr" && !qrOpened) setQrOpened(true);
@@ -145,13 +153,15 @@ export function BuildingDetailWorkspace({ buildingId, defaultTab = "journey" }: 
   if (uploadModalOpen && !uploadMounted) setUploadMounted(true);
   const setUploadModal = (next: boolean) => { setUploadOpen(next); if (!next && wantUpload) setParams({ upload: null }, "replace"); };
 
-  const building = useAsyncData(`building:${buildingId}`, (signal) => buildingsApi.getVersioned(token, buildingId, signal), enabled);
-  const revisions = useAsyncData(`revisions:${buildingId}`, (signal) => buildingsApi.listRevisions(token, buildingId, 1, 50, signal), enabled);
+  const categories = useAsyncData(`building-categories:${token}`, (signal) => buildingsApi.categories(token, isAdmin, signal), enabled, { keepPrevious: false });
+  const categoryLabel = (code: string | null) => categories.data?.items.find((item) => item.code === code)?.label ?? buildingTypeLabel(code);
+  const building = useAsyncData(`building:${token}:${buildingId}`, (signal) => buildingsApi.getVersioned(token, buildingId, signal), enabled, { keepPrevious: false });
+  const revisions = useAsyncData(`revisions:${token}:${buildingId}`, (signal) => buildingsApi.listRevisions(token, buildingId, 1, 50, signal), enabled, { keepPrevious: false });
   // Header chips: visibility and the service period. Both are optional context; a failed read just hides the chip.
-  const access = useAsyncData(`building-access:${buildingId}`, (signal) => buildingsApi.getAccess(token, buildingId, signal), enabled && !isAdmin, { tags: [buildingAccessTag(buildingId)] });
-  const entitlements = useAsyncData(`billing:entitlements:${buildingId}`, (signal) => billingApi.listEntitlements(token, { buildingId, pageSize: 50 }, signal), enabled && !isAdmin);
+  const access = useAsyncData(`building-access:${token}:${buildingId}`, (signal) => buildingsApi.getAccess(token, buildingId, signal), enabled && !isAdmin, { keepPrevious: false, tags: [buildingAccessTag(buildingId)] });
+  const entitlements = useAsyncData(`billing:entitlements:${token}:${buildingId}`, (signal) => billingApi.listEntitlements(token, { buildingId, pageSize: 50 }, signal), enabled && !isAdmin, { keepPrevious: false });
   const service = useMemo(() => (entitlements.data ? summarizeEntitlements(entitlements.data.items) : undefined), [entitlements.data]);
-  const scenarios = useAsyncData(`scenarios:${buildingId}:${scenarioPage}`, (signal) => buildingsApi.listScenarios(token, buildingId, scenarioPage, SCENARIO_PAGE_SIZE, signal), enabled);
+  const scenarios = useAsyncData(`scenarios:${token}:${buildingId}:${scenarioPage}`, (signal) => buildingsApi.listScenarios(token, buildingId, scenarioPage, SCENARIO_PAGE_SIZE, signal), enabled, { scope: `${token}:${buildingId}` });
 
   // The sidebar journey card reads the same facts through its own queries. It no longer re-reads on every tab click, so
   // it is told when a re-read here (after a save, an upload, a finished job, a new scenario) brought a new answer.
@@ -170,6 +180,7 @@ export function BuildingDetailWorkspace({ buildingId, defaultTab = "journey" }: 
   }, [tab]);
 
   const data = building.data?.data;
+  const address = useBuildingAddress(token, data?.location);
   useEffect(() => {
     if (data && !isAdmin) rememberRecentBuilding({ id: data.id, name: data.name, floors: data.totalFloors });
   }, [data, isAdmin]);
@@ -189,7 +200,7 @@ export function BuildingDetailWorkspace({ buildingId, defaultTab = "journey" }: 
   const pollEnabled = enabled && Boolean(revisionId);
   const pipelineState = usePolling<PipelineSnapshot>({
     enabled: pollEnabled,
-    resetKey: revisionId,
+    resetKey: `${token}:${buildingId}:${revisionId}`,
     fetcher: async (signal) => {
       const list = await buildingsApi.listProcessingJobs(token, revisionId, 1, JOB_PAGE_SIZE, signal);
       let items = list.items;
@@ -254,7 +265,16 @@ export function BuildingDetailWorkspace({ buildingId, defaultTab = "journey" }: 
   const pollError = pipelineState.data?.revisionId === revisionId || pipelineState.data === undefined ? pipelineState.error : undefined;
 
   // Wait for the first poll: reloadKey is ":" before it and "<status>:<attempt>" after, which sent this 100-row read twice per load.
-  const issues = useAsyncData(`issues:${revisionId}:${reloadKey}`, (signal) => buildingsApi.listIssues(token, revisionId, 1, 100, signal), pollEnabled && snapshot !== undefined && (tab === "ifc" || tab === "journey"));
+  const issues = useAsyncData(`issues:${token}:${revisionId}:${reloadKey}`, async (signal) => {
+    const first = await buildingsApi.listIssues(token, revisionId, 1, 100, signal);
+    const items = [...first.items];
+    for (let page = 2; items.length < first.totalCount; page++) {
+      const next = await buildingsApi.listIssues(token, revisionId, page, 100, signal);
+      if (!next.items.length) break;
+      items.push(...next.items);
+    }
+    return { ...first, items };
+  }, pollEnabled && snapshot !== undefined && (tab === "ifc" || tab === "journey"), { keepPrevious: false });
 
   // When the worker finishes, the revision status changes on the server: refresh the list once, and again whenever a
   // fresh read of the revision disagrees with the list.
@@ -330,14 +350,13 @@ export function BuildingDetailWorkspace({ buildingId, defaultTab = "journey" }: 
   }
 
   const rev = revision ? revisionLabel(revision.status) : null;
-  const address = data ? [data.location?.district, data.location?.city].filter(Boolean).join(", ") : "";
   const revisionOptions = (revisionItems ?? []).map((item) => ({ value: item.id, label: `${item.versionLabel} · ${revisionLabel(item.status).label}` }));
 
   return <div className="org bd">
     <PageHeader
       title={data?.name ?? "Đang tải công trình…"}
       eyebrow="Công trình"
-      description={data ? [buildingTypeLabel(data.buildingType) || "Công trình", `${data.totalFloors} tầng`, address].filter(Boolean).join(" · ") : undefined}
+      description={data ? [categoryLabel(data.buildingType) || "Công trình", `${data.totalFloors} tầng`, address, data.riskStatus === "Incomplete" ? "Chưa đủ dữ liệu phân nhóm nguy cơ" : ""].filter(Boolean).join(" · ") : undefined}
       breadcrumbs={crumbs}
       actions={<>
         {!isAdmin && <Button variant="secondary" onClick={() => selectTab("access", "qr")}><QrCode size={16} aria-hidden="true" />Mã QR công trình</Button>}
@@ -383,6 +402,9 @@ export function BuildingDetailWorkspace({ buildingId, defaultTab = "journey" }: 
             <SubTabsContent value="progress">
               <div className="ops-stack">
                 {progress && <PipelineProgress model={progress} versionLabel={revision.versionLabel} onAction={runAction} busy={processing.working} actionError={processing.actionError} />}
+                {data?.riskStatus === "Incomplete" && <Alert tone="warning" title="Chưa đủ dữ liệu phân nhóm nguy cơ">Thiếu: {(data.riskMissingFields ?? []).map((field) => field === "floorAreaSquareMeters" ? "Tổng diện tích sàn" : field).join(", ") || "Thông tin cơ sở"}. Có thể lưu bản nháp và bổ sung khi có dữ liệu.</Alert>}
+                <IfcInventoryPanel issues={issues.data?.items ?? []} revisionId={revision.id} attemptId={pipeline.detail?.currentAttemptId} />
+                <FacilityConfirmationPanel key={`${token}:${buildingId}:${revision.id}`} accessToken={accessToken} buildingId={buildingId} revisionId={revision.id} refreshKey={`${reloadKey}:${data?.updatedAt}`} />
                 <div className="bd-two-col">
                   <ProcessingStatusPanel revision={revision} pipeline={pipeline} issues={issues.data?.items} polling={pipelineState.polling} pollError={pollError} onRefresh={pipelineState.refresh} />
                   <ConfirmTrainingPanel accessToken={accessToken} buildingId={buildingId} revision={revision} pipeline={pipeline} jobs={jobs} issues={issues.data?.items} onConfirmed={revisions.reload} />
@@ -390,7 +412,7 @@ export function BuildingDetailWorkspace({ buildingId, defaultTab = "journey" }: 
               </div>
             </SubTabsContent>
             <SubTabsContent value="preview">
-              <PreviewPanel accessToken={accessToken} buildingId={buildingId} revisionId={revision.id} reloadKey={reloadKey} highlight={highlight.revisionId === revision.id ? highlight.ids : undefined} onClearHighlight={() => setHighlight({ revisionId: "", ids: [] })} onUploadNew={() => setUploadOpen(true)} />
+              <PreviewPanel key={`${accessToken}:${buildingId}:${revision.id}`} accessToken={accessToken} buildingId={buildingId} revisionId={revision.id} reloadKey={reloadKey} highlightAttemptId={highlight.attemptId} highlight={highlight.revisionId === revision.id && highlight.attemptId && highlight.attemptId === pipeline.detail?.currentAttemptId ? highlight.ids : undefined} onClearHighlight={() => setHighlight({ revisionId: "", attemptId: null, ids: [] })} onUploadNew={() => setUploadOpen(true)} />
             </SubTabsContent>
             <SubTabsContent value="equipment">
               <EquipmentPanel key={revision.id} accessToken={accessToken} revisionId={revision.id} onChanged={() => { revisions.reload(); pipelineState.refresh(); }} onHighlight={(ids) => showInPreview(revision.id, ids)} />
@@ -427,6 +449,6 @@ export function BuildingDetailWorkspace({ buildingId, defaultTab = "journey" }: 
       </TabsContent>
     </Tabs>
 
-    {uploadMounted && <IfcUploadModal open={uploadModalOpen} onOpenChange={setUploadModal} accessToken={accessToken} buildingId={buildingId} onRevisionChanged={onRevisionChanged} />}
+    {uploadMounted && <IfcUploadModal key={`${accessToken}:${buildingId}`} open={uploadModalOpen} onOpenChange={setUploadModal} accessToken={accessToken} buildingId={buildingId} onRevisionChanged={onRevisionChanged} />}
   </div>;
 }

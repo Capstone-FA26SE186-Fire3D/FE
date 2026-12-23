@@ -12,6 +12,7 @@ const newer = { ...building, name: "Trường Tiểu học (đã đổi tên)", 
 type Write = { method: string; ifMatch?: string; key?: string; body: unknown };
 
 async function session(page: Page) {
+  await page.route("**/api/building-categories", (route) => route.fulfill({ json: { items: [{ code: "School", label: "Trường học", isActive: true, ruleKey: "School", version: 1, etag: '\"1\"' }, { code: "Apartment", label: "Chung cư", isActive: true, ruleKey: "Apartment", version: 1, etag: '\"1\"' }], allowedRuleKeys: ["Apartment", "School"] } }));
   await page.addInitScript(() => {
     sessionStorage.setItem("fire3d-auth-tokens", JSON.stringify({ accessToken: "ops-access", refreshToken: "ops-refresh" }));
     localStorage.setItem("fire3d-org-tour", "done"); // the spotlight tour must never cover the page under test

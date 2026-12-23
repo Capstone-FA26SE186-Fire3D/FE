@@ -2,8 +2,8 @@ import { ApiError } from "@/api/types/common";
 
 /** Stable BE codes for the playtest endpoints (PlaytestLifecycle.cs, playtest-manual-test.md) with plain-language copy. */
 const codeMessages: Record<string, string> = {
-  DRAFT_SNAPSHOT_REQUIRED: "Bản nháp đã đổi so với phiên bản. Tạo phiên bản mới rồi dựng gói chạy thử cho phiên bản đó.",
-  PLAYTEST_PACKAGE_REQUIRED: "Phiên bản này chưa có gói chạy thử đã dựng và kiểm tra đạt. Dựng loại gói chạy thử ở tab Dựng gói rồi thử lại.",
+  DRAFT_SNAPSHOT_REQUIRED: "Bản nháp đã đổi so với phiên bản. Tạo phiên bản mới rồi dựng gói 3D cho phiên bản đó.",
+  PLAYTEST_PACKAGE_REQUIRED: "Phiên bản này chưa có gói 3D đã dựng và kiểm tra đạt. Dựng gói 3D ở tab Dựng gói rồi thử lại.",
   RUNTIME_INCOMPATIBLE: "Gói không tương thích với phiên bản ứng dụng hiện tại. Hãy dựng lại gói.",
   PLAYTEST_ENTITLEMENT_REQUIRED: "Công trình này chưa có dịch vụ trả phí còn hiệu lực hoặc gói dùng thử đã hết lượt chạy thử.",
   PLAYTEST_LAUNCH_UNAVAILABLE: "Chức năng chạy thử chưa được bật. Chưa trừ lượt dùng thử.",

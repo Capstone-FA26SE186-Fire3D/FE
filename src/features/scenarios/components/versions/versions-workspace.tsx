@@ -157,7 +157,7 @@ function Workbench({ accessToken, buildingId, scenario, versionCount, editorHref
           </div>
         </TabsContent>
         <TabsContent value="build">
-          <PackageBuildPanel accessToken={accessToken} version={version} jobs={jobs} canAct={canAct} onStarted={(jobId) => { jobs.selectJob(jobId); server.readiness.reload(); playtestPackage.reload(); }} />
+          <PackageBuildPanel canPreview={canPlaytest} accessToken={accessToken} version={version} jobs={jobs} canAct={canAct} onStarted={(jobId) => { jobs.selectJob(jobId); server.readiness.reload(); playtestPackage.reload(); }} />
         </TabsContent>
         <TabsContent value="readiness">
           <ReadinessPanel accessToken={accessToken} version={version} jobs={jobs} readiness={server.readiness} canAct={canAct} onConfirmed={server.refresh} />
@@ -251,7 +251,7 @@ export function VersionsWorkspace({ buildingId, scenarioId }: { buildingId: stri
           <button type="button" className="ver-version-btn" aria-current={item.id === selectedId} onClick={() => setParams({ version: item.id, playtest: "" })}>
             <strong>v{item.versionNumber} · {item.name}</strong>
             <span>{formatDateTime(item.createdAt)}</span>
-            
+
             {gate && <StatusBadge tone={gate.tone}>{gate.label}</StatusBadge>}
           </button>
         </li>;
@@ -299,7 +299,7 @@ export function VersionsWorkspace({ buildingId, scenarioId }: { buildingId: stri
       </div>
     </>}
     {detailForSelection && accessToken && <Workbench
-      key={detailForSelection.id}
+      key={user?.id + ":" + detailForSelection.id}
       accessToken={accessToken}
       buildingId={buildingId}
       scenario={scenario.data}

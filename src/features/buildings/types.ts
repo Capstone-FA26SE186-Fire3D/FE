@@ -1,6 +1,8 @@
 import type { PageResponse } from "@/features/organizations/types";
 
 export type BuildingLocationInput = {
+  provinceCode?: string | null;
+  wardCode?: string | null;
   address: string | null;
   city: string | null;
   district: string | null;
@@ -47,7 +49,16 @@ export type BuildingSummary = {
   updatedAt: string;
   /** `Group1` | `Group2` | `BelowThreshold`, computed by the API; null without a type. Absent on older responses. */
   riskGroup?: string | null;
+  riskStatus?: "Complete" | "Incomplete";
+  riskMissingFields?: string[];
 };
+
+export type BuildingCategory = { code: string; label: string; isActive: boolean; ruleKey: string; version: number; etag: string };
+export type BuildingCategoryCatalog = { items: BuildingCategory[]; allowedRuleKeys: string[] };
+export type AddressCatalog = { items: { code: string; name: string; provinceCode?: string }[]; source: string; version: string };
+export type FacilityDeclaration = { buildingType: string | null; totalFloors: number; floorAreaSquareMeters: number | null };
+export type FacilityConfirmation = { id: string; actorId: string; confirmedAt: string; reason: string; sourceRevisionId: string; sourceAttemptId: string; declaration: FacilityDeclaration; ifcReading: Record<string, unknown>; isCurrent?: boolean };
+export type FacilityConfirmationView = { buildingId: string; revisionId: string; sourceAttemptId: string | null; buildingVersion: number; etag: string; declaration: FacilityDeclaration; ifcReading: Record<string, unknown> | null; current: FacilityConfirmation | null; history: FacilityConfirmation[] };
 
 export type Building = BuildingSummary & BuildingFacility & {
   organizationId: string;

@@ -70,11 +70,11 @@ function PackageChecklist({ watch, availability, buildHref }: { watch: PlaytestP
   return <section className="pt-card" aria-labelledby="pt-pkg-title" data-testid="playtest-package">
     <h3 id="pt-pkg-title" className="ver-section-title">Điều kiện trước khi chạy thử</h3>
     <div className="ver-actions-row">
-      <span className="ver-note">Gói chạy thử của phiên bản này:</span>
+      <span className="ver-note">Gói 3D của phiên bản này:</span>
       <StatusBadge tone={packageTone[state.kind]}>{packageLabel(state)}</StatusBadge>
     </div>
     {state.kind === "loading" && <SkeletonRows rows={1} label="Đang đọc trạng thái gói…" />}
-    {state.kind === "error" && <Alert tone="warning" title="Không đọc được trạng thái gói" action={<Button size="sm" variant="secondary" className="mt-3" onClick={watch.reload}>Thử lại</Button>}>Hệ thống vẫn kiểm tra lại khi bạn bắt đầu chạy thử.</Alert>}
+    {state.kind === "error" && <Alert tone="warning" title="Không đọc được trạng thái gói" action={<Button size="sm" variant="secondary" className="mt-3" onClick={watch.reload}>Thử lại</Button>}>Cần xác minh đúng gói trước khi mở mã QR.</Alert>}
     {missing.length > 0 && <>
       <p className="ver-note" style={{ marginTop: 8 }}>Còn thiếu:</p>
       <ul className="ver-list" data-testid="playtest-missing">{missing.map((line) => <li key={line}>{line}</li>)}</ul>
@@ -85,7 +85,7 @@ function PackageChecklist({ watch, availability, buildHref }: { watch: PlaytestP
       <StatusBadge tone={service ? service.tone : availability.error !== undefined ? "warning" : "pending"}>{service ? service.label : availability.error !== undefined ? "Không đọc được" : "Đang đọc"}</StatusBadge>
     </div>
     {service && <p className="ver-note">{service.detail}</p>}
-    {!checked && availability.error !== undefined && <Alert tone="warning" title="Chưa kiểm tra được điều kiện chạy thử" action={<Button size="sm" variant="secondary" className="mt-3" onClick={availability.reload}>Thử lại</Button>}>Bạn vẫn có thể bắt đầu; hệ thống kiểm tra lại khi chuẩn bị và khi điện thoại mở bài.</Alert>}
+    {!checked && availability.error !== undefined && <Alert tone="warning" title="Chưa kiểm tra được điều kiện chạy thử" action={<Button size="sm" variant="secondary" className="mt-3" onClick={availability.reload}>Thử lại</Button>}>Thử lại để xác nhận quyền trước khi mở gói 3D.</Alert>}
     {blockers.length > 0 && <Alert tone="warning" title="Chưa chạy thử được" action={<Button size="sm" variant="secondary" className="mt-3" onClick={recheck}>Kiểm tra lại</Button>}>
       <ul className="ver-list" data-testid="playtest-blockers">{blockers.map((line) => <li key={line.text}>{line.text}</li>)}</ul>
     </Alert>}
@@ -97,7 +97,7 @@ function Facts({ playtest }: { playtest: PlaytestStatus }) {
   const pkg = playtest.package;
   return <div data-testid="playtest-facts"><dl className="ver-dl">
     <dt>Tạo lúc</dt><dd>{formatDateTime(playtest.createdAt)}</dd>
-    <dt>Gói đang dùng</dt><dd>Gói chạy thử · {pkg.buildTarget}</dd>
+    <dt>Gói đang dùng</dt><dd>Gói 3D · {pkg.buildTarget}</dd>
     {playtest.runtimeVersion && <><dt>Phiên bản ứng dụng</dt><dd>{playtest.runtimeVersion}</dd></>}
     {playtest.startedAt && <><dt>Bắt đầu</dt><dd>{formatDateTime(playtest.startedAt)}</dd></>}
     {playtest.grant && <><dt>Mã mở bài</dt><dd>Lần cấp thứ {playtest.grant.generation}, hết hạn {formatDateTime(playtest.grant.expiresAt)}</dd></>}
@@ -157,11 +157,11 @@ function CancelModal({ open, onOpenChange, playtest, accessToken, onCancelled, o
   </Modal>;
 }
 
-function PlaytestSession({ accessToken, playtestId, canAct, versionId, onForget, onOpenVersion }: {
+function PlaytestSession({ accessToken, playtestId, canAct, version, onForget, onOpenVersion }: {
   accessToken: string;
   playtestId: string;
   canAct: boolean;
-  versionId: string;
+  version: PlaytestVersionRef;
   onForget: () => void;
   onOpenVersion?: (versionId: string) => void;
 }) {
@@ -171,7 +171,7 @@ function PlaytestSession({ accessToken, playtestId, canAct, versionId, onForget,
   const playtest = watch.status;
   const failure = watch.error !== undefined ? describePlaytestError(watch.error) : undefined;
 
-  if (!playtest) {
+  if (!playtest || watch.fatal) {
     if (failure) {
       return <Alert tone="danger" title={failure.title} action={<div className="ver-actions-row mt-3">
         <Button size="sm" variant="secondary" onClick={watch.refresh}>Thử lại</Button>
@@ -183,7 +183,8 @@ function PlaytestSession({ accessToken, playtestId, canAct, versionId, onForget,
 
   const view = describeStatus(playtest);
   const terminal = isPlaytestTerminal(playtest.status);
-  const foreign = playtest.scenarioVersionId !== versionId;
+  const foreign = playtest.id !== playtestId || playtest.scenarioVersionId !== version.id ||
+    playtest.buildingId !== version.buildingId || playtest.revisionId !== version.revisionId;
 
   return <div className="ops-stack" data-testid="playtest-session">
     {failure && <Alert tone={watch.fatal ? "danger" : "warning"} title={watch.fatal ? failure.title : "Dữ liệu có thể đã cũ"} action={<Button size="sm" variant="secondary" className="mt-3" onClick={watch.refresh}>Tải lại</Button>}>
@@ -207,11 +208,11 @@ function PlaytestSession({ accessToken, playtestId, canAct, versionId, onForget,
       </section>
       : <RejectedEventsView rejected={playtest.rejectedEvents} />}
 
-    <HandoffCard accessToken={accessToken} playtest={playtest} canAct={canAct} onIssued={watch.refresh} />
+    {!foreign && !failure && <HandoffCard accessToken={accessToken} playtest={playtest} canAct={canAct} onIssued={watch.refresh} />}
     <Facts playtest={playtest} />
 
     <div className="ver-actions-row">
-      {canAct && canCancel(playtest) && <Button variant="quiet" onClick={() => setCancelOpen(true)}><Ban size={16} aria-hidden="true" />Hủy chạy thử</Button>}
+      {canAct && !foreign && !failure && canCancel(playtest) && <Button variant="quiet" onClick={() => setCancelOpen(true)}><Ban size={16} aria-hidden="true" />Hủy chạy thử</Button>}
       {!canAct && !terminal && <p className="ver-note">Chỉ tài khoản tổ chức của công trình mới hủy được lượt chạy thử.</p>}
       {!terminal && !canCancel(playtest) && <p className="ver-note">Lượt chạy thử này hiện không hủy được từ trang web.</p>}
       <Button variant="quiet" onClick={watch.refresh}><RefreshCw size={16} aria-hidden="true" />Tải lại trạng thái</Button>
@@ -219,7 +220,7 @@ function PlaytestSession({ accessToken, playtestId, canAct, versionId, onForget,
     </div>
 
     <CancelModal
-      open={cancelOpen}
+      open={cancelOpen && !foreign && !failure}
       onOpenChange={setCancelOpen}
       playtest={playtest}
       accessToken={accessToken}
@@ -262,18 +263,28 @@ export function PlaytestPanel({ accessToken, version, packageWatch, canPlaytest,
     starting,
     { keepPrevious: false },
   );
-  // Advisory pre-check: a server-listed blocker holds the button; a pre-check that cannot be read does not.
+  // Advisory pre-check: a server-listed blocker holds the button; wait for a positive server decision.
   const checking = starting && !availability.data && availability.error === undefined;
-  const blockedByServer = availability.data ? !availability.data.canCreate : false;
+  const pin = packageWatch.state.kind === "succeeded" && packageWatch.state.qa === "passed" ? packageWatch.state.pin : undefined;
+  const blockedByServer = !pin || !availability.data?.canCreate || availability.error !== undefined ||
+    availability.data.scenarioVersionId !== version.id || !availability.data.packageReady;
 
   const create = async () => {
-    if (busy || !canPlaytest || missing.length > 0 || checking || blockedByServer) return;
+    if (!pin || busy || !canPlaytest || missing.length > 0 || checking || blockedByServer) return;
     setBusy(true);
     setError(null);
     try {
       const payload = { revisionId: version.revisionId, scenarioVersionId: version.id };
       const created = await playtestApi.prepare(accessToken, version.scenarioId, version.buildingId, payload, key.keyFor({ scenarioId: version.scenarioId, ...payload }));
       key.done();
+      if (created.scenarioVersionId !== version.id || created.artifactId !== pin.artifactId ||
+          created.validationRunId !== pin.validationRunId || created.buildTarget !== "Android" ||
+          ![created.packageHash, created.manifestHash].every(hash => /^[a-f0-9]{64}$/i.test(hash))) {
+        packageWatch.reload();
+        availability.reload();
+        toast.notify({ tone: "warning", title: "Gói đã thay đổi. Hãy kiểm tra lại trước khi mở mã QR." });
+        return;
+      }
       toast.notify({ tone: "success", title: "Đã chuẩn bị lượt chạy thử", description: "Chưa bắt đầu và chưa trừ lượt dùng thử." });
       onPlaytestIdChange(created.id);
     } catch (cause) {
@@ -292,7 +303,7 @@ export function PlaytestPanel({ accessToken, version, packageWatch, canPlaytest,
   const retryLeft = blockedUntil > now;
 
   return <Panel
-    title="Chạy thử trên điện thoại"
+    title="Thử 3D trên điện thoại"
     description="Tự chơi thử phiên bản này trên điện thoại trước khi phát hành. Trang web chuẩn bị và hiện mã QR; việc chơi và kết quả nằm trên ứng dụng điện thoại."
   >
     <div className="ops-stack">
@@ -301,7 +312,7 @@ export function PlaytestPanel({ accessToken, version, packageWatch, canPlaytest,
       {canPlaytest && playtestId && !validId && <Alert tone="warning" title="Đường dẫn chạy thử không hợp lệ" action={<Button size="sm" variant="secondary" className="mt-3" onClick={() => onPlaytestIdChange("")}>Bỏ mã này</Button>}>Đường dẫn bị sai hoặc thiếu. Bấm &quot;Bỏ mã này&quot; rồi tạo lượt chạy thử mới.</Alert>}
 
       {canPlaytest && playtestId && validId
-        ? <PlaytestSession key={playtestId} accessToken={accessToken} playtestId={playtestId} canAct={canPlaytest} versionId={version.id} onForget={() => onPlaytestIdChange("")} onOpenVersion={onOpenVersion} />
+        ? <PlaytestSession key={version.id + playtestId} accessToken={accessToken} playtestId={playtestId} canAct={canPlaytest} version={version} onForget={() => onPlaytestIdChange("")} onOpenVersion={onOpenVersion} />
         : canPlaytest && <>
           <PackageChecklist watch={packageWatch} availability={availability} buildHref={buildHref} />
           {error && <Alert tone="danger" title={error.title} className="pt-error"><ErrorLine error={error} /></Alert>}
