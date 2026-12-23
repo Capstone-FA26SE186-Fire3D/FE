@@ -12,30 +12,30 @@ import { scenarioVersionsApi } from "@/features/scenarios/versions-api";
 const QA_WAIT_POLLS = 5;
 
 /**
- * What the server says about the PlaytestPackage of one version. It reports only: the real gate is BE
+ * What the server says about the ReleasePackage of one version. It reports only: the real gate is BE
  * (`DRAFT_SNAPSHOT_REQUIRED`, `PLAYTEST_PACKAGE_REQUIRED`, `RUNTIME_INCOMPATIBLE` on prepare), and a Succeeded job or a
  * Built row alone is not an accepted package.
  */
 export type PlaytestPackageState =
   | { kind: "loading" }
   | { kind: "error"; error: unknown }
-  /** No PlaytestPackage job exists for this version. */
+  /** No ReleasePackage job exists for this version. */
   | { kind: "none" }
   /** Queued or Running. */
   | { kind: "building"; job: ProcessingJobSummary }
   | { kind: "failed"; job: ProcessingJobSummary }
   /** Job Succeeded; `qa` is the verdict of its newest validation run (`checking` while the run is awaited). */
-  | { kind: "succeeded"; job: ProcessingJobSummary; qa: "passed" | "failed" | "none" | "checking"; blockers: number };
+  | { kind: "succeeded"; job: ProcessingJobSummary; qa: "passed" | "failed" | "none" | "checking"; blockers: number; pin?: { artifactId: string; validationRunId: string } };
 
 export type PlaytestPackageWatch = { state: PlaytestPackageState; reload: () => void };
 
 type Snapshot = { detail: ProcessingJobDetail; qa?: JobQa; issues?: VersionIssuePage; attempts: number };
 
-/** Package-build jobs of the revision, newest first (BE order), narrowed to this version's PlaytestPackage jobs. */
+/** Package-build jobs of the revision, newest first (BE order), narrowed to this version's ReleasePackage jobs. */
 export function usePlaytestPackage({ accessToken, revisionId, versionId, enabled = true }: { accessToken: string; revisionId: string; versionId: string; enabled?: boolean }): PlaytestPackageWatch {
   const jobsQuery = useAsyncData(`playtest-jobs:${revisionId}`, (signal) => scenarioVersionsApi.listRevisionJobs(accessToken, revisionId, signal), enabled);
   const job = useMemo(
-    () => (jobsQuery.data?.items ?? []).find((item) => item.scenarioVersionId === versionId && item.kind === "PlaytestPackage"),
+    () => (jobsQuery.data?.items ?? []).find((item) => item.scenarioVersionId === versionId && item.kind === "ReleasePackage"),
     [jobsQuery.data, versionId],
   );
 
@@ -65,10 +65,11 @@ export function usePlaytestPackage({ accessToken, revisionId, versionId, enabled
 
   const snapshot = polling.data && job && polling.data.detail.job.id === job.id ? polling.data : undefined;
   let state: PlaytestPackageState;
-  if (jobsQuery.error !== undefined && !jobsQuery.data) state = { kind: "error", error: jobsQuery.error };
+  if (jobsQuery.error !== undefined) state = { kind: "error", error: jobsQuery.error };
   else if (!jobsQuery.data) state = { kind: "loading" };
   else if (!job) state = { kind: "none" };
-  else if (!snapshot) state = polling.error !== undefined ? { kind: "error", error: polling.error } : { kind: "loading" };
+  else if (polling.error !== undefined) state = { kind: "error", error: polling.error };
+  else if (!snapshot) state = { kind: "loading" };
   else {
     const status = snapshot.detail.job.status;
     if (!isJobTerminal(status)) state = { kind: "building", job: snapshot.detail.job };
@@ -77,7 +78,13 @@ export function usePlaytestPackage({ accessToken, revisionId, versionId, enabled
     else {
       const verdict = qaVerdict(snapshot.qa.validationRuns.items, snapshot.issues?.items ?? []);
       const qa = verdict.kind === "none" ? (polling.finished ? "none" : "checking") : verdict.kind;
-      state = { kind: "succeeded", job: snapshot.detail.job, qa, blockers: verdict.kind === "failed" ? verdict.blockingIssues.length : 0 };
+      const run = verdict.kind === "passed" ? verdict.run : undefined;
+      const pin = run?.artifactId && run.scenarioVersionId === versionId && run.revisionId === revisionId
+        && run.processingJobId === job.id && snapshot.qa.jobId === job.id && run.processingAttemptId
+        && run.processingAttemptId === snapshot.detail.currentAttemptId && run.processingAttemptId === snapshot.qa.currentAttemptId
+        && snapshot.detail.job.kind === "ReleasePackage" && snapshot.detail.job.scenarioVersionId === versionId
+        ? { artifactId: run.artifactId, validationRunId: run.id } : undefined;
+      state = { kind: "succeeded", job: snapshot.detail.job, qa: qa === "passed" && !pin ? "failed" : qa, pin, blockers: verdict.kind === "failed" ? verdict.blockingIssues.length : 0 };
     }
   }
   return { state, reload };
@@ -86,12 +93,12 @@ export function usePlaytestPackage({ accessToken, revisionId, versionId, enabled
 /** Lines naming what is still missing before a playtest can be prepared, from what the server reported. Empty = nothing known missing. */
 export function packageMissing(state: PlaytestPackageState): string[] {
   switch (state.kind) {
-    case "none": return ["Chưa dựng gói chạy thử cho phiên bản này."];
-    case "building": return ["Gói chạy thử đang được dựng."];
-    case "failed": return ["Dựng gói chạy thử bị lỗi; dựng lại ở tab Dựng gói."];
+    case "none": return ["Chưa dựng gói 3D cho phiên bản này."];
+    case "building": return ["Gói 3D đang được dựng."];
+    case "failed": return ["Dựng gói 3D bị lỗi; dựng lại ở tab Dựng gói."];
     case "succeeded":
-      if (state.qa === "failed") return [`Gói chạy thử kiểm tra không đạt${state.blockers ? ` (${state.blockers} lỗi chặn)` : ""}.`];
-      if (state.qa === "none") return ["Gói chạy thử đã dựng xong, đang chờ kết quả kiểm tra."];
+      if (state.qa === "failed") return [`Gói 3D kiểm tra không đạt${state.blockers ? ` (${state.blockers} lỗi chặn)` : ""}.`];
+      if (state.qa === "none") return ["Gói 3D đã dựng xong, đang chờ kết quả kiểm tra."];
       return [];
     default: return [];
   }

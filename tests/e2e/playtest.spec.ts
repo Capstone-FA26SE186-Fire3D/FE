@@ -98,7 +98,7 @@ function newMock(patch: Partial<Mock> = {}): Mock {
     availability: available(), history: null, historyTotal: undefined, listCalls: [], availabilityCalls: [],
     prepareCalls: [], handoffCalls: [], cancelCalls: [], getCalls: 0, forbidden: [],
     playtest: null, handoffsByKey: new Map(), codeCount: 0,
-    jobs: [{ id: IDS.job, status: "Succeeded", kind: "PlaytestPackage" }], qa: "passed",
+    jobs: [{ id: IDS.job, status: "Succeeded", kind: "ReleasePackage" }], qa: "passed",
     versions: true, draftCount: 1, reviewStatus: "NotSubmitted",
     readiness: { packageJob: { jobId: IDS.job, status: "Succeeded", currentAttemptId: "att-1" }, outcome: "Passed", blockerCount: 0, confirmationReviewId: null, technicalReady: false, missing: ["CONFIRMATION_REQUIRED"] },
     release: null, role: 1,
@@ -177,7 +177,7 @@ async function setup(page: Page, mock: Mock) {
     const id = url.split("/processing-jobs/")[1].split(/[/?]/)[0];
     const job = mock.jobs.find((item) => item.id === id) ?? mock.jobs[0] ?? { id, status: "Succeeded", kind: "ReleasePackage" };
     if (url.includes("/qa")) {
-      const runs = mock.qa === "none" ? [] : [{ id: IDS.run, revisionId: IDS.revision, processingJobId: id, processingAttemptId: "att-1", artifactId: IDS.artifact, scenarioVersionId: IDS.version, scope: "PlaytestPackage", validatorVersion: "v1", status: mock.qa === "passed" ? "Passed" : "Failed", summary: {}, startedAt: null, finishedAt: "2026-10-10T02:05:00Z", createdAt: "2026-10-10T02:05:00Z" }];
+      const runs = mock.qa === "none" ? [] : [{ id: IDS.run, revisionId: IDS.revision, processingJobId: id, processingAttemptId: "att-1", artifactId: IDS.artifact, scenarioVersionId: IDS.version, scope: "ReleasePackage", validatorVersion: "v1", status: mock.qa === "passed" ? "Passed" : "Failed", summary: {}, startedAt: null, finishedAt: "2026-10-10T02:05:00Z", createdAt: "2026-10-10T02:05:00Z" }];
       return route.fulfill({ json: { jobId: id, currentAttemptId: "att-1", validationRuns: { items: runs, totalCount: runs.length, page: 1, pageSize: 20 } } });
     }
     return route.fulfill({ json: { job: jobRow({ ...job, id }), inputHash: "e".repeat(64), currentAttemptId: "att-1", currentAttempt: { id: "att-1", attemptNumber: 1, status: job.status, toolchainVersion: "tc-1", startedAt: "2026-10-10T02:01:00Z", finishedAt: null, outputHash: null } } });
@@ -274,7 +274,7 @@ async function setup(page: Page, mock: Mock) {
 
 async function openTab(page: Page, query = "") {
   await page.goto(`${base}?tab=playtest${query}`);
-  await expect(page.getByRole("heading", { name: "Chạy thử trên điện thoại" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Thử 3D trên điện thoại" })).toBeVisible();
 }
 
 const create = (page: Page) => page.getByTestId("playtest-create");
@@ -499,6 +499,8 @@ test.describe("reload", () => {
     await setup(page, mock);
     await openTab(page, `&playtest=${IDS.playtest}`);
     await expect(page.getByRole("status").filter({ hasText: "thuộc phiên bản khác" })).toBeVisible();
+    await expect(page.getByTestId("handoff-card")).toHaveCount(0);
+    await expect(page.getByRole("button",{name:"Hủy chạy thử"})).toHaveCount(0);
   });
 
   test("an invalid ?playtest= value is refused without a request", async ({ page }) => {
@@ -608,20 +610,33 @@ test.describe("availability comes from the server", () => {
     const mock = newMock({ jobs: [], availability: available({ packageReady: false, blockers: ["PLAYTEST_PACKAGE_REQUIRED"], canCreate: false }) });
     await setup(page, mock);
     await openTab(page);
-    await expect(page.getByTestId("playtest-missing")).toContainText(/Chưa dựng gói chạy thử/);
+    await expect(page.getByTestId("playtest-missing")).toContainText(/Chưa dựng gói 3D/);
     await expect(page.getByTestId("playtest-service")).toContainText("Đang có dịch vụ");
     await expect(page.getByTestId("playtest-blockers")).toHaveCount(0);
     await expect(create(page)).toBeDisabled();
   });
 
-  test("a pre-check that cannot be read warns but does not block: the server still decides", async ({ page }) => {
+  test("a changed candidate between QA and prepare never opens a QR",async({page})=>{
+    const mock=newMock();
+    await setup(page,mock);
+    await page.route("**/api/scenarios/"+IDS.scenario+"/playtests?*",route=>
+      route.request().method()==="POST"?route.fulfill({status:201,json:{
+        id:IDS.playtest,scenarioVersionId:IDS.version,artifactId:"changed",validationRunId:IDS.run,
+        packageHash:"c".repeat(64),manifestHash:"d".repeat(64),buildTarget:"Android"
+      }}):route.fallback());
+    await openTab(page);
+    await create(page).click();
+    await expect(page.getByText(/Gói đã thay đổi/)).toBeVisible();
+    await expect(page.getByTestId("handoff-card")).toHaveCount(0);
+    expect(mock.handoffCalls).toHaveLength(0);
+  });
+
+  test("an unavailable pre-check prevents new preparation", async ({ page }) => {
     const mock = newMock({ availability: 500 });
     await setup(page, mock);
     await openTab(page);
     await expect(page.getByTestId("playtest-package").getByRole("status").filter({ hasText: "Chưa kiểm tra được điều kiện chạy thử" })).toBeVisible();
-    await expect(create(page)).toBeEnabled();
-    await create(page).click();
-    await expect(statusBox(page)).toContainText("Đã chuẩn bị");
+    await expect(create(page)).toBeDisabled();
   });
 });
 
@@ -698,7 +713,7 @@ test.describe("rejected events", () => {
 });
 
 const prepareErrors: Array<{ name: string; reply: Reply; text: RegExp }> = [
-  { name: "package not ready", reply: { status: 409, code: "PLAYTEST_PACKAGE_REQUIRED" }, text: /chưa có gói chạy thử đã dựng/ },
+  { name: "package not ready", reply: { status: 409, code: "PLAYTEST_PACKAGE_REQUIRED" }, text: /chưa có gói 3D đã dựng/ },
   { name: "snapshot required", reply: { status: 409, code: "DRAFT_SNAPSHOT_REQUIRED" }, text: /Tạo phiên bản mới/ },
   { name: "runtime incompatible", reply: { status: 409, code: "RUNTIME_INCOMPATIBLE" }, text: /không tương thích với phiên bản ứng dụng/ },
   { name: "entitlement or Trial exhausted", reply: { status: 409, code: "PLAYTEST_ENTITLEMENT_REQUIRED" }, text: /dịch vụ trả phí còn hiệu lực hoặc gói dùng thử đã hết/ },
@@ -816,11 +831,11 @@ test.describe("errors", () => {
 
 test.describe("package preconditions come from the server", () => {
   const cases: Array<{ name: string; patch: Partial<Mock>; missing?: RegExp; enabled: boolean }> = [
-    { name: "no PlaytestPackage job", patch: { jobs: [] }, missing: /Chưa dựng gói chạy thử/, enabled: false },
-    { name: "only a ReleasePackage job", patch: { jobs: [{ id: IDS.job, status: "Succeeded", kind: "ReleasePackage" }] }, missing: /Chưa dựng gói chạy thử/, enabled: false },
-    { name: "job still running", patch: { jobs: [{ id: IDS.job, status: "Running", kind: "PlaytestPackage" }] }, missing: /đang được dựng/, enabled: false },
-    { name: "job failed", patch: { jobs: [{ id: IDS.job, status: "Failed", kind: "PlaytestPackage" }] }, missing: /bị lỗi/, enabled: false },
-    { name: "job succeeded but QA failed", patch: { qa: "failed" }, missing: /Gói chạy thử kiểm tra không đạt/, enabled: false },
+    { name: "no ReleasePackage job", patch: { jobs: [] }, missing: /Chưa dựng gói 3D/, enabled: false },
+    { name: "only a legacy PlaytestPackage job", patch: { jobs: [{ id: IDS.job, status: "Succeeded", kind: "PlaytestPackage" }] }, missing: /Chưa dựng gói 3D/, enabled: false },
+    { name: "job still running", patch: { jobs: [{ id: IDS.job, status: "Running", kind: "ReleasePackage" }] }, missing: /đang được dựng/, enabled: false },
+    { name: "job failed", patch: { jobs: [{ id: IDS.job, status: "Failed", kind: "ReleasePackage" }] }, missing: /bị lỗi/, enabled: false },
+    { name: "job succeeded but QA failed", patch: { qa: "failed" }, missing: /Gói 3D kiểm tra không đạt/, enabled: false },
     { name: "job succeeded, QA passed", patch: {}, enabled: true },
   ];
   for (const item of cases) {
@@ -1033,13 +1048,13 @@ test.describe("journey", () => {
     await page.goto(base);
     const journey = page.getByTestId("journey");
     await expect(journey.locator("[data-step='package']")).toHaveAttribute("data-state", "todo");
-    await expect(journey.locator("[data-step='playtest']")).toContainText("Chưa dựng gói chạy thử");
+    await expect(journey.locator("[data-step='playtest']")).toContainText("Chưa dựng gói 3D");
     await expect(journey.locator("[data-step='playtest'][data-next='true']")).toHaveCount(0);
     await journey.getByRole("button", { name: "Mở Dựng gói" }).click();
     await expect(page).toHaveURL(/tab=build/);
     await journey.getByRole("button", { name: "Mở Chạy thử" }).click();
     await expect(page).toHaveURL(/tab=playtest/);
-    await expect(page.getByRole("heading", { name: "Chạy thử trên điện thoại" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Thử 3D trên điện thoại" })).toBeVisible();
   });
 });
 

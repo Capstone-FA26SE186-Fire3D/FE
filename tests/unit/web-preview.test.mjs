@@ -1,0 +1,99 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { buildGame, open, STEP } from "../../src/features/scenarios/web-preview/grid.ts";
+import { IDENTITY_MATRIX as identity } from "../../src/features/scenario-editor/v1/matrix.ts";
+
+const rect = (a, b, c, d, id = "wall") => ({ ifcGlobalId: id, outer: [[a, b], [c, b], [c, d], [a, d]], holes: [] });
+const floor = id => ({ id, elevation: 0, transform: identity, walkable: [rect(0, 0, 10, 8)], obstacles: [], doors: [] });
+const obj = (kind, x, z, floorId = "1") => ({ kind, placement: { floorId, position: { x, y: 0, z } } });
+const spawn = obj("Spawn", 1, 3), goal = obj("Goal", 8, 3);
+const map = { schema: "fet3d.map2d/1", revisionId: "r", sourceSha256: "b".repeat(64), axis: "Y-up", units: "m", coordinateTransform: identity, stairs: [], issues: [] };
+const game = (floors, objects = [spawn, goal], stairs = []) => buildGame({ ...map, floors, stairs }, { schemaVersion: "fet3d.editor/1", objects }, "r", map.sourceSha256);
+test("a saved snapshot can block a door without modifying the static map", () => {
+  const f = floor("1");
+  f.obstacles = [rect(5, 0, 5.02, 2), rect(5, 4, 5.02, 8)];
+  f.doors = [rect(4.95, 2, 5.05, 4, "door")];
+  assert.equal(game([f]).levels.length, 1);
+  const lock = { ...obj("BlockedElement", 5, 3), anchorId: "door" };
+  assert.throws(() => game([f], [spawn, goal, lock]), /Không có đường/);
+  assert.throws(() => game([f], [spawn, goal, { ...lock, anchorId: "absent" }]), /cấu kiện/);
+  assert.equal(game([f]).levels.length, 1);
+});
+test("diagonal thin barriers block travel and floor holes have clearance", () => {
+  const f = floor("1");
+  f.walkable[0].holes = [rect(2, 2, 3, 4).outer];
+  const l = game([f]).levels[0];
+  assert.equal(open(l, Math.floor(3 / STEP) * l.w + Math.floor(2.5 / STEP)), false);
+  f.obstacles = [{ outer: [[4, 0], [6, 8], [6.01, 8], [4.01, 0]], holes: [], ifcGlobalId: "w" }];
+  assert.throws(() => game([f]), /Không có đường/);
+});
+test("three levels require both verified landings", () => {
+  const levels = ["1", "2", "3"].map(floor);
+  const end = (floorId, x) => ({ floorId, position: [x, 3] });
+  const stairs = [{ ifcGlobalId: "a", from: end("1", 2), to: end("2", 3) }, { ifcGlobalId: "b", from: end("2", 4), to: end("3", 5) }];
+  const objects = [spawn, obj("Goal", 7, 3, "3")];
+  assert.throws(() => game(levels, objects, stairs.slice(1)), /Không có đường/);
+  assert.equal(game(levels, objects, stairs).stairs.size, 4);
+});
+test("rotate local coordinates once and reject missing and unsafe inputs", () => {
+  const f = floor("1"); f.transform = [0, 0, -1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 6, 1];
+  const g = game([f], [spawn, obj("Goal", 4, 3), obj("Hazard", 2, 3)]);
+  assert.equal(g.start.cell, Math.floor(5 / STEP) * g.levels[0].w + Math.floor(4 / STEP));
+  assert.equal(g.hazards.length, 1);
+  assert.throws(() => game([f], [spawn]), /đích/);
+  assert.throws(() => game([f], [spawn, obj("Goal", 1, 3, "x")]));
+  assert.throws(() => game([{ ...floor("1"), walkable: [rect(0, 0, 1000, 1000)] }]), /giới hạn/);
+});
+
+import { identify, readBytes, MAX_BYTES } from "../../src/features/scenarios/web-preview/load.ts";
+test("do not reuse an old map attempt or a ticket for another saved snapshot", () => {
+  const hash = "a".repeat(64);
+  const v = { id: "v", revisionId: "r", scenarioHash: hash, timeLimitSeconds: 90, stateSnapshot: { geometry: { artifactId: "g", sha256Hash: hash } } };
+  const t = {
+    scenarioVersionId: "v", scenarioHash: hash, revisionId: "r", geometryArtifactId: "g", geometrySha256: hash, sourceSha256: hash,
+    mapSha256: hash, mapArtifactId: "m", attemptId: "a", sizeBytes: MAX_BYTES
+  };
+  const key = identify(t, v);
+  assert.notEqual(key, identify({ ...t, attemptId: "b" }, v));
+  assert.equal(key, identify({ ...t, url: "https://fixture.test/refreshed" }, v));
+  for (const change of [{ sizeBytes: MAX_BYTES + 1 }, { scenarioHash: "b".repeat(64) }, { revisionId: "x" }, { geometryArtifactId: "old" }, { attemptId: "" }, { mapSha256: "" }])
+    assert.throws(() => identify({ ...t, ...change }, v));
+});
+test("validate actual byte count even with absent or inaccurate length", async () => {
+  assert.equal((await readBytes(new Response("abc"), 3)).byteLength, 3);
+  await assert.rejects(readBytes(new Response("abc"), 2));
+  await assert.rejects(readBytes(new Response("ab"), 3));
+  await assert.rejects(readBytes(new Response("abc", { headers: { "content-length": String(MAX_BYTES + 1) } }), 3));
+});
+
+import { readFileSync } from "node:fs";
+test("P179-B: generated IFC map crosses two landings and respects a blocked flight", () => {
+  const file = new URL("../fixtures/ifc/map2d-three-floors.json", import.meta.url);
+  const data = JSON.parse(readFileSync(file, "utf8"));
+  data.floors.push({ ...floor("roof"), walkable: [] });
+  const objects = [obj("Spawn", 3.1, -2, "L3"), obj("Goal", -.5, 2.55, "L1")];
+  const build = () => buildGame(data, { schemaVersion: "fet3d.editor/1", objects }, data.revisionId, data.sourceSha256);
+  const g = build();
+  assert.equal(g.levels[g.start.floor].id, "L3");
+  assert.equal(g.levels[g.goals[0].floor].id, "L1");
+  assert.equal(g.stairs.size, 4);
+  const upper = data.stairs.find(link => link.to.floorId === "L3");
+  objects.push({ ...obj("BlockedElement", .8, -.4, "L3"), anchorId: upper.ifcGlobalId });
+  assert.throws(build, /Không có đường/);
+});
+
+test("web preview checks the current SHA-256 before parsing any geometry", async () => {
+  const prev = globalThis.self;
+  try {
+    let reply;
+    globalThis.self = { postMessage: msg => { reply = msg; } };
+    await import("../../src/features/scenarios/web-preview/map.worker.ts");
+    const bytes = new TextEncoder().encode("not geometry").buffer;
+    await self.onmessage({ data: { bytes, hash: "a".repeat(64) } });
+    assert.match(reply.message, /Sai mã kiểm tra/);
+    assert.equal(reply.game, undefined);
+  } finally {
+    if (prev === undefined) delete globalThis.self;
+    else globalThis.self = prev;
+  }
+});
