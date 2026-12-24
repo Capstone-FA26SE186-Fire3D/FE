@@ -55,7 +55,15 @@ function compute(bytes: ArrayBuffer, t: Ticket, snapshot: unknown, signal: Abort
     catch { abort(); }
   });
 }
-export class PreviewError extends Error { }
+export type FloorMapErrorCode = "FLOOR_MAP_NOT_AVAILABLE" | "FLOOR_MAP_INVALID" | "FLOOR_MAP_STORAGE_UNAVAILABLE";
+
+export class PreviewError extends Error {
+  readonly code?: FloorMapErrorCode;
+  constructor(message: string, code?: FloorMapErrorCode) {
+    super(message);
+    this.code = code;
+  }
+}
 
 // Only show known recovery steps, never raw server details or a signed URL.
 function ticketError(error: unknown) {
@@ -68,16 +76,16 @@ function ticketError(error: unknown) {
       return new PreviewError("Hãy lưu phiên bản kịch bản trước khi chơi thử 2D.");
     case "FLOOR_MAP_NOT_AVAILABLE":
       if (error.fieldErrors.some(field => field.path === "floorMap")) {
-        return new PreviewError("Lần xử lý IFC của công trình này chưa có mặt bằng 2D. Hãy nhờ quản trị viên kiểm tra và xử lý lại IFC với tính năng xuất 2D. Không cần dựng lại Android.");
+        return new PreviewError("Lần xử lý IFC của công trình này chưa có mặt bằng 2D. Hãy nhờ quản trị viên kiểm tra và xử lý lại IFC với tính năng xuất 2D. Không cần dựng lại Android.", error.code);
       }
       if (error.fieldErrors.some(field => field.path === "geometry")) {
-        return new PreviewError("Hãy kiểm tra kết quả xử lý hình học IFC. Nếu mô hình đã thay đổi, hãy lưu phiên bản kịch bản mới trên mô hình đó.");
+        return new PreviewError("Hãy kiểm tra kết quả xử lý hình học IFC. Nếu mô hình đã thay đổi, hãy lưu phiên bản kịch bản mới trên mô hình đó.", error.code);
       }
-      return new PreviewError("Phiên bản này chưa có mặt bằng 2D khả dụng. Hãy kiểm tra dữ liệu IFC. Không cần dựng lại Android.");
+      return new PreviewError("Phiên bản này chưa có mặt bằng 2D khả dụng. Hãy kiểm tra dữ liệu IFC. Không cần dựng lại Android.", error.code);
     case "FLOOR_MAP_INVALID":
-      return new PreviewError("Dữ liệu mặt bằng 2D không khớp với mô hình IFC hoặc chưa qua xác minh. Hãy báo quản trị viên kiểm tra.");
+      return new PreviewError("Dữ liệu mặt bằng 2D không khớp với mô hình IFC hoặc chưa qua xác minh. Hãy báo quản trị viên kiểm tra.", error.code);
     case "FLOOR_MAP_STORAGE_UNAVAILABLE":
-      return new PreviewError("Tạm thời không truy cập được kho mặt bằng 2D. Vui lòng thử lại sau.");
+      return new PreviewError("Tạm thời không truy cập được kho mặt bằng 2D. Vui lòng thử lại sau.", error.code);
     default:
       return error;
   }

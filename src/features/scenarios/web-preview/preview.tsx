@@ -3,16 +3,18 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/dialog";
+import { PreviewSupportButton } from "@/features/support/components/preview-support-button";
 import type { ScenarioVersionDetail } from "../version-types";
 import { loadGame, PreviewError, type Verified } from "./load";
 import { type Game, open, type Spot } from "./grid";
 
 export function Preview({ accessToken, version, close }: { accessToken: string; version: ScenarioVersionDetail; close: () => void }) {
   const cache = useRef<Verified | undefined>(undefined);
-  const [session, setSession] = useState<{ value?: Verified; error?: string; round: number }>({ round: 0 });
+  const [session, setSession] = useState<{ value?: Verified; error?: PreviewError; round: number }>({ round: 0 });
   const round = session.round;
   useEffect(() => {
     let pending: AbortController | undefined;
+    let failed = false;
     let timer: number;
     async function check() {
       clearTimeout(timer);
@@ -27,11 +29,14 @@ export function Preview({ accessToken, version, close }: { accessToken: string; 
         timer = window.setTimeout(check, 30000);
       } catch (error) {
         if (controller.signal.aborted) return;
+        failed = true;
         cache.current = undefined;
-        setSession({ round, error: error instanceof PreviewError ? error.message : "Chưa tải được mặt bằng đã xác minh. Kiểm tra quyền truy cập và dữ liệu IFC của phiên bản này." });
+        setSession({ round, error: error instanceof PreviewError ? error : new PreviewError("Chưa tải được mặt bằng đã xác minh. Kiểm tra quyền truy cập và dữ liệu IFC của phiên bản này.") });
       }
     }
     function visibility() {
+      // A failed preview has no board to revalidate. Keep any unsent support request until manual retry.
+      if (failed) return;
       if (document.hidden) {
         clearTimeout(timer);
         pending?.abort();
@@ -44,9 +49,12 @@ export function Preview({ accessToken, version, close }: { accessToken: string; 
   }, [version, accessToken, round]);
   const replay = () => { performance.mark("preview-replay"); setSession({ round: round + 1 }); };
   return <Modal size="xl" open onOpenChange={show => { if (!show) close(); }} title="Chơi thử 2D"
-    description={version.name + " · Kiểm tra bố trí trên phiên bản đã lưu. Không tính lượt, điểm hoặc thay thế thẩm định."}>
+    description={version.name + " · v" + version.versionNumber + " · Không tính lượt, điểm hoặc thay thế thẩm định."}>
     {session.value ? <Board game={session.value.game} limit={version.timeLimitSeconds} replay={replay} /> :
-      session.error ? <div role="alert"><p>{session.error}</p><Button variant="secondary" onClick={replay}>Thử lại</Button></div> :
+      session.error ? <div className="ops-stack"><p role="alert">{session.error.message}</p><div className="ops-actions">
+        <Button variant="secondary" onClick={replay}>Thử lại</Button>
+        <PreviewSupportButton accessToken={accessToken} version={version} code={session.error.code} />
+      </div></div> :
         <p role="status">Đang kiểm tra mặt bằng và đường đi…</p>}
   </Modal>;
 }

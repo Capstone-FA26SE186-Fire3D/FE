@@ -154,6 +154,15 @@
 }
 .ops-drawer .se-tree { padding: 4px 4px 24px; }
 
+/* Keep the inspector mounted so switching to a wider model view preserves the form. */
+@media (min-width: 768px) {
+  .se-body[data-properties-hidden="true"] { grid-template-columns: minmax(0, 1fr); }
+  .se-body[data-properties-hidden="true"] .se-right { display: none; }
+}
+@media (min-width: 1100px) {
+  .se-body[data-properties-hidden="true"] { grid-template-columns: 272px minmax(0, 1fr); }
+}
+
 /* Phone: three tabs, one visible at a time. Gizmo tools are hidden; coordinates are edited in the form. */
 @media (max-width: 767px) {
   .se-root { height: auto; min-height: calc(100dvh - var(--ops-topbar) - 24px); }

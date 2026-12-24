@@ -10,6 +10,7 @@ import type { Release, ReleaseSummary, ScenarioVersionSummary, VersionReadiness,
 import { scenarioVersionsApi } from "./versions-api";
 
 export type ReleaseView = {
+  items: ReleaseSummary[];
   /** Release of this version as the server reports it (never remembered by the browser). */
   release: Release | undefined;
   /** Newest listed release of this version, even while its detail is still loading. */
@@ -103,6 +104,7 @@ export function useVersionServerState({ accessToken, version }: { accessToken: s
   const refresh = useCallback(() => { reloadReadiness(); reloadReview(); reloadRelease(); }, [reloadReadiness, reloadReview, reloadRelease]);
 
   const releaseView: ReleaseView = {
+    items: releases.data?.items ?? [],
     release: loaded,
     summary,
     loading: releases.loading && !releases.data ? true : Boolean(releaseId) && detail.loading && !loaded,

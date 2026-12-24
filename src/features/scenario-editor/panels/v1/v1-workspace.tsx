@@ -1,13 +1,14 @@
 "use client";
 
 import { ifcTypeLabel } from "@/configs/capability-labels";
-import { ChevronLeft, Lock } from "lucide-react";
+import { ChevronLeft, Lock, PanelRightClose, PanelRightOpen } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 
 import { useAsyncData } from "@/api/use-async-data";
+import { useAuthSession } from "@/features/auth/auth-session";
 import { libraryRefChange, type Change } from "@/features/library/apply";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -59,6 +60,7 @@ import { V1ScenarioForm } from "./v1-scenario-form";
 import { SelectionBar, ViewportPill, ViewportRail } from "../../scene/viewport-controls";
 import { V1Actions, V1PlaceFloat, V1ToolFloat } from "./v1-toolbar";
 import { V1Tree } from "./v1-tree";
+import { EditorPreviewAction } from "./editor-preview-action";
 
 const EditorViewport = dynamic(() => import("../../scene/editor-viewport"), {
   ssr: false,
@@ -78,6 +80,7 @@ const shapeFor = (object: { kind: string | null; anchorId: string | undefined; c
 
 export function V1Workspace({ accessToken, buildingId, scenarioId, draftId, initial, infrastructure }: { accessToken: string; buildingId: string; scenarioId: string; draftId: string; initial: LoadedDraft; infrastructure?: InfrastructureSession }) {
   const toast = useToast();
+  const { user } = useAuthSession();
   const lockedId = infrastructure ? null : initial.draft.infrastructureId ?? null;
   const scope: EditorScope = infrastructure ? "infrastructure" : lockedId ? "scenario-on-infrastructure" : "scenario";
   // A proposal asked from the assistant while this situation is open is drafted on the same fire infrastructure (BE#231).
@@ -95,7 +98,12 @@ export function V1Workspace({ accessToken, buildingId, scenarioId, draftId, init
   // "Dùng làm mẫu" on /workspace/library arrives as ?useSample=<kind>:<itemId>: the Library tab opens on that sample's preview; nothing is applied yet.
   const searchParams = useSearchParams();
   const [sampleUse] = useState(() => parseLibraryUse(searchParams.get(LIBRARY_USE_PARAM)));
-  const [panelTab, setPanelTab] = useState<PanelTab>(sampleUse ? "library" : "object");
+  const [panelTab, selectTab] = useState<PanelTab>(sampleUse ? "library" : "object");
+  const [collapsed, setCollapsed] = useState(false);
+  const setPanelTab = useCallback((tab: PanelTab) => {
+    setCollapsed(false);
+    selectTab(tab);
+  }, []);
   // The editor mounts only after the draft loads (client side), so the phone layout can be read once here.
   const [mobileTab, setMobileTab] = useState<MobileTab>(() => (sampleUse && window.matchMedia("(max-width: 767px)").matches ? "props" : "model"));
   const [treeOpen, setTreeOpen] = useState(false);
@@ -229,7 +237,7 @@ export function V1Workspace({ accessToken, buildingId, scenarioId, draftId, init
     if (result.status === "saved") toast.notify({ tone: "success", title: "Đã lưu bản nháp" });
     if (result.status === "conflict") setConflictOpen(true);
     if (result.status === "invalid") setPanelTab("issues");
-  }, [editor, toast]);
+  }, [editor, toast, setPanelTab]);
 
   const onValidate = useCallback(async () => {
     setPanelTab("issues");
@@ -237,7 +245,7 @@ export function V1Workspace({ accessToken, buildingId, scenarioId, draftId, init
     // The infrastructure API checks what is stored, so unsaved edits are saved first; a refused save shows its own issues.
     if (infrastructure && dirty && (await editor.save()).status !== "saved") return;
     await editor.validate();
-  }, [editor, isMobile, infrastructure, dirty]);
+  }, [editor, isMobile, infrastructure, dirty, setPanelTab]);
 
   const selectObject = useCallback((index: number | null) => {
     dispatch({ type: "select", selection: index === null ? null : { kind: "object", index } });
@@ -246,7 +254,7 @@ export function V1Workspace({ accessToken, buildingId, scenarioId, draftId, init
       const floorId = objects[index]?.floorId;
       if (floorId && activeFloor !== null && floorId !== activeFloor) setFloorChoice(floorId);
     }
-  }, [dispatch, objects, activeFloor]);
+  }, [dispatch, objects, activeFloor, setPanelTab]);
 
   /**
    * Places an object on the active floor. `world` is a GLB point (picked on the model); null means the floor origin.
@@ -263,7 +271,7 @@ export function V1Workspace({ accessToken, buildingId, scenarioId, draftId, init
     actions.addObject({ kind, floorId: activeFloorV1.id, position: { x: round3(local.x), y: round3(local.y), z: round3(local.z) }, ...(rotation ? { rotation } : {}) });
     dispatch({ type: "tool", tool: "select" });
     setPanelTab("object");
-  }, [actions, activeFloorV1, dispatch, toast]);
+  }, [actions, activeFloorV1, dispatch, toast, setPanelTab]);
 
   /**
    * Puts an Equipment object the way its capability is mounted: a wall item goes onto the closest wall (back on the wall,
@@ -317,7 +325,7 @@ export function V1Workspace({ accessToken, buildingId, scenarioId, draftId, init
     else if (target.section === "objects") setPanelTab("issues");
     else setPanelTab(infrastructure ? "issues" : "scenario");
     if (isMobile) setMobileTab("props");
-  }, [selectObject, isMobile, infrastructure]);
+  }, [selectObject, isMobile, infrastructure, setPanelTab]);
 
   // Keyboard: Ctrl/Cmd+S saves anywhere; the rest only when the focus is not in a text control.
   const handlers = useRef({ onSave, state, actions });
@@ -326,6 +334,7 @@ export function V1Workspace({ accessToken, buildingId, scenarioId, draftId, init
   });
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (event.target instanceof Element && event.target.closest("[role='dialog']")) return;
       const { onSave: save, state: current, actions: act } = handlers.current;
       const mod = event.ctrlKey || event.metaKey;
       const key = event.key.toLowerCase();
@@ -419,7 +428,15 @@ export function V1Workspace({ accessToken, buildingId, scenarioId, draftId, init
         <p>{infrastructure ? `Phiên bản ${meta.draftNumber}` : `Bản nháp #${meta.draftNumber}`} · <StatusBadge tone="info" data-testid="schema-badge">Soạn trên mô hình 3D</StatusBadge>{activeFloorV1 ? <> · <span data-testid="active-floor" title={activeFloorV1.name}>Tầng đang soạn: {floorLabel(floorNames.get(activeFloorV1.id) ?? activeFloorV1.name, activeFloorV1.elevationMeters)}</span></> : null}</p>
       </div>
       <V1Actions status={status} saveBlockedReason={saveBlockedReason} onSave={() => void onSave()} onValidate={() => void onValidate()} validating={editor.validating} versionsHref={versionsHref}
-        exit={infrastructure ? { href: infrastructure.backHref, label: "Xong, về danh sách", title: "Lưu trước, rồi gửi thẩm định ở danh sách phiên bản" } : undefined} />
+        exit={infrastructure ? { href: infrastructure.backHref, label: "Xong, về danh sách", title: "Lưu trước, rồi gửi thẩm định ở danh sách phiên bản" } : undefined}>
+        {!infrastructure && user?.role === 1 && <EditorPreviewAction key={`${user.id}:${draftId}:${state.etag}`}
+          accessToken={accessToken} buildingId={buildingId} scenarioId={scenarioId} draftId={draftId} saved={status === "saved" && !dirty} />}
+      </V1Actions>
+      {!isMobile && <Button type="button" size="sm" variant="quiet" aria-controls="editor-properties"
+        aria-expanded={!collapsed} aria-label={collapsed ? "Mở bảng thuộc tính" : "Thu gọn bảng thuộc tính"}
+        title={collapsed ? "Mở bảng thuộc tính" : "Thu gọn bảng thuộc tính"} onClick={() => setCollapsed(value => !value)}>
+        {collapsed ? <PanelRightOpen size={18} aria-hidden="true" /> : <PanelRightClose size={18} aria-hidden="true" />}
+      </Button>}
     </header>
 
     {(previewBanner || saveBanner || pinBanner) && <div className="se-banners">{saveBanner}{pinBanner}{previewBanner}</div>}
@@ -430,7 +447,7 @@ export function V1Workspace({ accessToken, buildingId, scenarioId, draftId, init
       ))}
     </nav>
 
-    <div className="se-body">
+    <div className="se-body" data-properties-hidden={!isMobile && collapsed}>
       <aside className="se-panel se-left" aria-label="Tầng và đối tượng">{isDesktop || isMobile ? tree : null}</aside>
       <section className="se-center" aria-label="Khung nhìn 3D">
         <div className="se-stage">
@@ -453,7 +470,7 @@ export function V1Workspace({ accessToken, buildingId, scenarioId, draftId, init
           {pick && <span className="se-pick" data-node={pick.name}>Đang chọn: {pickLabel(geometry, pick.name)}</span>}
         </div>
       </section>
-      <aside className="se-panel se-right" aria-label="Thuộc tính">
+      <aside className="se-panel se-right" id="editor-properties" aria-label="Thuộc tính">
         <Tabs value={panelTab} onValueChange={(value) => setPanelTab(value as PanelTab)}>
           <TabsList aria-label="Nhóm thuộc tính">
             <TabsTrigger value="object">Đối tượng</TabsTrigger>

@@ -663,6 +663,17 @@ for (const theme of ["dark", "light"] as const) {
 }
 
 test.describe("saved 2D preview",()=>{
+  test("preview keeps the chosen version across reload and never opens a different building's version", async ({ page }) => {
+    await setup(page, newMock({}));
+    const url = base + "?tab=preview&version=" + IDS.version;
+    await page.goto(url);
+    await expect(page.getByRole("button", { name: "Chơi ngay 2D" })).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Thử 2D trên web · v1" })).toBeVisible();
+    await page.goto(url.replace("building-1", "building-2"));
+    await expect(page.getByText("Phiên bản không thuộc kịch bản hoặc công trình này")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Chơi ngay 2D" })).toHaveCount(0);
+  });
   test("old IFC without a map explains recovery without rebuilding Android", async ({ page }) => {
     const mock = newMock({ jobList: [job("Succeeded")], jobSequence: ["Succeeded"] });
     await setup(page, mock);
@@ -671,6 +682,17 @@ test.describe("saved 2D preview",()=>{
     await page.goto(base + "?tab=build");
     await page.getByRole("button", { name: "Chơi thử 2D" }).click();
     await expect(page.getByRole("dialog").getByRole("alert")).toContainText("Không cần dựng lại Android");
+    const sent: string[] = [];
+    page.on("request", request => { if (request.method() === "POST") sent.push(request.url()); });
+    await page.getByRole("button", { name: "Nhờ hỗ trợ" }).click();
+    const ticket = page.getByRole("dialog", { name: "Tạo yêu cầu hỗ trợ" });
+    const description = await ticket.getByLabel("Mô tả").inputValue();
+    expect(description).toContain(IDS.version);
+    expect(description).toContain("FLOOR_MAP_NOT_AVAILABLE");
+    expect(description).not.toMatch(/https?:|older worker|ver-access/);
+    await ticket.getByRole("button", { name: "Hủy" }).click();
+    await expect(ticket).toHaveCount(0);
+    expect(sent).toEqual([]);
     await expect(page.getByLabel("Mặt bằng chơi thử 2D")).toHaveCount(0);
     expect(mock.buildCalls).toHaveLength(0);
   });

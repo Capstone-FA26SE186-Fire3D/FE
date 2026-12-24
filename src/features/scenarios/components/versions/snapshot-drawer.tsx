@@ -222,7 +222,7 @@ export function SnapshotDrawer({ open, onOpenChange, accessToken, scenarioId, in
         </div>
       </fieldset>}
 
-      <p className="ver-note">Sau khi tạo, bạn dựng gói, xem kết quả kiểm tra rồi gửi thẩm định. Bấm lại khi mạng lỗi không tạo thêm phiên bản trùng.</p>
+      <p className="ver-note">Khi có mặt bằng, bạn có thể thử 2D ngay sau khi tạo phiên bản. Dựng Android và gửi thẩm định là hai thao tác riêng.</p>
 
       {snapshotHint && <p className="ver-note" role="status" id="snapshot-hint">{snapshotHint}</p>}
       <div className="ops-actions" style={{ justifyContent: "flex-end" }}>

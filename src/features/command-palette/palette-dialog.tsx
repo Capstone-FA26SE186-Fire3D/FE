@@ -6,6 +6,7 @@ import { Building2, FilePlus2, Search, Upload } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { useAsyncData } from "@/api/use-async-data";
+import { routes } from "@/configs/routes";
 import { useAuthSession } from "@/features/auth/auth-session";
 import { buildingsApi } from "@/features/buildings/api";
 import { usePortalContainer } from "@/features/theme/theme-scope";
@@ -61,8 +62,12 @@ export function PaletteDialog({ onClose }: { onClose: () => void }) {
     { key: "upload-ifc", label: "Tải IFC mới cho công trình đang mở", icon: Upload, href: `/workspace/buildings/${openBuildingId}?tab=ifc&upload=1`, keywords: ["ifc", "tai len", "upload", "mo hinh"] },
     { key: "create-scenario", label: "Tạo kịch bản", icon: FilePlus2, href: `/workspace/buildings/${openBuildingId}?tab=scenarios&create=1`, keywords: ["scenario", "kich ban", "soan"] },
   ].filter((action) => matches(action.label, query, action.keywords)) : [];
-  const recentItems = recents.filter((item) => matches(item.name, query));
+  // Recent buildings are stored on the device. Don't surface them in another role's palette.
+  const recentItems = area.id === "organization" && user?.role === 1 ? recents.filter((item) => matches(item.name, query)) : [];
   const navItems: NavItem[] = area.nav.filter((item) => matches(item.label, query, [item.href]));
+  if (area.id === "admin" && user?.role === 0 && matches("Loại công trình", query, ["danh mục", "loại tòa nhà"])) {
+    navItems.push({ href: routes.adminBuildingCategories, label: "Loại công trình", icon: Building2, group: "Danh mục" });
+  }
   const found = canSearch ? (results.data?.items ?? []).filter((item) => !recentItems.some((recent) => recent.id === item.id)) : [];
   const searching = canSearch && results.loading;
   const waitingForMore = query.trim().length > 0 && query.trim().length < SEARCH_MIN && user?.role === 1;
@@ -75,7 +80,7 @@ export function PaletteDialog({ onClose }: { onClose: () => void }) {
       <Command label="Tìm nhanh" shouldFilter={false} loop>
         <div className="ops-palette-search">
           <Search size={18} aria-hidden="true" />
-          <Command.Input value={query} onValueChange={setQuery} placeholder="Tìm công trình, kịch bản, hành động…" autoComplete="off" spellCheck={false} />
+          <Command.Input value={query} onValueChange={setQuery} placeholder={area.id === "admin" ? "Tìm trang quản trị, danh mục…" : "Tìm công trình, kịch bản, hành động…"} autoComplete="off" spellCheck={false} />
           <kbd>esc</kbd>
         </div>
         <Command.List className="ops-palette-list">

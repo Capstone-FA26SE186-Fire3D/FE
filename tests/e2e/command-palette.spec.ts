@@ -42,6 +42,7 @@ test.describe("command palette", () => {
     await expect(palette(page)).toBeVisible();
     await expect(palette(page).getByText("Điều hướng")).toBeVisible();
     await expect(palette(page).getByText("Báo cáo")).toBeVisible();
+    await expect(palette(page).getByText("Loại công trình", { exact: true })).toHaveCount(0);
     await expect(palette(page).getByText("↑↓ chọn")).toBeVisible();
     // No building is open: contextual actions are absent.
     await expect(palette(page).getByText("Hành động")).toHaveCount(0);

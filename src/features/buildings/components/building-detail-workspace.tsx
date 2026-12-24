@@ -356,7 +356,7 @@ function BuildingDetailContent({ buildingId, defaultTab = "journey" }: { buildin
     <PageHeader
       title={data?.name ?? "Đang tải công trình…"}
       eyebrow="Công trình"
-      description={data ? [categoryLabel(data.buildingType) || "Công trình", `${data.totalFloors} tầng`, address, data.riskStatus === "Incomplete" ? "Chưa đủ dữ liệu phân nhóm nguy cơ" : ""].filter(Boolean).join(" · ") : undefined}
+      description={data ? [categoryLabel(data.buildingType) || "Công trình", data.totalFloors > 0 ? `${data.totalFloors} tầng` : "", address, data.riskStatus === "Incomplete" ? "Chưa đủ dữ liệu phân nhóm nguy cơ" : ""].filter(Boolean).join(" · ") : undefined}
       breadcrumbs={crumbs}
       actions={<>
         {!isAdmin && <Button variant="secondary" onClick={() => selectTab("access", "qr")}><QrCode size={16} aria-hidden="true" />Mã QR công trình</Button>}
