@@ -93,6 +93,28 @@ test("password login posts credentials directly to the Fire3D API", async ({ pag
   await expect.poll(() => payload).toEqual({ email: "owner@fire3d.test", password: "safe-password-123" });
 });
 
+test("a stalled client redirect falls back to one document navigation after login", async ({ page }) => {
+  const user = { id: "org-user", email: "owner@fire3d.test", fullName: "Owner", role: 1, organizationId: "org-1" };
+  await page.route("**/api/auth/login", route => route.fulfill({ json: { accessToken: "access", refreshToken: "refresh", user } }));
+  await page.route("**/api/auth/me", route => route.fulfill({ json: user }));
+  let documents = 0;
+  let resume: (() => void) | undefined;
+  const stalled = new Promise<void>(resolve => { resume = resolve; });
+  await page.route("**/workspace/buildings*", async route => {
+    if (route.request().isNavigationRequest()) documents++;
+    else if (route.request().headers().rsc) await stalled;
+    await route.continue();
+  });
+  try {
+    await page.goto("/login?next=/workspace/buildings");
+    await page.getByLabel("Email").fill(user.email);
+    await page.getByLabel("Mật khẩu", { exact: true }).fill("safe-password-123");
+    await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
+    await expect(page).toHaveURL(/\/workspace\/buildings$/, { timeout: 9000 });
+    expect(documents).toBe(1);
+  } finally { resume?.(); }
+});
+
 test("login keeps the session in a cookie that a new tab and a reload restore", async ({ page, context }) => {
   const user = { id: "org-user", email: "owner@fire3d.test", fullName: "Owner", role: 1, organizationId: "org-1" };
   await context.route("**/api/auth/login", (route) => route.fulfill({ json: { accessToken: "access-token", refreshToken: "refresh-token", user } }));
