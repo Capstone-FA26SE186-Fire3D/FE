@@ -301,7 +301,7 @@ export function BuildingsWorkspace({ organizationId: organizationIdProp }: { org
       ? [{ key: "status", header: "Trạng thái", width: 150, render: (building: BuildingSummary) => <StatusBadge tone={building.isActive ? "success" : "neutral"}>{building.isActive ? "Hoạt động" : "Đã lưu trữ"}</StatusBadge> }]
       : [{ key: "step", header: "Bước hiện tại", width: 190, render: (building: BuildingSummary) => <StepCell accessToken={token} building={building} enabled={stepsEnabled} /> }]),
     { key: "updated", header: "Cập nhật", width: 120, hideBelow: 1100, render: (building) => formatShortDate(building.updatedAt) },
-    ...(isAdmin ? [] : [{ key: "next", header: "Việc tiếp theo", width: 170, cardHidden: true, render: (building: BuildingSummary) => <NextActionCell accessToken={token} building={building} enabled={stepsEnabled} /> }]),
+    ...(isAdmin ? [] : [{ key: "next", header: "Việc tiếp theo", width: 170, render: (building: BuildingSummary) => <NextActionCell accessToken={token} building={building} enabled={stepsEnabled} /> }]),
   ];
 
   const empty: ReactNode = filtering
@@ -338,6 +338,7 @@ export function BuildingsWorkspace({ organizationId: organizationIdProp }: { org
       rowHref={(building) => detailHref(building.id)}
       rowTone={(building) => (building.isActive ? undefined : "muted")}
       rowMenu={(building) => [
+        ...(!isAdmin && building.isActive ? [{ label: "Mở mã QR", icon: QrCode, onSelect: () => router.push(`${detailHref(building.id)}?tab=access&sub=qr`) }] : []),
         { label: "Sửa thông tin", icon: Pencil, onSelect: () => void openEdit(building.id) },
         ...(building.isActive ? [{ label: "Lưu trữ", icon: Archive, tone: "danger" as const, separator: true, hint: "Không thể hoàn tác", onSelect: () => openArchive(building) }] : []),
       ]}

@@ -9,6 +9,38 @@ async function signIn(page: Page, user: object = admin) {
   await page.route("**/api/auth/me", (route) => route.fulfill({ json: user }));
 }
 
+test("admin opens the existing category catalog from Organizations or accent-free quick search", async ({ page }) => {
+  await signIn(page);
+  await page.addInitScript(() => localStorage.setItem("fire3d-recent-buildings", JSON.stringify([{ id: "other", name: "Nhà riêng tổ chức" }])));
+  await page.route("**/api/organizations?*", route => route.fulfill({ json: { items: [organization], totalCount: 1, page: 1, pageSize: 20 } }));
+  await page.route("**/api/admin/**", route => route.fulfill({ json: { items: [], total: 0, page: 1, pageSize: 1 } }));
+  const methods: string[] = [];
+  await page.route("**/api/admin/building-categories", route => {
+    methods.push(route.request().method());
+    return route.fulfill({ json: {
+      allowedRuleKeys: ["Apartment", "School"],
+      items: [{ code: "Apartment", label: "Chung cư", isActive: true, ruleKey: "Apartment", version: 1, etag: '"1"' }],
+    } });
+  });
+  await page.goto("/admin/organizations");
+  const link = page.getByRole("link", { name: "Loại công trình", exact: true });
+  await expect(link).toHaveAttribute("href", "/admin/commerce?tab=building-categories");
+  await link.click();
+  await expect(page.getByTestId("building-category-row")).toContainText("Apartment");
+  await page.goBack();
+  await expect(link).toBeVisible();
+  await page.keyboard.press("Control+k");
+  const palette = page.getByTestId("command-palette");
+  await expect(palette).toBeVisible();
+  await expect(palette.getByText("Nhà riêng tổ chức")).toHaveCount(0);
+  await palette.getByRole("combobox").fill("loai cong trinh");
+  await palette.getByText("Loại công trình", { exact: true }).click();
+  await expect(page).toHaveURL(/\/admin\/commerce\?tab=building-categories$/);
+  await expect(page.getByLabel("Tên hiển thị")).toHaveValue("Chung cư");
+  expect(methods.length).toBeGreaterThan(0);
+  expect(methods.every(method => method === "GET")).toBe(true);
+});
+
 test("PlatformAdmin creates, reviews and locks an Organization through the Fire3D API (mock)", async ({ page }) => {
   let createPayload: unknown;
   let statusPayload: unknown;

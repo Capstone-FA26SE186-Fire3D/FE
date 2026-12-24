@@ -27,6 +27,11 @@ const ENTITLEMENT_STATUS: Record<string, string> = { active: "Đang hiệu lực
 const TRAINING_STATUS: Record<string, string> = { active: "Đang dùng", inactive: "Tạm ngừng", archived: "Đã lưu trữ" };
 const RELEASE_STATUS: Record<string, string> = { built: "Đã tạo", published: "Đã phát hành", revoked: "Đã thu hồi" };
 
+function trainingVersion(view: ReleaseView, training: TrainingItem) {
+  const match = view.items.find(item => item.id === training.releaseId && item.scenarioVersionId === training.scenarioVersionId);
+  return match?.versionNumber ? `v${match.versionNumber}` : <>Chưa rõ phiên bản <SupportCode id={training.scenarioVersionId ?? training.releaseId} /></>;
+}
+
 /** A training whose release is not Published (still Built, or revoked) is not in use, whatever the training row says. */
 function TrainingStatusBadge({ training }: { training: TrainingItem }) {
   const release = training.releaseStatus?.toLowerCase();
@@ -215,7 +220,8 @@ export function ReleasePanel({ accessToken, buildingId, version, readiness, view
             <td className="ops-cell-primary">{training.name}</td>
             <td><TrainingStatusBadge training={training} /></td>
             <td>{training.releaseStatus ? RELEASE_STATUS[training.releaseStatus.toLowerCase()] ?? "Khác" : "Đã tạo"}<SupportCode id={training.releaseId} /></td>
-            <td>{training.scenarioVersionId === version.id ? "Phiên bản này" : "Phiên bản khác"}</td>
+            <td>{training.scenarioVersionId === version.id ? `v${version.versionNumber} · Phiên bản này` :
+              trainingVersion(view, training)}</td>
           </tr>)}
           {trainings.data && trainings.data.length === 0 && <TableMessage colSpan={4}><EmptyState icon={Package} title="Chưa có bài huấn luyện" description="Bài huấn luyện xuất hiện khi bản phát hành được tạo và gắn với nội dung đã đạt thẩm định." /></TableMessage>}
         </tbody>

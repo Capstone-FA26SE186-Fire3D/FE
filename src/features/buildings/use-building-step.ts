@@ -16,6 +16,11 @@ export type BuildingStep = {
 };
 
 function deriveStep(revisionStatus: string | null, scenarioCount: number, publishedCount = 0): BuildingStep {
+  if (scenarioCount > 0) return {
+    label: publishedCount ? "Đã phát hành" : `${scenarioCount} kịch bản`,
+    tone: publishedCount ? "success" : "info",
+    action: { label: "Xem kịch bản", icon: "author", tab: "scenarios" },
+  };
   // A published release stays playable whatever the newest IFC revision is doing; learners scan the QR to get it.
   if (publishedCount > 0) return { label: "Đã phát hành", tone: "success", action: { label: "Mở mã QR", icon: "qr", tab: "access", sub: "qr" } };
   if (!revisionStatus) return { label: "Chưa có IFC", tone: "neutral", action: { label: "Tải IFC", icon: "upload", tab: "ifc", upload: true } };
@@ -30,9 +35,7 @@ function deriveStep(revisionStatus: string | null, scenarioCount: number, publis
       return { label: "IFC lỗi", tone: "danger", action: { label: "Xem tiến trình", icon: "progress", tab: "ifc" } };
     case "ReadyForScenario":
     case "ConfirmedForTraining":
-      return scenarioCount > 0
-        ? { label: "Đang soạn kịch bản", tone: "ember", action: { label: "Soạn kịch bản", icon: "author", tab: "scenarios" } }
-        : { label: "Sẵn sàng soạn kịch bản", tone: "success", action: { label: "Soạn kịch bản", icon: "author", tab: "scenarios" } };
+      return { label: "Sẵn sàng soạn kịch bản", tone: "success", action: { label: "Soạn kịch bản", icon: "author", tab: "scenarios" } };
     default:
       return { label: revisionLabel(revisionStatus).label, tone: revisionLabel(revisionStatus).tone, action: { label: "Mở công trình", icon: "open", tab: "journey" } };
   }

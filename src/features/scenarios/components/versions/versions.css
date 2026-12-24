@@ -1,4 +1,12 @@
 /* Scenario versions & readiness. Uses the operations tokens only (--surface, --line, --muted, ...). */
+.ver-preview { display:grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 18px; }
+.ver-preview > section { padding: clamp(18px, 3vw, 36px); display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
+.ver-preview h2 { font-size: 19px; line-height: 1.3; font-weight: 650; }
+.ver-preview p { color: var(--muted); font-size: 14px; line-height: 1.55; margin-bottom: 8px; max-width: 48ch; }
+.ver-preview button { margin-top: auto; }
+.ver-preview .ver-preview-web { background: linear-gradient(130deg, var(--ember-soft), var(--surface) 90%); }
+.ver-preview-web > svg { color: var(--ember); }
+@media (max-width: 760px) { .ver-preview { grid-template-columns: minmax(0, 1fr); gap: 12px; } }
 .ver-version-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .ver-version-btn { display: grid; gap: 4px; width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: border-color 150ms ease, background-color 150ms ease; }
 .ver-version-btn:hover { border-color: var(--line-strong); }

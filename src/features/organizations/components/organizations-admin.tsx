@@ -1,6 +1,7 @@
 "use client";
 
 import { Building2, Landmark, Plus, RefreshCw, Search, ShieldAlert, ShieldCheck, Users } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useState, type FormEvent } from "react";
 import { ApiError } from "@/api";
@@ -181,7 +182,11 @@ export function OrganizationsAdmin() {
       title="Tổ chức"
       description="Bấm một hàng để xem hồ sơ, sửa trực tiếp và vô hiệu hóa."
       breadcrumbs={[{ label: "Quản trị", href: routes.adminOverview }, { label: "Tổ chức" }]}
-      actions={<><Button variant="quiet" onClick={list.reload} disabled={list.loading}><RefreshCw size={16} aria-hidden="true" />{list.loading ? "Đang tải…" : "Tải lại"}</Button><Button onClick={openCreate}><Plus size={16} aria-hidden="true" />Tạo tổ chức</Button></>}
+      actions={<>
+        <Button variant="quiet" onClick={list.reload} disabled={list.loading}><RefreshCw size={16} aria-hidden="true" />{list.loading ? "Đang tải…" : "Tải lại"}</Button>
+        <Button asChild variant="secondary"><Link href={routes.adminBuildingCategories}><Building2 size={16} aria-hidden="true" />Loại công trình</Link></Button>
+        <Button onClick={openCreate}><Plus size={16} aria-hidden="true" />Tạo tổ chức</Button>
+      </>}
     />
 
     {list.error !== undefined && <Alert tone="danger" className="mb-4" title="Không tải được danh sách tổ chức" action={<RetryButton error={list.error} onRetry={list.reload} />}>{describeApiError(list.error, "Không tải được danh sách tổ chức. Hãy thử lại sau.")}</Alert>}

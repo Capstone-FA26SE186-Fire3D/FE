@@ -120,12 +120,31 @@ test.describe("tabs and URL", () => {
     await mockBuilding(page, { scenarios: [{ id: "sc-1", buildingId: "building-1", name: "Thoát hiểm tầng 1", createdAt: "2026-10-03T00:00:00Z" }] });
     await page.goto("/workspace/buildings/building-1/scenarios");
     await expect(page.getByTestId("building-tab-scenarios")).toHaveAttribute("aria-selected", "true");
-    // DataTable rows link to the editor through an aria-hidden anchor in the primary cell (the row itself is clickable).
+    // The title opens version management. A draft-only scenario still has a direct edit link.
     const row = page.getByTestId("scenarios-table").locator('tr[data-row-id="sc-1"]');
     await expect(row).toContainText("Thoát hiểm tầng 1");
-    await expect(row.locator("a").first()).toHaveAttribute("href", "/workspace/buildings/building-1/scenarios/sc-1");
+    await expect(row.locator("a").first()).toHaveAttribute("href", "/workspace/buildings/building-1/scenarios/sc-1/versions");
+    await expect(row.getByRole("link", {name: "Tiếp tục soạn"})).toHaveAttribute("href", "/workspace/buildings/building-1/scenarios/sc-1");
     await page.getByRole("tab", { name: "Dịch vụ" }).click();
     await expect(page.getByRole("tabpanel", { name: "Dịch vụ" })).toBeVisible(); // real billing tab (see billing-building-tab.spec)
+  });
+
+  test("keeps v7 and the published v6 separate on a scenario row", async ({ page }) => {
+    await signIn(page);
+    const scenario = { id: "sc-1", buildingId: "building-1", name: "Cháy căn hộ tầng 2", createdAt: "2026-10-03T00:00:00Z" };
+    await mockBuilding(page, { scenarios: [scenario] });
+    const ids = { scenarioId: scenario.id, buildingId: scenario.buildingId };
+    await page.route("**/api/scenarios/sc-1/versions?*", route => route.fulfill({ json: page1([{ ...ids, id: "new", versionNumber: 7 }]) }));
+    await page.route("**/api/releases?*", route => route.fulfill({ json: page1([
+      { ...ids, id: "rel", scenarioVersionId: "old", status: "Published", versionNumber: 6 },
+      { ...ids, scenarioId: "another", scenarioVersionId: "other", status: "Published", versionNumber: 5 },
+    ]) }));
+    await page.goto("/workspace/buildings/building-1?tab=scenarios");
+    const row = page.getByTestId("scenarios-table").locator('tr[data-row-id="sc-1"]');
+    const base = "/workspace/buildings/building-1/scenarios/sc-1/versions?version=";
+    await expect(row.getByRole("link", { name: "Chơi thử v7" })).toHaveAttribute("href", base + "new&tab=preview");
+    await expect(row.getByRole("link", { name: "v6 · Đã phát hành" })).toHaveAttribute("href", base + "old&tab=preview");
+    await expect(row).not.toContainText("v5");
   });
 
   test("shows a not-found state with no retry loop", async ({ page }) => {

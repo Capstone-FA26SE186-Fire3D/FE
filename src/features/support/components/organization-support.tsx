@@ -76,12 +76,19 @@ function TicketDrawer({ ticketId, accessToken, myId, onClose }: { ticketId: stri
 }
 
 /** Create form (Figma 50:2482): the API accepts subject + description only. One Idempotency-Key per payload; a retry replays it. */
-function CreateTicketModal({ open, accessToken, audience, onCreated, onClose }: { open: boolean; accessToken: string; audience: SupportAudience; onCreated: (id: string) => void; onClose: () => void }) {
+export function CreateTicketModal({ open, accessToken, audience, initialTicket, onCreated, onClose }: {
+  open: boolean;
+  accessToken: string;
+  audience: SupportAudience;
+  initialTicket?: { subject: string; description: string };
+  onCreated: (id: string) => void;
+  onClose: () => void;
+}) {
   const toast = useToast();
   const formId = useId();
   const { keyFor, done } = useIdempotencyKey();
-  const [subject, setSubject] = useState("");
-  const [description, setDescription] = useState("");
+  const [subject, setSubject] = useState(initialTicket?.subject ?? "");
+  const [description, setDescription] = useState(initialTicket?.description ?? "");
   const [errors, setErrors] = useState<{ subject?: string; description?: string }>({});
   const [formError, setFormError] = useState("");
   const [saving, setSaving] = useState(false);

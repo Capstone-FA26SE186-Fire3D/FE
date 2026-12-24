@@ -2,6 +2,7 @@
 
 import { Ban, Flag, Flame, History, MapPinPlus, Move3d, MousePointer2, PanelLeft, Play, Rotate3d, Save, ShieldCheck, UserRound, Wrench } from "lucide-react";
 import Link from "next/link";
+import type { ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { StatusBadge, type Tone } from "@/components/ui/status-badge";
@@ -32,7 +33,8 @@ const TOOLS: Array<{ tool: V1Tool; label: string; icon: typeof MousePointer2; gi
 ];
 
 /** Save state and the page-level actions, in the editor's top bar. */
-export function V1Actions({ status, saveBlockedReason, onSave, onValidate, validating, versionsHref, exit }: {
+export function V1Actions({ status, saveBlockedReason, onSave, onValidate, validating, versionsHref, exit, children }: {
+  children?: ReactNode;
   status: V1Status;
   saveBlockedReason: string | null;
   onSave: () => void;
@@ -51,7 +53,8 @@ export function V1Actions({ status, saveBlockedReason, onSave, onValidate, valid
     {exit
       ? <Button asChild size="sm"><Link href={exit.href} data-testid="editor-exit" title={exit.title}><span className="se-label se-keep">{exit.label}</span></Link></Button>
       : <>
-        <Button asChild variant="secondary" size="sm"><Link href={`${versionsHref}?tab=playtest`} data-testid="playtest" title="Chạy thử dùng phiên bản đã dựng gói: mở tab Chạy thử ở trang phiên bản"><Play size={16} aria-hidden="true" /><span className="se-label">Chạy thử</span></Link></Button>
+        {children}
+        <Button asChild variant="secondary" size="sm"><Link href={`${versionsHref}?tab=playtest`} data-testid="playtest" title="Chạy thử trên Android với gói đã dựng"><Play size={16} aria-hidden="true" /><span className="se-label">Thử 3D</span></Link></Button>
         <Button asChild size="sm"><Link href={versionsHref} data-testid="versions-link" aria-label="Phiên bản" title="Tạo phiên bản cố định từ bản nháp đã lưu, rồi dựng gói và gửi thẩm định"><History size={16} aria-hidden="true" /><span className="se-label se-keep">Phiên bản</span></Link></Button>
       </>}
   </div>;
