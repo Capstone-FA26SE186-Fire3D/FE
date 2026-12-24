@@ -154,6 +154,31 @@ test("a row opens the review on its own page; approving an infrastructure pins t
   await expect(rows(page)).toHaveCount(1); // the queue reloaded: only the scenario still waits
 });
 
+test("a later version of the same scenario does not replace the assigned submission", async ({ page }) => {
+  const server = new Server();
+  const submitted = server.reviews.find(item => item.reviewId === "review-2")!;
+  server.reviews.unshift({
+    ...submitted, reviewId: "review-4", scenarioVersionId: "ver-4", versionNumber: 3,
+    contentHash: "f".repeat(64), rubricHash: "e".repeat(64), submittedAt: "2026-11-25T03:00:00Z",
+  });
+  server.assignments["review-4"] = OTHER;
+  await install(page, server);
+  await page.goto("/expert/reviews?kind=Scenario");
+  await expect(rows(page)).toHaveCount(1);
+  await expect(rows(page)).toContainText("phiên bản 2");
+  await rows(page).click();
+  await expect(page).toHaveURL(/\/expert\/reviews\/review-2$/);
+  await expect(detail(page)).toContainText("phiên bản 2");
+  await expect(detail(page).getByTestId("review-instructions")).toContainText("phòng 301");
+  await expect(detail(page).getByText("70%", { exact: true })).toBeVisible();
+  await detail(page).getByTestId("expert-approve").click();
+  await page.getByTestId("expert-confirm").click();
+  await expect(detail(page).getByTestId("expert-result")).toBeVisible();
+  expect(server.decisions).toHaveLength(1);
+  expect(server.decisions[0]).toMatchObject({ id: "review-2", ifMatch: '"1"' });
+  expect(server.reviews.find(item => item.reviewId === "review-4")?.status).toBe("Submitted");
+});
+
 test("rejecting needs a reason and sends it trimmed", async ({ page }) => {
   const server = new Server();
   await install(page, server);

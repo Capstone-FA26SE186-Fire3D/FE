@@ -23,6 +23,7 @@ export const routes = {
   adminLearn: "/admin/learn",
   adminLibrary: "/admin/library",
   adminCommerce: "/admin/commerce",
+  adminBuildingCategories: "/admin/commerce?tab=building-categories",
   adminSupport: "/admin/support",
   adminAi: "/admin/ai",
   adminRuntime: "/admin/runtime",

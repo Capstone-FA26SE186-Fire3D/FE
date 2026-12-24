@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { BUILDING_ID, REVISION_ID, SCENARIO_ID } from "../fixtures/scenario-editor/fixture-building";
+import { BUILDING_ID, DRAFT_ID, REVISION_ID, SCENARIO_ID } from "../fixtures/scenario-editor/fixture-building";
 import { EDITOR_URL, NEW_EDITOR_URL, installEditorMocks, newMock, sampleDraftState, watchConsole, type MockState } from "../fixtures/scenario-editor/mock-api";
 import { ARTIFACT_ID, GEOMETRY_HASH, NEW_DRAFT_ID, SAMPLE_RUNTIME_CATALOG, gid } from "../fixtures/scenario-editor/v1-fixtures";
 
@@ -36,6 +36,44 @@ const item = (page: Page, index: number) => page.getByTestId(`object-item-${inde
 const lastPut = (mock: MockState) => mock.puts[mock.puts.length - 1].body as { objects: Array<Record<string, any>> } & Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const kinds = (page: Page) => page.getByTestId("kind-availability");
 const noOverflow = (page: Page, width: number) => page.evaluate(() => document.documentElement.scrollWidth).then((value) => expect(value).toBeLessThanOrEqual(width));
+
+test("2D uses the snapshot just created in the editor, preserves the scene and never starts Android", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const mock = v1Mock({ drafts: [{ id: DRAFT_ID, draftNumber: 3, version: 1, schemaVersion: "fet3d.editor/1", updatedAt: "2026-10-02T00:00:00Z", lastEditedByName: null }] });
+  await openV1(page, mock);
+  const writes: string[] = [];
+  const versionId = "701ec066-7eba-4779-81e7-af615aedcabe";
+  page.on("request", request => {
+    if (request.method() === "POST" && /snapshot|package-builds|playtests|training-sessions/.test(request.url())) {
+      writes.push(new URL(request.url()).pathname);
+    }
+  });
+  await page.route(`**/api/scenario-drafts/${DRAFT_ID}/snapshot`, route => route.fulfill({ status: 201, json: { id: versionId } }));
+  await page.route(`**/api/scenario-versions/${versionId}`, route => route.fulfill({ json: {
+    id: versionId, scenarioId: SCENARIO_ID, buildingId: BUILDING_ID, revisionId: REVISION_ID,
+    versionNumber: 7, name: "Sơ tán tầng 1", stateSnapshot: mock.state,
+  } }));
+  await page.route(`**/api/scenario-versions/${versionId}/web-preview`, route =>
+    route.fulfill({ status: 409, json: { code: "FLOOR_MAP_NOT_AVAILABLE", errors: { floorMap: ["older worker"] } } }));
+
+  await page.getByRole("button", { name: "Thu gọn bảng thuộc tính" }).click();
+  await expect(page.locator("#editor-properties")).toBeHidden();
+  await item(page, 3).click();
+  await expect(page.locator("#editor-properties")).toBeVisible();
+  await page.getByRole("button", { name: "Tạo bản để thử 2D" }).click();
+  expect(writes).toHaveLength(0);
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Tạo phiên bản", exact: true }).click();
+  await page.getByRole("button", { name: "Chơi thử 2D v7" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("Không cần dựng lại Android");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(page.getByTestId("object-form")).toHaveAttribute("data-kind", "Npc");
+  await coord(page, "z").fill("2");
+  await expect(page.getByRole("button", { name: "Lưu trước khi thử 2D" })).toBeDisabled();
+  expect(writes).toEqual([`/api/scenario-drafts/${DRAFT_ID}/snapshot`]);
+  await noOverflow(page, 1280);
+});
 
 test.describe("rubric help on touch screens", () => {
   test.use({ hasTouch: true, viewport: { width: 375, height: 780 } });

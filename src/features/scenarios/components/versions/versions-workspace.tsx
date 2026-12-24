@@ -1,6 +1,7 @@
 "use client";
 
-import { Camera, GitCommitVertical, RefreshCw } from "lucide-react";
+import { Camera, Gamepad2, GitCommitVertical, RefreshCw, Smartphone } from "lucide-react";
+import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
@@ -28,6 +29,7 @@ import { approvalGate, describeError, isJobTerminal, releaseGate, shortHash, tec
 import type { ContentReviewSubmission, ScenarioDetail, ScenarioVersionDetail, ScenarioVersionSummary } from "../../version-types";
 import { scenarioVersionsApi } from "../../versions-api";
 import { GateStepper } from "./gate-stepper";
+import { PreviewButton } from "../../web-preview/preview-button";
 import { JourneyPanel } from "./journey-panel";
 import { scrollToSection } from "./scroll";
 import { VersionContent, formatDateTime } from "./version-content";
@@ -43,15 +45,16 @@ const loadSnapshotDialog = () => import("./snapshot-drawer");
 const SnapshotDrawer = dynamic(() => loadSnapshotDialog().then((m) => m.SnapshotDrawer));
 
 const PAGE_SIZE = 20;
-const TABS = ["content", "build", "readiness", "review", "release", "playtest"] as const;
+const TABS = ["content", "preview", "build", "readiness", "review", "release", "playtest"] as const;
 type TabId = (typeof TABS)[number];
 const tabLabels: Record<TabId, string> = {
   content: "Tổng quan",
+  preview: "Chơi thử",
   build: "Dựng gói",
   readiness: "Kiểm tra",
   review: "Gửi thẩm định",
   release: "Phát hành",
-  playtest: "Chạy thử",
+  playtest: "Thử 3D",
 };
 
 function VersionSummary({ version }: { version: ScenarioVersionDetail }) {
@@ -135,18 +138,50 @@ function Workbench({ accessToken, buildingId, scenario, versionCount, editorHref
     playtestPackage: playtestPackage.state,
   };
 
+  const packageState = playtestPackage.state;
+  const androidReady = packageState.kind === "succeeded" && packageState.qa === "passed";
+  const published = server.releaseView.items.filter(item =>
+    item.buildingId === buildingId && item.scenarioId === version.scenarioId && item.scenarioVersionId &&
+    item.versionNumber && item.status?.toLowerCase() === "published");
   return <>
-    <JourneyPanel input={journey} editorHref={editorHref} onTab={goToTab} onSnapshot={onSnapshot} canAct={canAct} gates={<GateStepper gates={[
+    {tab !== "preview" && <JourneyPanel input={journey} editorHref={editorHref} onTab={goToTab} onSnapshot={onSnapshot} canAct={canAct} gates={<GateStepper gates={[
       { id: "technical", title: "Kiểm tra kỹ thuật", state: technical },
       { id: "approval", title: "Thẩm định nội dung", state: approvalGate(version.reviewStatus, version.rejectReason) },
       { id: "release", title: "Phát hành", state: releaseGate(server.releaseView.release) },
-    ]} />} />
+    ]} />} />}
     {server.readiness.error !== undefined && !readiness && <Alert tone="danger" title="Không đọc được điều kiện phát hành" action={<Button size="sm" variant="secondary" className="mt-3" onClick={server.readiness.reload}>Thử lại</Button>}>{describeError(server.readiness.error).message} Các cổng ở trên chỉ phản ánh phần đã tải được.</Alert>}
     <div id="ver-workbench" className="ver-workbench" tabIndex={-1}>
       <Tabs value={tab} onValueChange={(value) => onTab(value as TabId)}>
         <TabsList aria-label="Các bước của phiên bản">
-          {TABS.map((id) => <TabsTrigger key={id} value={id}>{tabLabels[id]}</TabsTrigger>)}
+          {TABS.filter(id => id !== "preview" || canPlaytest).map((id) => <TabsTrigger key={id} value={id}>{tabLabels[id]}</TabsTrigger>)}
         </TabsList>
+        {canPlaytest && <TabsContent value="preview">
+          <div className="ver-preview">
+            <section className="ver-card ver-preview-web">
+              <Gamepad2 size={27} aria-hidden />
+              <h2>Thử 2D trên web · v{version.versionNumber}</h2>
+              <p>Kiểm tra bố trí và đường đi trên bản đã lưu. Không tính lượt, không cần gói Android.</p>
+              <PreviewButton accessToken={accessToken} version={version} label="Chơi ngay 2D" primary />
+            </section>
+            <section className="ver-card">
+              <Smartphone size={25} aria-hidden />
+              <h2>Thử 3D trên Android</h2>
+              <p>{androidReady ? "Gói đã qua kiểm tra kỹ thuật. Dùng lại gói này để chạy thử." :
+                packageState.kind === "none" ? `v${version.versionNumber} chưa có gói Android.` :
+                packageState.kind === "building" ? "Đang dựng gói Android." :
+                packageState.kind === "error" ? "Chưa đọc được trạng thái gói." : "Kiểm tra trạng thái gói trước khi chạy thử."}</p>
+              <Button variant="secondary" onClick={() => onTab(androidReady ? "playtest" : "build")}>
+                {androidReady ? "Thử trên điện thoại" : packageState.kind === "none" ? "Đến bước dựng gói 3D" : "Xem gói Android"}
+              </Button>
+            </section>
+          </div>
+          <div className="ver-actions-row mt-4">
+            {published.map(item => <Button key={item.id} variant="quiet" size="sm" asChild>
+              <Link href={`${editorHref}/versions?version=${encodeURIComponent(item.scenarioVersionId)}&tab=preview`}>v{item.versionNumber} · Đã phát hành</Link>
+            </Button>)}
+            <Button variant="ghost" onClick={() => onTab("content")}>Xem các phiên bản</Button>
+          </div>
+        </TabsContent>}
         <TabsContent value="content">
           <div className="ver-overview">
             {versionList}
@@ -191,16 +226,17 @@ export function VersionsWorkspace({ buildingId, scenarioId }: { buildingId: stri
   const enabled = Boolean(accessToken) && ready;
   const token = accessToken as string;
 
-  const scenario = useAsyncData(`scenario:${scenarioId}`, (signal) => scenarioVersionsApi.getScenario(token, scenarioId, signal), enabled);
-  const versions = useAsyncData(`versions:${scenarioId}:${page}`, (signal) => scenarioVersionsApi.listVersions(token, scenarioId, page, PAGE_SIZE, signal), enabled);
+  const scope = `${token}:${buildingId}:${scenarioId}`;
+  const scenario = useAsyncData(`scenario:${scenarioId}`, (signal) => scenarioVersionsApi.getScenario(token, scenarioId, signal), enabled, { scope });
+  const versions = useAsyncData(`versions:${scenarioId}:${page}`, (signal) => scenarioVersionsApi.listVersions(token, scenarioId, page, PAGE_SIZE, signal), enabled, { scope });
 
   const items = useMemo(() => versions.data?.items ?? [], [versions.data]);
   const urlVersion = get("version");
   const selectedId = urlVersion || items[0]?.id || "";
   const rawTab = get("tab");
-  const tab: TabId = (TABS as readonly string[]).includes(rawTab) ? (rawTab as TabId) : "content";
+  const tab: TabId = (TABS as readonly string[]).includes(rawTab) && (rawTab !== "preview" || user?.role === 1) ? (rawTab as TabId) : "content";
 
-  const detail = useAsyncData(`version:${selectedId}`, (signal) => scenarioVersionsApi.getVersion(token, selectedId, signal), enabled && Boolean(selectedId));
+  const detail = useAsyncData(`version:${selectedId}`, (signal) => scenarioVersionsApi.getVersion(token, selectedId, signal), enabled && Boolean(selectedId), { scope, keepPrevious: false });
   // The submit response says the version is now under review; until the re-read reports it (a slow or failed read would
   // leave "Chưa gửi thẩm định" and an enabled button on screen), the page shows that state. The server's answer wins as soon
   // as it says anything other than "not submitted".
@@ -224,6 +260,10 @@ export function VersionsWorkspace({ buildingId, scenarioId }: { buildingId: stri
   ];
 
   if (!ready) return <LoadingBlock label="Đang kiểm tra phiên đăng nhập…" />;
+  if (scenario.data && (scenario.data.id !== scenarioId || scenario.data.buildingId !== buildingId) ||
+      detailForSelection && (detailForSelection.scenarioId !== scenarioId || detailForSelection.buildingId !== buildingId)) {
+    return <Alert tone="danger" title="Phiên bản không thuộc kịch bản hoặc công trình này">Hãy mở lại từ danh sách kịch bản.</Alert>;
+  }
 
   const reloadAll = () => { versions.reload(); detail.reload(); scenario.reload(); };
   const reloadVersion = (submission?: ContentReviewSubmission) => {
@@ -248,7 +288,7 @@ export function VersionsWorkspace({ buildingId, scenarioId }: { buildingId: stri
       {items.map((item) => {
         const gate = item.reviewStatus ? approvalGate(item.reviewStatus, item.rejectReason) : undefined;
         return <li key={item.id}>
-          <button type="button" className="ver-version-btn" aria-current={item.id === selectedId} onClick={() => setParams({ version: item.id, playtest: "" })}>
+          <button type="button" className="ver-version-btn" aria-current={item.id === selectedId} onClick={() => setParams({ version: item.id, playtest: "", page })}>
             <strong>v{item.versionNumber} · {item.name}</strong>
             <span>{formatDateTime(item.createdAt)}</span>
 
@@ -264,7 +304,7 @@ export function VersionsWorkspace({ buildingId, scenarioId }: { buildingId: stri
     <Breadcrumbs items={crumbs} />
     <header className="ops-page-header ver-head">
       <div>
-        <p className="ops-eyebrow">Bước 4–5 · Phiên bản và phát hành</p>
+        <p className="ops-eyebrow">{tab === "preview" ? "Chơi thử kịch bản" : "Bước 4–5 · Phiên bản và phát hành"}</p>
         <div className="ver-head-title">
           <h1>{scenario.data?.name ?? "Phiên bản và phát hành"}</h1>
           {selected && selectedGate && <StatusBadge tone={selectedGate.tone}>v{selected.versionNumber} · {selectedGate.label}</StatusBadge>}
@@ -273,8 +313,9 @@ export function VersionsWorkspace({ buildingId, scenarioId }: { buildingId: stri
       </div>
       <div className="ops-actions">
         <Button variant="secondary" size="icon" onClick={reloadAll} disabled={versions.loading} aria-label="Tải lại" title="Tải lại"><RefreshCw size={16} aria-hidden="true" /></Button>
-        {selected && tab !== "content" && <Button variant="secondary" onClick={() => setParams({ tab: "" })}>Đổi phiên bản</Button>}
-        <Button onClick={openSnapshot} onPointerEnter={() => void loadSnapshotDialog()} onFocus={() => void loadSnapshotDialog()} disabled={!canAct}><Camera size={16} aria-hidden="true" />Tạo phiên bản mới</Button>
+        {selected && tab !== "content" && <Button variant="secondary" onClick={() => setParams({ version: selected.id, tab: "", page })}>Đổi phiên bản</Button>}
+        {tab === "preview" ? <Button asChild variant="secondary"><Link href={editorHref} prefetch={false}>Sửa bản nháp</Link></Button> :
+          <Button onClick={openSnapshot} onPointerEnter={() => void loadSnapshotDialog()} onFocus={() => void loadSnapshotDialog()} disabled={!canAct}><Camera size={16} aria-hidden="true" />Tạo phiên bản mới</Button>}
       </div>
     </header>
 
@@ -308,12 +349,12 @@ export function VersionsWorkspace({ buildingId, scenarioId }: { buildingId: stri
       version={detailForSelection}
       versionList={versionList}
       tab={tab}
-      onTab={(next) => setParams({ tab: next === "content" ? "" : next })}
+      onTab={(next) => setParams({ version: detailForSelection.id, tab: next === "content" ? "" : next, page })}
       canAct={canAct}
       canSubmit={canSubmit}
       canPlaytest={user?.role === 1}
       playtestId={get("playtest")}
-      onPlaytestId={(id) => setParams({ playtest: id, tab: "playtest" })}
+      onPlaytestId={(id) => setParams({ version: detailForSelection.id, playtest: id, tab: "playtest", page })}
       onSnapshot={openSnapshot}
       onVersionChanged={reloadVersion}
     />}
@@ -326,7 +367,7 @@ export function VersionsWorkspace({ buildingId, scenarioId }: { buildingId: stri
       initialDraftId={get("draft")}
       preferredDraftId={scenario.data?.currentDraftId ?? ""}
       editorHref={editorHref}
-      onCreated={(versionId) => { versions.reload(); invalidateAsyncData(buildingJourneyTag(buildingId)); setParams({ version: versionId, tab: "build", page: "" }); }}
+      onCreated={(versionId) => { versions.reload(); invalidateAsyncData(buildingJourneyTag(buildingId)); setParams({ version: versionId, tab: "build", page: "", playtest: "" }); }}
     />}
   </div>;
 }
