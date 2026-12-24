@@ -14,6 +14,7 @@ import { routes } from "@/configs/routes";
 import { authApi, firstLoginChallengeOf } from "../api";
 import { useAuthSession } from "../auth-session";
 import { postLoginRoute } from "../redirect";
+import { readTokens } from "../session-store";
 import type { RegisterInput } from "../types";
 import { Iconsax } from "@/components/ui/iconsax";
 import { googleErrorMessage } from "../google-errors";
@@ -57,7 +58,7 @@ function FieldError({ message }: { message?: string }) {
 export function LoginForm() {
   const router = useRouter();
   const params = useSearchParams();
-  const { isAuthenticated, login, loginWithGoogle, completeGoogleOnboarding, ready, register, user } = useAuthSession();
+  const { accessToken, isAuthenticated, login, loginWithGoogle, completeGoogleOnboarding, ready, register, user } = useAuthSession();
   const [googleOnboarding, setGoogleOnboarding] = useState<{ proof: GoogleOnboardingProof | null; recovery?: boolean } | null>(null);
   const [proofExpired, setProofExpired] = useState(false);
   // First sign-in of an account an admin created (BE#235): the password was right, the email is not verified yet.
@@ -99,19 +100,19 @@ export function LoginForm() {
     return () => window.clearTimeout(timer);
   }, [googleOnboarding]);
 
-  const redirecting = ready && isAuthenticated;
-  const [redirectStalled, setRedirectStalled] = useState(false);
+  // Session restoration, password, first-login verification and Google all converge here.
+  const destination = ready && isAuthenticated ? postLoginRoute(user, requestedNext) : null;
   useEffect(() => {
-    if (ready && isAuthenticated) router.replace(postLoginRoute(user, requestedNext));
-  }, [isAuthenticated, requestedNext, ready, router, user]);
-
-  // If the client-side navigation does not happen (a route chunk failed to load, a stale tab after a deploy), offer a
-  // plain link: a full page load works without the client router.
-  useEffect(() => {
-    if (!redirecting) return;
-    const timer = window.setTimeout(() => setRedirectStalled(true), 5000);
+    if (!destination) return;
+    const loginUrl = window.location.href;
+    router.replace(destination);
+    const timer = window.setTimeout(() => {
+      // Never interrupt another navigation or discard a session held only in memory.
+      if (window.location.href !== loginUrl || window.location.pathname !== routes.login) return;
+      if (accessToken && readTokens()?.accessToken === accessToken) window.location.replace(destination);
+    }, 5000);
     return () => window.clearTimeout(timer);
-  }, [redirecting]);
+  }, [accessToken, destination, router]);
 
   const googleWaitUntil = googleWait?.until;
   useEffect(() => {
@@ -134,10 +135,10 @@ export function LoginForm() {
     setGoogleWait(seconds ? { until: Date.now() + seconds * 1000, seconds } : null);
   };
 
-  if (redirecting) {
+  if (destination) {
     return <div className="auth-redirect">
       <LoadingBlock label="Bạn đã đăng nhập. Đang chuyển hướng…" />
-      {redirectStalled && <p>Chưa chuyển được? <a href={postLoginRoute(user, requestedNext)}>Mở trang làm việc</a>. Nếu vẫn dừng ở đây, tải lại trang (Ctrl+F5).</p>}
+      <p><a href={destination}>Mở trang làm việc ngay</a></p>
     </div>;
   }
 
@@ -213,10 +214,6 @@ export function LoginForm() {
       : { ...base, accountType, username: username.trim().toLowerCase() };
   };
 
-  const redirectAfterLogin = (authenticatedUser: NonNullable<typeof user>) => {
-    router.replace(postLoginRoute(authenticatedUser, requestedNext));
-  };
-
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setMessage("");
@@ -225,7 +222,7 @@ export function LoginForm() {
     if (mode === "login") {
       setSubmitting(true);
       try {
-        redirectAfterLogin(await login(email.trim(), password));
+        await login(email.trim(), password);
       } catch (error) {
         const challenge = errorCode(error) === "FIRST_LOGIN_VERIFICATION_REQUIRED" && error instanceof ApiError ? firstLoginChallengeOf(error.payload) : null;
         setSubmitting(false);
@@ -246,7 +243,7 @@ export function LoginForm() {
         const input = accountType === "trainee"
           ? { onboardingToken: proof.token, accountType, username: username.trim().toLowerCase() }
           : { onboardingToken: proof.token, accountType, organizationName: organizationName.trim(), organizationAddress: organizationAddress.trim(), organizationPhoneNumber: organizationPhoneNumber.trim() };
-        redirectAfterLogin(await completeGoogleOnboarding(input));
+        await completeGoogleOnboarding(input);
         setGoogleOnboarding(null);
       } catch (error) {
         setFieldErrors(toFieldErrors(error));
@@ -290,7 +287,7 @@ export function LoginForm() {
     }
 
     try {
-      redirectAfterLogin(await login(email.trim(), password));
+      await login(email.trim(), password);
     } catch {
       clearRegistrationProof();
       setPassword("");
@@ -310,7 +307,7 @@ export function LoginForm() {
     try {
       if (googleOnboarding) setGoogleOnboarding({ proof: null, recovery: googleOnboarding.recovery });
       const result = await loginWithGoogle();
-      if (result.status === "Authenticated") { setGoogleOnboarding(null); redirectAfterLogin(result.authentication.user); }
+      if (result.status === "Authenticated") setGoogleOnboarding(null);
       else if (result.status === "OnboardingRequired") {
         setGoogleOnboarding({ proof: result.onboarding });
         setProofExpired(!!result.onboarding && Date.parse(result.onboarding.expiresAt) <= Date.now());
@@ -330,7 +327,7 @@ export function LoginForm() {
   };
 
   if (firstLogin) {
-    return <FirstLoginVerify challenge={firstLogin} onDone={redirectAfterLogin} onBack={(reason) => { setFirstLogin(null); setMessage(reason ?? ""); }} />;
+    return <FirstLoginVerify challenge={firstLogin} onDone={() => setFirstLogin(null)} onBack={(reason) => { setFirstLogin(null); setMessage(reason ?? ""); }} />;
   }
 
   return (

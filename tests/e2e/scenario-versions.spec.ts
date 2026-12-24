@@ -663,6 +663,17 @@ for (const theme of ["dark", "light"] as const) {
 }
 
 test.describe("saved 2D preview",()=>{
+  test("old IFC without a map explains recovery without rebuilding Android", async ({ page }) => {
+    const mock = newMock({ jobList: [job("Succeeded")], jobSequence: ["Succeeded"] });
+    await setup(page, mock);
+    await page.route("**/api/scenario-versions/" + IDS.version + "/web-preview", route =>
+      route.fulfill({ status: 409, json: { code: "FLOOR_MAP_NOT_AVAILABLE", errors: { floorMap: ["older worker"] } } }));
+    await page.goto(base + "?tab=build");
+    await page.getByRole("button", { name: "Chơi thử 2D" }).click();
+    await expect(page.getByRole("dialog").getByRole("alert")).toContainText("Không cần dựng lại Android");
+    await expect(page.getByLabel("Mặt bằng chơi thử 2D")).toHaveCount(0);
+    expect(mock.buildCalls).toHaveLength(0);
+  });
   for (const status of ["none","Queued","Running","Failed","Succeeded"]) {
     test("2D can run independently while Android is "+status,async({page})=>{
       const mock=newMock(status==="none"?{}:{jobList:[job(status)],jobSequence:[status]});
