@@ -145,6 +145,11 @@ test.describe("tabs and URL", () => {
     await expect(row.getByRole("link", { name: "Chơi thử v7" })).toHaveAttribute("href", base + "new&tab=preview");
     await expect(row.getByRole("link", { name: "v6 · Đã phát hành" })).toHaveAttribute("href", base + "old&tab=preview");
     await expect(row).not.toContainText("v5");
+    await page.setViewportSize({ width: 375, height: 812 });
+    const search = page.getByRole("button", { name: /Tìm nhanh/ });
+    await expect(search).toBeVisible();
+    expect((await search.boundingBox())?.width).toBeGreaterThanOrEqual(44);
+    await expect(page.getByRole("link", {name: "Chơi thử v7"})).toBeInViewport();
   });
 
   test("shows a not-found state with no retry loop", async ({ page }) => {
