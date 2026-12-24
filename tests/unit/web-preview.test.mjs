@@ -45,7 +45,28 @@ test("rotate local coordinates once and reject missing and unsafe inputs", () =>
   assert.throws(() => game([{ ...floor("1"), walkable: [rect(0, 0, 1000, 1000)] }]), /giới hạn/);
 });
 
-import { identify, readBytes, MAX_BYTES } from "../../src/features/scenarios/web-preview/load.ts";
+import { identify, loadGame, PreviewError, readBytes, MAX_BYTES } from "../../src/features/scenarios/web-preview/load.ts";
+
+test("preview distinguishes legacy IFC, inaccessible versions and temporary storage failures", async t => {
+  for (const [status, code, errors, message] of [
+    [409, "FLOOR_MAP_NOT_AVAILABLE", { floorMap: ["internal detail"] }, /xử lý lại IFC.*Android/],
+    [409, "FLOOR_MAP_NOT_AVAILABLE", { geometry: ["internal detail"] }, /hình học IFC/],
+    [409, "FLOOR_MAP_NOT_AVAILABLE", {}, /chưa có mặt bằng 2D/],
+    [409, "SCENARIO_VERSION_NOT_SAVED", {}, /lưu phiên bản/],
+    [409, "FLOOR_MAP_INVALID", {}, /không khớp/],
+    [401, "UNAUTHORIZED", {}, /đăng nhập lại/],
+    [403, "FORBIDDEN", {}, /quyền/],
+    [404, "NOT_FOUND", {}, /phiên bản/],
+    [503, "FLOOR_MAP_STORAGE_UNAVAILABLE", {}, /thử lại/],
+  ]) {
+    const request = t.mock.method(globalThis, "fetch", async () =>
+      Response.json({ status, code, errors, title: "internal detail" }, { status }));
+    await assert.rejects(loadGame({ id: "v" }, "mock", undefined, new AbortController().signal), e =>
+      e instanceof PreviewError && message.test(e.message) && !e.message.includes("internal detail"));
+    assert.equal(request.mock.callCount(), 1);
+    request.mock.restore();
+  }
+});
 test("do not reuse an old map attempt or a ticket for another saved snapshot", () => {
   const hash = "a".repeat(64);
   const v = { id: "v", revisionId: "r", scenarioHash: hash, timeLimitSeconds: 90, stateSnapshot: { geometry: { artifactId: "g", sha256Hash: hash } } };

@@ -1,4 +1,5 @@
 import { apiClient } from "@/api/client";
+import { ApiError } from "@/api/types/common";
 import type { ScenarioVersionDetail } from "../version-types";
 import type { Game, Snapshot } from "./grid";
 
@@ -18,7 +19,7 @@ export function identify(t: Ticket, v: ScenarioVersionDetail) {
     ![t.mapSha256, t.geometrySha256, t.sourceSha256, t.scenarioHash].every(h => typeof h === "string" && /^[0-9a-f]{64}$/i.test(h)) ||
     !Number.isSafeInteger(t.sizeBytes) || t.sizeBytes <= 0 || t.sizeBytes > MAX_BYTES ||
     !Number.isFinite(v.timeLimitSeconds) || v.timeLimitSeconds <= 0)
-    throw new Error("Mặt bằng không khớp với phiên bản đã lưu.");
+    throw new PreviewError("Mặt bằng không khớp với phiên bản đã lưu. Hãy kiểm tra phiên bản và mô hình IFC.");
   return JSON.stringify([v.id, t.scenarioHash, t.revisionId, t.sourceSha256, t.geometryArtifactId, t.geometrySha256, t.attemptId, t.mapArtifactId, t.mapSha256, t.sizeBytes]);
 }
 
@@ -56,9 +57,41 @@ function compute(bytes: ArrayBuffer, t: Ticket, snapshot: unknown, signal: Abort
 }
 export class PreviewError extends Error { }
 
+// Only show known recovery steps, never raw server details or a signed URL.
+function ticketError(error: unknown) {
+  if (!(error instanceof ApiError)) return error;
+  if (error.status === 401) return new PreviewError("Phiên đã hết hạn. Hãy đăng nhập lại để chơi thử.");
+  if (error.status === 403) return new PreviewError("Tài khoản này không có quyền chơi thử 2D của tổ chức.");
+  if (error.status === 404) return new PreviewError("Không tìm thấy phiên bản hoặc bạn không còn quyền truy cập.");
+  switch (error.code) {
+    case "SCENARIO_VERSION_NOT_SAVED":
+      return new PreviewError("Hãy lưu phiên bản kịch bản trước khi chơi thử 2D.");
+    case "FLOOR_MAP_NOT_AVAILABLE":
+      if (error.fieldErrors.some(field => field.path === "floorMap")) {
+        return new PreviewError("Lần xử lý IFC của công trình này chưa có mặt bằng 2D. Hãy nhờ quản trị viên kiểm tra và xử lý lại IFC với tính năng xuất 2D. Không cần dựng lại Android.");
+      }
+      if (error.fieldErrors.some(field => field.path === "geometry")) {
+        return new PreviewError("Hãy kiểm tra kết quả xử lý hình học IFC. Nếu mô hình đã thay đổi, hãy lưu phiên bản kịch bản mới trên mô hình đó.");
+      }
+      return new PreviewError("Phiên bản này chưa có mặt bằng 2D khả dụng. Hãy kiểm tra dữ liệu IFC. Không cần dựng lại Android.");
+    case "FLOOR_MAP_INVALID":
+      return new PreviewError("Dữ liệu mặt bằng 2D không khớp với mô hình IFC hoặc chưa qua xác minh. Hãy báo quản trị viên kiểm tra.");
+    case "FLOOR_MAP_STORAGE_UNAVAILABLE":
+      return new PreviewError("Tạm thời không truy cập được kho mặt bằng 2D. Vui lòng thử lại sau.");
+    default:
+      return error;
+  }
+}
+
 export async function loadGame(v: ScenarioVersionDetail, token: string, cached: Verified | undefined, abort: AbortSignal): Promise<Verified> {
   const signal = AbortSignal.any([abort, AbortSignal.timeout(60000)]);
-  const ticket = () => apiClient.request<Ticket>(`/api/scenario-versions/${encodeURIComponent(v.id)}/web-preview`, { headers: { Authorization: "Bearer " + token }, signal });
+  const ticket = async () => {
+    try {
+      return await apiClient.request<Ticket>(`/api/scenario-versions/${encodeURIComponent(v.id)}/web-preview`, { headers: { Authorization: "Bearer " + token }, signal });
+    } catch (error) {
+      throw ticketError(error);
+    }
+  };
   let t = await ticket();
   const key = identify(t, v);
   if (cached?.key === key) return cached;
