@@ -13,7 +13,7 @@ import { libraryRefChange, type Change } from "@/features/library/apply";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Breadcrumbs } from "@/components/ui/page-header";
-import { Drawer, Modal } from "@/components/ui/dialog";
+import { Modal } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -29,17 +29,17 @@ import { fireInfrastructureApi } from "@/features/fire-infrastructure/api";
 
 import { scenarioEditorApi, type LoadedDraft } from "../../api";
 import type { FloorInfo } from "../../scene/preview-model";
-import type { MarkerInput, MarkerRef, Point3, TransformResult } from "../../scene/scene-controller";
+import type { MarkerInput, MarkerRef, Point3, SceneView, TransformResult } from "../../scene/scene-controller";
 import type { ModelRequest, ModelStatus, ViewportHandle } from "../../scene/editor-viewport";
 import { useEditorPreview } from "../../use-editor-preview";
 import { kindAvailability, type GeometryState } from "../../v1/availability";
 import { findRuntime, parseRubricCatalog, parseRuntimeCatalog } from "../../v1/catalog";
-import type { ObjectKind } from "../../v1/contract";
-import { exitsOf, floorLabel, floorNames as nameFloors } from "../../v1/floor-names";
+import { CAPABILITY_REQUIRED_KINDS, type ObjectKind } from "../../v1/contract";
+import { exitsOf, floorNames as nameFloors } from "../../v1/floor-names";
 import { parseGeometry, type GeometryInfo } from "../../v1/geometry";
 import { targetOf } from "../../v1/issues";
-import { objectName } from "../../v1/object-name";
 import { isWallNormal, mountedY, mountingOf, shapeOf, yawFacing } from "../../v1/equipment-mounting";
+import { hasEquipmentModel } from "../../scene/equipment-models";
 import { applyMatrix, glbToLocal, localToGlb, round3, isUnitQuaternion, yawToQuaternion } from "../../v1/matrix";
 import { setFieldsCommand } from "../../v1/commands";
 import { itemsToObjects, scopeKinds, type EditorScope } from "../../v1/scope";
@@ -55,11 +55,13 @@ import { V1GeometryPanel } from "./v1-geometry-panel";
 import { V1EquipmentImport } from "./v1-equipment-import";
 import { V1IssuesPanel } from "./v1-issues";
 import { V1LibraryPanel, initialLibraryUi, type AppliedSample, type LibraryUi } from "./v1-library-panel";
-import { V1ObjectForm } from "./v1-object-form";
+import { PlacementCapabilityDialog, V1ObjectForm } from "./v1-object-form";
 import { V1ScenarioForm } from "./v1-scenario-form";
-import { SelectionBar, ViewportPill, ViewportRail } from "../../scene/viewport-controls";
-import { V1Actions, V1PlaceFloat, V1ToolFloat } from "./v1-toolbar";
-import { V1Tree } from "./v1-tree";
+import { SelectionBar, ViewportDisplay, ViewportPill, ViewportRail } from "../../scene/viewport-controls";
+import { KIND_TONE, V1Actions, V1PlaceFloat, V1ToolFloat } from "./v1-toolbar";
+import { FloorPicker, LayerPicker } from "./viewport-pickers";
+import { ObjectIcon, PlacedObjects } from "./placed-objects";
+import type { MarkerBadge } from "../../scene/editor-viewport";
 import { EditorPreviewAction } from "./editor-preview-action";
 
 const EditorViewport = dynamic(() => import("../../scene/editor-viewport"), {
@@ -71,6 +73,8 @@ type PanelTab = "object" | "scenario" | "library" | "issues" | "geometry" | "kin
 type MobileTab = "model" | "objects" | "props";
 
 const ORIGIN = { x: 0, y: 0, z: 0 };
+/** The author's last choice between the 2D plan and the 3D model, kept in this browser. */
+const VIEW_KEY = "fire3d-editor-view";
 
 /** Set when the workspace edits a fire infrastructure version instead of a scenario draft: where it is stored and where "back" leads. */
 export type InfrastructureSession = { backend: EditorBackend; backHref: string };
@@ -106,20 +110,24 @@ export function V1Workspace({ accessToken, buildingId, scenarioId, draftId, init
   }, []);
   // The editor mounts only after the draft loads (client side), so the phone layout can be read once here.
   const [mobileTab, setMobileTab] = useState<MobileTab>(() => (sampleUse && window.matchMedia("(max-width: 767px)").matches ? "props" : "model"));
-  const [treeOpen, setTreeOpen] = useState(false);
   const [conflictOpen, setConflictOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [placementIndex, setPlacementIndex] = useState<number | null>(null);
   const [floorChoice, setFloorChoice] = useState<string | null | undefined>(undefined);
   const [modelVisible, setModelVisible] = useState(true);
+  const [seeThrough, setSeeThrough] = useState(false);
   const [viewLocked, setViewLocked] = useState(false);
-  const [selectionScreen, setSelectionScreen] = useState<{ x: number; y: number } | null>(null);
+  const [view, setView] = useState<SceneView>(() => (window.localStorage.getItem(VIEW_KEY) === "2d" ? "2d" : "3d"));
+  const chooseView = (next: SceneView) => {
+    window.localStorage.setItem(VIEW_KEY, next);
+    setView(next);
+  };
   const [layerVisibility, setLayerVisibility] = useState<Record<string, boolean>>({});
   const [modelStatus, setModelStatus] = useState<ModelStatus>({ phase: "none" });
   const [pick, setPick] = useState<{ name: string; point: Point3 } | null>(null);
   const [applied, setApplied] = useState<AppliedSample[]>([]);
   const [libraryUi, setLibraryUi] = useState<LibraryUi>(sampleUse ? { ...initialLibraryUi, kind: sampleUse.kind, chosen: sampleUse.itemId, nonce: 1 } : initialLibraryUi);
   const isMobile = useMediaQuery("(max-width: 767px)");
-  const isDesktop = useMediaQuery("(min-width: 1100px)");
 
   const preview = useEditorPreview(accessToken, buildingId, revisionId);
   const scenario = useAsyncData(`scenario:${scenarioId}`, (signal) => scenarioEditorApi.getScenario(accessToken, scenarioId, signal), !infrastructure);
@@ -168,23 +176,38 @@ export function V1Workspace({ accessToken, buildingId, scenarioId, draftId, init
   const pin = useMemo(() => readGeometryPin(state.draft), [state.draft]);
   const sceneFloors = useMemo<FloorInfo[]>(() => (geometry?.floors ?? []).map((floor) => ({ key: floor.id, name: floor.name, elevation: applyMatrix(floor.transform, ORIGIN).y })).sort((a, b) => (a.elevation ?? 0) - (b.elevation ?? 0)), [geometry]);
   const defaultFloor = [...(geometry?.floors ?? [])].sort((a, b) => a.elevationMeters - b.elevationMeters)[0]?.id ?? null;
-  const activeFloor = floorChoice === undefined || (floorChoice !== null && !geometry?.floors.some((floor) => floor.id === floorChoice)) ? defaultFloor : floorChoice;
+  // A plan shows one storey, so "Tất cả" falls back to the first one there.
+  const activeFloor = floorChoice === undefined || (floorChoice === null && view === "2d") || (floorChoice !== null && !geometry?.floors.some((floor) => floor.id === floorChoice)) ? defaultFloor : floorChoice;
   const activeFloorV1 = geometry?.floors.find((floor) => floor.id === activeFloor);
 
   const markers = useMemo<MarkerInput[]>(() => objects.flatMap((object): MarkerInput[] => {
     const floor = geometry?.floors.find((item) => item.id === object.floorId);
     if (!floor || !object.kind) return [];
-    return [{ kind: "object", index: object.index, variant: object.kind, layer: object.kind, position: localToGlb(floor.transform, object.position), quaternion: isUnitQuaternion(object.rotation, 0.5) ? object.rotation : undefined, shape: shapeFor(object) }];
+    return [{ kind: "object", index: object.index, variant: object.kind, layer: object.kind, capabilityId: object.capability?.id, position: localToGlb(floor.transform, object.position), quaternion: isUnitQuaternion(object.rotation, 0.5) ? object.rotation : undefined, shape: shapeFor(object) }];
   }), [objects, geometry]);
   const lockedObjects = useMemo(() => (locked.data ? readObjects({ objects: itemsToObjects(locked.data.infrastructure.items) }) : []), [locked.data]);
   // The ground storey is where the exits are: those of the locked infrastructure and the ones this draft places.
   const floorNames = useMemo(() => nameFloors((geometry?.floors ?? []).map((floor) => ({ key: floor.id, name: floor.name, elevation: floor.elevationMeters })), exitsOf([...objects, ...lockedObjects])), [geometry, objects, lockedObjects]);
   // Kind "locked" is never a selection (`onSelect` and `onTransform` act on kind "object" only), so these cannot be moved or deleted here.
-  const sceneMarkers = useMemo<MarkerInput[]>(() => [...markers, ...lockedObjects.flatMap((object): MarkerInput[] => {
+  const allMarkers = useMemo<MarkerInput[]>(() => [...markers, ...lockedObjects.flatMap((object): MarkerInput[] => {
     const floor = geometry?.floors.find((item) => item.id === object.floorId);
     if (!floor || !object.kind) return [];
-    return [{ kind: "locked", index: object.index, variant: object.kind, layer: object.kind, position: localToGlb(floor.transform, object.position), quaternion: isUnitQuaternion(object.rotation, 0.5) ? object.rotation : undefined, shape: shapeFor(object) }];
+    return [{ kind: "locked", index: object.index, variant: object.kind, layer: object.kind, capabilityId: object.capability?.id, position: localToGlb(floor.transform, object.position), quaternion: isUnitQuaternion(object.rotation, 0.5) ? object.rotation : undefined, shape: shapeFor(object) }];
   })], [markers, lockedObjects, geometry]);
+  // On the plan the storeys lie on top of each other, so only the objects of the open one are drawn and can be taken.
+  const sceneMarkers = useMemo(() => {
+    if (view === "3d") return allMarkers;
+    return allMarkers.filter((marker) => (marker.kind === "locked" ? lockedObjects : objects).find((object) => object.index === marker.index)?.floorId === activeFloor);
+  }, [allMarkers, view, objects, lockedObjects, activeFloor]);
+
+  // A real device is small from afar, so each one on the open floor carries a round symbol; the selected object always does.
+  const badges = useMemo<MarkerBadge[]>(() => [...objects.map((object) => ({ object, kind: "object" })), ...lockedObjects.map((object) => ({ object, kind: "locked" }))].flatMap(({ object, kind }): MarkerBadge[] => {
+    const isSelected = kind === "object" && object.index === state.selection?.index;
+    if (view === "2d") {
+      if (object.floorId !== activeFloor) return [];
+    } else if (!isSelected && !(object.floorId === activeFloor && hasEquipmentModel(object.capability?.id) && shapeFor(object))) return [];
+    return [{ key: `${kind}:${object.index}`, selected: isSelected, tone: object.kind ? KIND_TONE[object.kind] : undefined, locked: kind === "locked", icon: <ObjectIcon object={object} size={isSelected ? 20 : 13} strokeWidth={2} /> }];
+  }), [objects, lockedObjects, activeFloor, state.selection, view]);
 
   const layerSource = useMemo(() => {
     const byType: Record<string, string[]> = {};
@@ -269,9 +292,10 @@ export function V1Workspace({ accessToken, buildingId, scenarioId, draftId, init
     if (!local) return;
     const rotation = kind === "Equipment" && normal && isWallNormal(normal) ? yawToQuaternion(yawFacing(normal)) : undefined;
     actions.addObject({ kind, floorId: activeFloorV1.id, position: { x: round3(local.x), y: round3(local.y), z: round3(local.z) }, ...(rotation ? { rotation } : {}) });
+    setPlacementIndex(CAPABILITY_REQUIRED_KINDS.includes(kind) ? objects.length : null);
     dispatch({ type: "tool", tool: "select" });
     setPanelTab("object");
-  }, [actions, activeFloorV1, dispatch, toast, setPanelTab]);
+  }, [actions, activeFloorV1, dispatch, toast, setPanelTab, objects.length]);
 
   /**
    * Puts an Equipment object the way its capability is mounted: a wall item goes onto the closest wall (back on the wall,
@@ -334,7 +358,7 @@ export function V1Workspace({ accessToken, buildingId, scenarioId, draftId, init
   });
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.target instanceof Element && event.target.closest("[role='dialog']")) return;
+      if (event.target instanceof Element && event.target.closest("[role='dialog'], [role='menu']")) return;
       const { onSave: save, state: current, actions: act } = handlers.current;
       const mod = event.ctrlKey || event.metaKey;
       const key = event.key.toLowerCase();
@@ -354,6 +378,12 @@ export function V1Workspace({ accessToken, buildingId, scenarioId, draftId, init
     return () => window.removeEventListener("keydown", onKey);
   }, [dispatch]);
 
+  const showSelected = () => {
+    if (isMobile) setMobileTab("model");
+    // On a phone the 3D view gets its size only once its tab is open.
+    requestAnimationFrame(() => viewportRef.current?.focusSelection());
+  };
+
   const lastPast = state.history.past[state.history.past.length - 1];
   const nextFuture = state.history.future[0];
   const versionsHref = `${routes.workspaceBuildings}/${buildingId}/scenarios/${scenarioId}/versions`;
@@ -370,27 +400,27 @@ export function V1Workspace({ accessToken, buildingId, scenarioId, draftId, init
     else if (!runtimeVersion && newestRuntime) actions.setField(["runtimeVersion"], newestRuntime, "Chọn phiên bản ứng dụng", false);
   }, [infrastructure, geometry, pin, runtimeVersion, newestRuntime, actions]);
 
-  const lockedFooter = lockedId
+  const lockedNote = lockedId
     ? <section aria-labelledby="se-locked-title" data-testid="locked-infrastructure">
       <h3 id="se-locked-title"><Lock size={14} aria-hidden="true" /> Hạ tầng PCCC đã khoá <StatusBadge>{lockedObjects.length}</StatusBadge></h3>
       <p className="se-note">Lối thoát, điểm tập kết và thiết bị cố định dùng chung cho mọi tình huống của bản IFC này. Chỉ sửa được ở tab Hạ tầng PCCC của công trình.</p>
       {locked.error !== undefined && !locked.data && <p className="se-note" role="status">Chưa tải được danh sách hạ tầng. <Button type="button" variant="quiet" size="sm" onClick={locked.reload}>Thử lại</Button></p>}
-      <ul className="se-objects">
-        {lockedObjects.map((object) => <li key={object.index}><span className="se-object" aria-disabled="true">
-          <Lock size={16} aria-hidden="true" /><span>{objectName(object)}</span>
-          <small title={geometry?.floors.find((floor) => floor.id === object.floorId)?.name}>{floorNames.get(object.floorId) ?? ""}</small>
-        </span></li>)}
-      </ul>
     </section>
     : null;
 
-  const tree = <V1Tree floors={geometry?.floors ?? []} floorNames={floorNames} geometryNote={reading.kind === "reprocess" ? "Cần xử lý lại IFC; chưa có dữ liệu tầng." : reading.kind === "invalid" ? reading.reason : null}
-    activeFloor={activeFloor} onFloor={setFloorChoice} objects={objects} selected={selectedIndex} issues={issues}
-    onSelect={(index) => { selectObject(index); setTreeOpen(false); if (isMobile) setMobileTab("props"); }}
-    onAdd={(kind) => { addAtCentre(kind); setTreeOpen(false); }} kindStatus={kindStatus} addDisabledReason={placeDisabledReason} kinds={kinds}
-    modelLayers={modelLayers} layerVisibility={layerVisibility} onLayer={(key, visible) => setLayerVisibility((current) => ({ ...current, [key]: visible }))}
-    modelVisible={modelVisible} onModelVisible={setModelVisible} hasModel={modelStatus.phase === "loaded"}
-    onImportEquipment={scope === "scenario-on-infrastructure" ? undefined : () => { setImportOpen(true); setTreeOpen(false); }} footer={lockedFooter} />;
+  const placedList = <>
+    <PlacedObjects objects={objects} locked={lockedObjects} selected={selectedObject} issues={issues} floors={geometry?.floors ?? []} floorNames={floorNames} kinds={kinds}
+      onSelect={(index) => { selectObject(index); if (isMobile) setMobileTab("props"); }}
+      onImport={scope === "scenario-on-infrastructure" ? undefined : () => setImportOpen(true)} />
+    {lockedNote}
+  </>;
+
+  /** Without a drawn model there is nothing to click on, so the object goes to the middle at once; so does a second press from the keyboard. */
+  const onPlaceKind = (kind: ObjectKind, byKeyboard: boolean) => {
+    const drawn = model !== null && modelStatus.phase !== "error" && modelStatus.phase !== "unsupported";
+    if (!drawn || (byKeyboard && state.tool === "place" && state.placeKind === kind)) addAtCentre(kind);
+    else dispatch({ type: "tool", tool: "place", placeKind: kind });
+  };
 
   const previewBanner = preview.phase === "reprocess"
     ? <ReprocessGuide buildingId={buildingId} revisionId={revisionId} />
@@ -425,12 +455,12 @@ export function V1Workspace({ accessToken, buildingId, scenarioId, draftId, init
         : <Button asChild variant="secondary" size="sm"><Link href={listHref} aria-label="Về danh sách kịch bản"><ChevronLeft size={16} aria-hidden="true" />Kịch bản</Link></Button>}
       <div className="se-title">
         <h1>{infrastructure ? "Hạ tầng PCCC" : readString(state.draft, "name") || scenario.data?.name || "Soạn kịch bản"}</h1>
-        <p>{infrastructure ? `Phiên bản ${meta.draftNumber}` : `Bản nháp #${meta.draftNumber}`} · <StatusBadge tone="info" data-testid="schema-badge">Soạn trên mô hình 3D</StatusBadge>{activeFloorV1 ? <> · <span data-testid="active-floor" title={activeFloorV1.name}>Tầng đang soạn: {floorLabel(floorNames.get(activeFloorV1.id) ?? activeFloorV1.name, activeFloorV1.elevationMeters)}</span></> : null}</p>
+        <p>{infrastructure ? `Phiên bản ${meta.draftNumber}` : `Bản nháp #${meta.draftNumber}`} <StatusBadge tone="info" data-testid="schema-badge">{view === "2d" ? "Soạn trên mặt bằng 2D" : "Soạn trên mô hình 3D"}</StatusBadge></p>
       </div>
       <V1Actions status={status} saveBlockedReason={saveBlockedReason} onSave={() => void onSave()} onValidate={() => void onValidate()} validating={editor.validating} versionsHref={versionsHref}
         exit={infrastructure ? { href: infrastructure.backHref, label: "Xong, về danh sách", title: "Lưu trước, rồi gửi thẩm định ở danh sách phiên bản" } : undefined}>
         {!infrastructure && user?.role === 1 && <EditorPreviewAction key={`${user.id}:${draftId}:${state.etag}`}
-          accessToken={accessToken} buildingId={buildingId} scenarioId={scenarioId} draftId={draftId} saved={status === "saved" && !dirty} />}
+          accessToken={accessToken} buildingId={buildingId} scenarioId={scenarioId} draftId={draftId} draftNumber={meta.draftNumber} etag={state.etag} saved={status === "saved" && !dirty} />}
       </V1Actions>
       {!isMobile && <Button type="button" size="sm" variant="quiet" aria-controls="editor-properties"
         aria-expanded={!collapsed} aria-label={collapsed ? "Mở bảng thuộc tính" : "Thu gọn bảng thuộc tính"}
@@ -448,25 +478,33 @@ export function V1Workspace({ accessToken, buildingId, scenarioId, draftId, init
     </nav>
 
     <div className="se-body" data-properties-hidden={!isMobile && collapsed}>
-      <aside className="se-panel se-left" aria-label="Tầng và đối tượng">{isDesktop || isMobile ? tree : null}</aside>
-      <section className="se-center" aria-label="Khung nhìn 3D">
+      {isMobile && <aside className="se-panel se-left" aria-label="Đối tượng">{placedList}</aside>}
+      <section className="se-center" aria-label={view === "2d" ? "Mặt bằng 2D" : "Khung nhìn 3D"}>
         <div className="se-stage">
-        <EditorViewport ref={viewportRef} markers={sceneMarkers} selection={state.selection} tool={viewportTool} placeKind={state.placeKind} gizmoEnabled={gizmoEnabled}
-          model={model} floors={sceneFloors} activeFloor={activeFloor} showModel={modelVisible} layerVisibility={layerVisibility}
+        <EditorViewport ref={viewportRef} badges={badges} markers={sceneMarkers} selection={state.selection} tool={viewportTool} placeKind={state.placeKind} gizmoEnabled={gizmoEnabled}
+          model={model} floors={sceneFloors} activeFloor={activeFloor} showModel={modelVisible} seeThrough={seeThrough} cameraLocked={viewLocked} layerVisibility={layerVisibility}
           onSelect={(ref) => selectObject(ref && ref.kind === "object" ? ref.index : null)} onPlace={(kind, point, normal) => placeAt(kind as ObjectKind, point, normal)}
-          onTransform={onTransform} onModelPick={setPick} onModelStatus={setModelStatus} onUrlExpired={preview.refresh} onSelectionScreen={setSelectionScreen} />
-        <V1ToolFloat tool={state.tool} onTool={(tool) => dispatch({ type: "tool", tool })} gizmoEnabled={gizmoEnabled} onOpenTree={() => setTreeOpen(true)} hasTree={!isDesktop && !isMobile} />
-        <V1PlaceFloat tool={state.tool} placeKind={state.placeKind} onPlace={(kind) => dispatch({ type: "tool", tool: "place", placeKind: kind })} kindStatus={kindStatus} placeDisabledReason={placeDisabledReason} kinds={kinds} />
+          onTransform={onTransform} onModelPick={setPick} onModelStatus={setModelStatus} onUrlExpired={preview.refresh} view={view} />
+        <div className="se-float-top">
+        <V1ToolFloat view={view} onView={chooseView} tool={state.tool} onTool={(tool) => dispatch({ type: "tool", tool })} gizmoEnabled={gizmoEnabled}/>
+        <FloorPicker floors={geometry?.floors ?? []} floorNames={floorNames} activeFloor={activeFloor} onFloor={setFloorChoice} oneFloor={view === "2d"}
+          emptyNote={reading.kind === "reprocess" ? "Cần xử lý lại IFC để có dữ liệu tầng" : reading.kind === "invalid" ? reading.reason : null} />
+        </div>
+        <V1PlaceFloat tool={state.tool} placeKind={state.placeKind} onPlace={onPlaceKind} kindStatus={kindStatus} placeDisabledReason={placeDisabledReason} kinds={kinds} />
         <ViewportPill canUndo={state.history.past.length > 0} canRedo={state.history.future.length > 0} undoLabel={lastPast?.label} redoLabel={nextFuture?.label}
-          onUndo={() => dispatch({ type: "undo" })} onRedo={() => dispatch({ type: "redo" })} onValidate={() => void onValidate()} validating={editor.validating} />
+          onUndo={() => dispatch({ type: "undo" })} onRedo={() => dispatch({ type: "redo" })} />
         <ViewportRail canFit={modelStatus.phase === "loaded"} hasModel={modelStatus.phase === "loaded"} locked={viewLocked} modelVisible={modelVisible}
           onZoomIn={() => viewportRef.current?.zoomBy(0.8)} onZoomOut={() => viewportRef.current?.zoomBy(1.25)} onFit={() => viewportRef.current?.resetCamera()}
-          onToggleLock={() => { const next = !viewLocked; setViewLocked(next); viewportRef.current?.setCameraLocked(next); }} onToggleModel={() => setModelVisible((value) => !value)} />
-        {selectedIndex !== null && selectedObject && selectionScreen && <SelectionBar position={selectionScreen}
+          onToggleLock={() => setViewLocked((value) => !value)} onToggleModel={() => setModelVisible((value) => !value)}>
+          <LayerPicker layers={modelLayers} visibility={layerVisibility} onLayer={(key, visible) => setLayerVisibility((current) => ({ ...current, [key]: visible }))} modelVisible={modelVisible} kinds={kinds} />
+        </ViewportRail>
+        {selectedIndex !== null && selectedObject && <SelectionBar locked={viewLocked}
           onCopy={() => actions.duplicateObject(selectedIndex)} onFocus={() => viewportRef.current?.focusSelection()} onDelete={() => actions.removeObject(selectedIndex)} />}
         </div>
         <div className="se-viewport-foot">
-          {modelSummary && <span data-testid="model-info">{modelSummary}</span>}
+          {modelInfo && <ViewportDisplay tool={viewportTool} view={view} visible={modelVisible} seeThrough={seeThrough}
+            onToggle={() => { setSeeThrough(!modelVisible || !seeThrough); setModelVisible(true); }} />}
+          {geometry && activeFloor === null && <span role="status">Chọn một tầng để đặt đối tượng.</span>}
           {pick && <span className="se-pick" data-node={pick.name}>Đang chọn: {pickLabel(geometry, pick.name)}</span>}
         </div>
       </section>
@@ -481,7 +519,9 @@ export function V1Workspace({ accessToken, buildingId, scenarioId, draftId, init
             <TabsTrigger value="kinds" data-testid="tab-kinds">Khả dụng</TabsTrigger>
           </TabsList>
           <div className="se-panel-scroll">
-            <TabsContent value="object"><V1ObjectForm object={selectedObject} objects={objects} issues={issues} actions={actions} geometry={geometry} floorNames={floorNames} catalog={catalogView} runtimeVersion={runtimeVersion} pick={pick} onOpenScenario={() => setPanelTab("scenario")} scope={scope} onMount={mountObject} wallGap={wallGap} /></TabsContent>
+            <TabsContent value="object">
+              {!isMobile && placedList}
+              <V1ObjectForm onShow={modelStatus.phase === "loaded" ? showSelected : undefined} object={selectedObject} objects={objects} issues={issues} actions={actions} geometry={geometry} floorNames={floorNames} catalog={catalogView} runtimeVersion={runtimeVersion} pick={pick} onOpenScenario={() => setPanelTab("scenario")} scope={scope} onMount={mountObject} wallGap={wallGap} /></TabsContent>
             <TabsContent value="scenario"><V1ScenarioForm draft={state.draft} issues={issues} actions={actions} catalog={catalogView} rubricCatalog={rubricState} situation={scope === "scenario-on-infrastructure"} /></TabsContent>
             <TabsContent value="library"><V1LibraryPanel accessToken={accessToken} ui={libraryUi} onUi={setLibraryUi} draft={state.draft} scenarioName={scenario.data?.name} situation={scope === "scenario-on-infrastructure"} selectedObject={selectedObject} runtimeVersion={runtimeVersion} runtimes={runtimes} rubric={rubricView} applied={applied} canUndoLast={(label) => lastPast?.label === label} onUndo={() => dispatch({ type: "undo" })} onApply={onApplySample} /></TabsContent>
             <TabsContent value="issues"><V1IssuesPanel objects={objects} floors={geometry?.floors ?? []} floorNames={floorNames} issues={issues} shapeProblems={editor.shapeProblems} report={editor.report} reportStale={editor.reportStale} validating={editor.validating} validateError={editor.validateError} dirty={dirty} onValidate={() => void onValidate()} onJump={onJump} /></TabsContent>
@@ -492,7 +532,9 @@ export function V1Workspace({ accessToken, buildingId, scenarioId, draftId, init
       </aside>
     </div>
 
-    <Drawer open={treeOpen && !isDesktop && !isMobile} onOpenChange={setTreeOpen} side="left" title="Tầng và đối tượng">{tree}</Drawer>
+    {selectedObject && placementIndex === selectedIndex && <PlacementCapabilityDialog object={selectedObject}
+      catalog={catalogView} runtimeVersion={runtimeVersion} scope={scope} actions={actions}
+      onChosen={id => mountObject(selectedObject.index, id)} onClose={() => setPlacementIndex(null)} />}
 
     <ConflictDialog key={editor.conflict?.theirs?.etag ?? "none"} open={conflictOpen} conflict={editor.conflict}
       onLoad={() => void editor.loadConflict()}

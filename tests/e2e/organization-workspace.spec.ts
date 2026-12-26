@@ -16,6 +16,7 @@ async function session(page: Page, role = 1) {
     const search = new URL(route.request().url()).searchParams.get("search");
     return route.fulfill({ json: { items: search && !building.name.includes(search) ? [] : [building], totalCount: 1, page: 1, pageSize: 50 } });
   });
+  await page.route("**/api/building-categories", (route) => route.fulfill({ json: { items: [{ code: "Apartment", label: "Chung cư", isActive: true }, { code: "School", label: "Trường học", isActive: true }] } }));
   await page.route("**/api/buildings/building-1", (route) => route.fulfill({ json: building }));
   await page.route("**/api/buildings/building-1/revisions?*", (route) => route.fulfill({ json: { items: [], totalCount: 0, page: 1, pageSize: 20 } }));
   await page.route("**/api/buildings/building-1/scenarios?*", (route) => route.fulfill({ json: { items: [], totalCount: 0, page: 1, pageSize: 20 } }));

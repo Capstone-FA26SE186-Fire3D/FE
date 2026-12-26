@@ -91,6 +91,11 @@ function AccessScreen({ title, message, action, busy }: { title: string; message
   return <main className="ops-access" data-busy={busy || undefined}><div className="ops-panel ops-panel-body"><h1>{title}</h1>{busy ? <LoadingBlock label={message} /> : <p>{message}</p>}{action}</div></main>;
 }
 
+/** A scenario draft or a fire infrastructure version open on its model. */
+function isModelEditor(pathname: string, hasDraft: boolean) {
+  return /^\/workspace\/buildings\/[^/]+\/infrastructure\/[^/]+$/.test(pathname) || (hasDraft && /^\/workspace\/buildings\/[^/]+\/scenarios\/[^/]+$/.test(pathname));
+}
+
 function Shell({ area, children }: { area: OperationsArea; children: ReactNode }) {
   const pathname = usePathname();
   const params = useSearchParams();
@@ -99,7 +104,10 @@ function Shell({ area, children }: { area: OperationsArea; children: ReactNode }
   const [sidebar, setSidebar] = useLocalPreference<"expanded" | "collapsed">("fire3d-ops-sidebar", "expanded", isSidebarState);
   const [menuOpen, setMenuOpen] = useState(false);
   const [crumbSlot, setCrumbSlot] = useState<HTMLElement | null>(null);
-  const collapsed = sidebar === "collapsed";
+  // The model editors need the width: there the sidebar starts folded, whatever the author keeps elsewhere.
+  const inEditor = isModelEditor(pathname, params.has("draft"));
+  const [editorSidebarOpen, setEditorSidebarOpen] = useState(false);
+  const collapsed = inEditor ? !editorSidebarOpen : sidebar === "collapsed";
 
   if (!ready) return <AccessScreen title={area.label} message="Đang kiểm tra phiên đăng nhập…" action={null} busy />;
   if (!user && sessionError) {
@@ -128,7 +136,7 @@ function Shell({ area, children }: { area: OperationsArea; children: ReactNode }
   return <div className="ops-shell" data-collapsed={collapsed}>
     <a className="ops-skip" href="#ops-main">Bỏ qua điều hướng</a>
     <aside className="ops-sidebar">
-      <SidebarContent area={area} pathname={pathname} collapsed={collapsed} idPrefix={`${area.id}-desktop`} counts={navCounts} onToggleCollapsed={() => setSidebar(collapsed ? "expanded" : "collapsed")} onLogout={() => void logout()} />
+      <SidebarContent area={area} pathname={pathname} collapsed={collapsed} idPrefix={`${area.id}-desktop`} counts={navCounts} onToggleCollapsed={() => (inEditor ? setEditorSidebarOpen(collapsed) : setSidebar(collapsed ? "expanded" : "collapsed"))} onLogout={() => void logout()} />
     </aside>
     <div className="ops-body">
       <header className="ops-topbar">

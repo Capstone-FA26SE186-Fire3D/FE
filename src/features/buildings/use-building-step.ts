@@ -11,6 +11,7 @@ import type { BuildingTab } from "./components/building-detail-workspace";
 export type BuildingStep = {
   label: string;
   tone: Tone;
+  preview?: { revisionId: string; label: string };
   /** Next action for the row button. */
   action: { label: string; icon: "upload" | "progress" | "author" | "open" | "qr"; tab: BuildingTab; sub?: string; upload?: boolean };
 };
@@ -46,7 +47,7 @@ function deriveStep(revisionStatus: string | null, scenarioCount: number, publis
  * "—" (the row still opens), so a list of 20 buildings never breaks because one revision read fails.
  */
 export function useBuildingStep(accessToken: string, buildingId: string, enabled: boolean) {
-  const state = useAsyncData<BuildingStep>(`building-step:${buildingId}`, () => loadBuildingStep(accessToken, buildingId), enabled, { keepPrevious: true });
+  const state = useAsyncData<BuildingStep>(`building-step:${accessToken}:${buildingId}`, () => loadBuildingStep(accessToken, buildingId), enabled, { keepPrevious: false });
   return state;
 }
 
@@ -69,7 +70,11 @@ function loadBuildingStep(accessToken: string, buildingId: string): Promise<Buil
       scenarioVersionsApi.listReleases(accessToken, { buildingId, status: "Published" }, 1, 1).catch(() => null),
     ]);
     const newest = revisions ? [...revisions.items].sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0] : undefined;
-    return deriveStep(newest?.status ?? null, scenarios?.totalCount ?? 0, published?.totalCount ?? 0);
+    const step = deriveStep(newest?.status ?? null, scenarios?.totalCount ?? 0, published?.totalCount ?? 0);
+    if (newest?.buildingId === buildingId && newest.id && (newest.status === "ReadyForScenario" || newest.status === "ConfirmedForTraining")) {
+      step.preview = { revisionId: newest.id, label: newest.versionLabel };
+    }
+    return step;
   })().finally(() => { inFlight.delete(key); });
   inFlight.set(key, load);
   return load;

@@ -13,6 +13,7 @@ import { useAuthSession } from "@/features/auth/auth-session";
 import { useAsyncData } from "@/api/use-async-data";
 import { buildingsApi } from "../api";
 import { formatDateTime } from "../format";
+import "../building-form.css";
 
 export { buildingFormToInput, emptyForm, formFromBuilding, MAX_CONTACTS, validateBuildingForm, type ContactRow, type FormState } from "../building-form-model";
 
@@ -37,7 +38,7 @@ export function BuildingForm({ form, errors, onChange, autoFocus }: { form: Form
   const setContact = (index: number, patch: Partial<ContactRow>) => onChange({ contacts: form.contacts.map((contact, at) => (at === index ? { ...contact, ...patch } : contact)) });
   const facilityFilled = Boolean(form.floorArea || form.headName || form.headPhone || hasForce(form) || form.contacts.length);
   const facilityError = ["floorArea", "headName", "headPhone", "teamSize", "leaderPhone"].some((key) => errors[key]) || Object.keys(errors).some((key) => key.startsWith("contacts."));
-  return <div className="ops-stack" data-testid="building-form">
+  return <div className="ops-stack bd-form" data-testid="building-form">
     <Field label="Tên công trình" required error={errors.name}>{(p) => <Input {...p} required maxLength={200} value={form.name} autoFocus={autoFocus} placeholder="Trường Tiểu học Hòa Bình" onChange={(event) => onChange({ name: event.target.value })} />}</Field>
     <div className="ops-form-grid">
       <Field label="Loại công trình" required error={errors.buildingType} hint={form.buildingType === "School" ? "Trường học: từ tiểu học trở lên." : undefined}>{(p) => <Combobox {...p} value={form.buildingType} options={typeOptions} disabled={!categories.data || categories.loading} loading={categories.loading} placeholder="Chọn loại công trình" searchPlaceholder="Tìm loại công trình…" aria-label="Loại công trình" onChange={(value) => onChange({ buildingType: value })} />}</Field>
@@ -50,7 +51,6 @@ export function BuildingForm({ form, errors, onChange, autoFocus }: { form: Form
     </div>
     {(form.city || form.district) && <p className="ops-field-hint">Địa chỉ cũ: {[form.city, form.district].filter(Boolean).join(" · ")}. Dữ liệu cũ được giữ riêng với mã tỉnh, phường / xã.</p>}
     {(provinces.error !== undefined || wards.error !== undefined) && <Alert tone="warning" title="Chưa tải được danh mục địa chỉ" action={<Button type="button" variant="secondary" onClick={() => { provinces.reload(); wards.reload(); }}>Tải lại danh mục</Button>}>Có thể lưu bản nháp; chỉ chọn mã địa chỉ từ danh mục đã xác minh.</Alert>}
-    {provinces.data && <p className="ops-field-hint">Danh mục địa chỉ: {provinces.data.source} · {provinces.data.version}</p>}
     <Field label="Địa chỉ">{(p) => <Input {...p} maxLength={300} value={form.address} placeholder="Số nhà, đường, phường / xã" onChange={(event) => onChange({ address: event.target.value })} />}</Field>
 
     {/* Open when it already has data or an error, so nothing the user must fix stays folded away. */}
@@ -65,14 +65,18 @@ export function BuildingForm({ form, errors, onChange, autoFocus }: { form: Form
         <fieldset className="ops-fieldset">
           <legend>Lực lượng PCCC tại chỗ</legend>
           <div className="ops-form-grid">
-            <Field label="Số người" error={errors.teamSize}>{(p) => <Input {...p} inputMode="numeric" type="number" min="0" max="10000" value={form.teamSize} data-testid="field-team-size" onChange={(event) => onChange({ teamSize: event.target.value })} />}</Field>
+            <Field label="Số người" required={hasForce(form)} error={errors.teamSize}>{(p) => <Input {...p} inputMode="numeric" type="number" min="0" max="10000" value={form.teamSize} data-testid="field-team-size" onChange={(event) => onChange({ teamSize: event.target.value })} />}</Field>
             <Field label="Đội trưởng">{(p) => <Input {...p} maxLength={200} value={form.leaderName} onChange={(event) => onChange({ leaderName: event.target.value })} />}</Field>
           </div>
           <Field label="Điện thoại đội trưởng" error={errors.leaderPhone}>{(p) => <Input {...p} inputMode="tel" maxLength={32} value={form.leaderPhone} onChange={(event) => onChange({ leaderPhone: event.target.value })} />}</Field>
-          <div className="ops-actions">
-            <label className="se-check"><input type="checkbox" checked={form.inHours} onChange={(event) => onChange({ inHours: event.target.checked })} /> Có mặt trong giờ làm việc</label>
-            <label className="se-check"><input type="checkbox" checked={form.offHours} onChange={(event) => onChange({ offHours: event.target.checked })} /> Có mặt ngoài giờ</label>
-          </div>
+          <fieldset className="ops-fieldset bd-force-hours">
+            <legend>Thời gian đội PCCC có mặt thực tế</legend>
+            <div>
+              <label><input className="ops-check" type="checkbox" checked={form.inHours} onChange={(event) => onChange({ inHours: event.target.checked })} /> Trong giờ làm việc</label>
+              <label><input className="ops-check" type="checkbox" checked={form.offHours} onChange={(event) => onChange({ offHours: event.target.checked })} /> Ngoài giờ làm việc</label>
+            </div>
+            <p className="ops-field-hint">Chọn theo lịch trực. Trước khi phát hành, mỗi hạ tầng vẫn cần ít nhất một tình huống đạt thẩm định trong giờ và một tình huống đạt thẩm định ngoài giờ.</p>
+          </fieldset>
         </fieldset>
         <fieldset className="ops-fieldset">
           <legend>Danh bạ khẩn cấp</legend>

@@ -5,11 +5,11 @@ import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/dialog";
 import { PreviewSupportButton } from "@/features/support/components/preview-support-button";
 import type { ScenarioVersionDetail } from "../version-types";
-import { loadGame, PreviewError, type Verified } from "./load";
+import { asPreviewError, loadGame, type PreviewError, type Verified } from "./load";
 import { type Game, open, type Spot } from "./grid";
 
-export function Preview({ accessToken, version, close }: { accessToken: string; version: ScenarioVersionDetail; close: () => void }) {
-  const cache = useRef<Verified | undefined>(undefined);
+export function Preview({ accessToken, version, verified, close }: { accessToken: string; version: ScenarioVersionDetail; /** Map the page already checked; the server is still asked whether it is current. */ verified?: Verified; close: () => void }) {
+  const cache = useRef<Verified | undefined>(verified);
   const [session, setSession] = useState<{ value?: Verified; error?: PreviewError; round: number }>({ round: 0 });
   const round = session.round;
   useEffect(() => {
@@ -31,7 +31,7 @@ export function Preview({ accessToken, version, close }: { accessToken: string; 
         if (controller.signal.aborted) return;
         failed = true;
         cache.current = undefined;
-        setSession({ round, error: error instanceof PreviewError ? error : new PreviewError("Chưa tải được mặt bằng đã xác minh. Kiểm tra quyền truy cập và dữ liệu IFC của phiên bản này.") });
+        setSession({ round, error: asPreviewError(error) });
       }
     }
     function visibility() {
@@ -149,7 +149,7 @@ function Board({ game, limit, replay }: { game: Game; limit: number; replay: () 
   }, [game, limit]);
   return <div className="ops-stack">
     <div className="ver-actions-row" style={{ justifyContent: "space-between" }}>
-      <strong>Tầng {game.levels[hud.floor].id}</strong>
+      <strong>{game.plan[hud.floor].name}</strong>
       <span role="timer">Còn {hud.seconds} giây</span>
       <Button size="sm" variant="secondary" onClick={replay}>Chơi lại</Button>
     </div>

@@ -274,7 +274,7 @@ async function setup(page: Page, mock: Mock) {
 
 async function openTab(page: Page, query = "") {
   await page.goto(`${base}?tab=playtest${query}`);
-  await expect(page.getByRole("heading", { name: "Thử 3D trên điện thoại" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Quét QR trên Android" })).toBeVisible();
 }
 
 const create = (page: Page) => page.getByTestId("playtest-create");
@@ -1018,10 +1018,10 @@ test.describe("journey", () => {
     test(item.name, async ({ page }) => {
       const mock = newMock(item.patch);
       await setup(page, mock);
-      await page.goto(base);
+      await page.goto(`${base}?tab=content`);
       const journey = page.getByTestId("journey");
       await expect(journey).toBeVisible();
-      await expect(journey.getByRole("listitem")).toHaveCount(9); // eight steps and the optional playtest branch
+      await expect(journey.getByRole("listitem")).toHaveCount(8); // QR is an optional action inside the Android panel.
       for (const [id, expected] of Object.entries(item.steps)) {
         const step = journey.locator(`[data-step='${id}']`);
         await expect(step).toHaveAttribute("data-state", expected.state);
@@ -1042,19 +1042,19 @@ test.describe("journey", () => {
     });
   }
 
-  test("the next step links to where it is done; the playtest branch opens the Playtest tab", async ({ page }) => {
+  test("the next step links to where it is done; Android QR stays hidden before the package passes", async ({ page }) => {
     const mock = newMock({ readiness: { packageJob: null, outcome: null, blockerCount: 0, confirmationReviewId: null, technicalReady: false, missing: ["PACKAGE_VALIDATION_REQUIRED"] }, jobs: [] });
     await setup(page, mock);
-    await page.goto(base);
+    await page.goto(`${base}?tab=content`);
     const journey = page.getByTestId("journey");
     await expect(journey.locator("[data-step='package']")).toHaveAttribute("data-state", "todo");
-    await expect(journey.locator("[data-step='playtest']")).toContainText("Chưa dựng gói 3D");
+    await expect(journey.locator("[data-step='playtest']")).toHaveCount(0);
     await expect(journey.locator("[data-step='playtest'][data-next='true']")).toHaveCount(0);
     await journey.getByRole("button", { name: "Mở Dựng gói" }).click();
     await expect(page).toHaveURL(/tab=build/);
-    await journey.getByRole("button", { name: "Mở Chạy thử" }).click();
-    await expect(page).toHaveURL(/tab=playtest/);
-    await expect(page.getByRole("heading", { name: "Thử 3D trên điện thoại" })).toBeVisible();
+    await expect(page.getByRole("tab", { name: "Thử 3D" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Mở QR Android" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Chơi thử 2D" })).toBeVisible();
   });
 });
 
@@ -1069,7 +1069,7 @@ test.describe("layout", () => {
         await openTab(page, `&playtest=${IDS.playtest}`);
         await page.getByRole("button", { name: "Tạo mã QR mở trên điện thoại" }).click();
         await expect(page.getByTestId("qr-code")).toBeVisible();
-        await expect(page.getByTestId("journey")).toBeVisible();
+        await expect(page.getByRole("button", { name: "Về gói Android" })).toBeVisible();
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
         const box = await page.getByTestId("qr-code").boundingBox();
         expect(box && box.x >= 0 && box.x + box.width <= width).toBe(true);

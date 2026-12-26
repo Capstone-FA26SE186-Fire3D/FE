@@ -51,13 +51,13 @@
   --ember: #ac4410;
   --ember-hover: #8f360a;
   --ember-foreground: #ffffff;
-  --ember-soft: rgba(172, 68, 16, 0.09);
+  --ember-soft: rgba(172, 68, 16, 0.07);
   --line: rgba(23, 27, 29, 0.13);
   --line-strong: rgba(23, 27, 29, 0.3);
-  --success: #1f7a45;
+  --success: #1b6b3c;
   --success-soft: rgba(31, 122, 69, 0.1);
   --warning: #8a5a00;
-  --warning-soft: rgba(138, 90, 0, 0.11);
+  --warning-soft: rgba(138, 90, 0, 0.09);
   --danger: #b3261e;
   --danger-soft: rgba(179, 38, 30, 0.09);
   --info: #1856a6;
@@ -79,13 +79,13 @@
     --ember: #ac4410;
     --ember-hover: #8f360a;
     --ember-foreground: #ffffff;
-    --ember-soft: rgba(172, 68, 16, 0.09);
+    --ember-soft: rgba(172, 68, 16, 0.07);
     --line: rgba(23, 27, 29, 0.13);
     --line-strong: rgba(23, 27, 29, 0.3);
-    --success: #1f7a45;
+    --success: #1b6b3c;
     --success-soft: rgba(31, 122, 69, 0.1);
     --warning: #8a5a00;
-    --warning-soft: rgba(138, 90, 0, 0.11);
+    --warning-soft: rgba(138, 90, 0, 0.09);
     --danger: #b3261e;
     --danger-soft: rgba(179, 38, 30, 0.09);
     --info: #1856a6;
@@ -125,7 +125,7 @@
 .ops-sidebar-footer { display: grid; gap: 2px; margin-top: auto; padding-top: 12px; border-top: 1px solid var(--line); }
 .ops-sidebar-footer button, .ops-sidebar-footer a { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 0 10px; border: 0; border-radius: 9px; background: transparent; color: var(--muted); font-size: 14px; text-align: left; white-space: nowrap; cursor: pointer; }
 .ops-sidebar-footer button:hover, .ops-sidebar-footer a:hover { background: var(--hover); color: var(--text); }
-.ops-shell[data-collapsed="true"] .ops-nav-text, .ops-shell[data-collapsed="true"] .ops-brand > span, .ops-shell[data-collapsed="true"] .ops-nav-label, .ops-shell[data-collapsed="true"] .ops-sidebar-footer .ops-label { display: none; }
+.ops-shell[data-collapsed="true"] .ops-nav-text, .ops-shell[data-collapsed="true"] .ops-brand > span:not(.fet3d-logo), .ops-shell[data-collapsed="true"] .ops-nav-label, .ops-shell[data-collapsed="true"] .ops-sidebar-footer .ops-label { display: none; }
 .ops-shell[data-collapsed="true"] .ops-nav-link, .ops-shell[data-collapsed="true"] .ops-sidebar-footer button, .ops-shell[data-collapsed="true"] .ops-sidebar-footer a { justify-content: center; padding: 0; }
 .ops-shell[data-collapsed="true"] .ops-brand { justify-content: center; padding: 0; }
 
@@ -150,6 +150,8 @@
 .ops-breadcrumb [aria-current="page"] { color: var(--text); }
 .ops-page-header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 22px; }
 .ops-page-header h1 { margin: 0; font-size: clamp(24px, 2.4vw, 32px); font-weight: 600; line-height: 1.2; letter-spacing: -.03em; }
+.ops-title-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; }
+.ops-title-row > span { color: var(--muted); font-size: 14px; }
 .ops-page-header p { max-width: 680px; margin: 8px 0 0; color: var(--muted); font-size: 14px; line-height: 1.6; }
 .ops-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .ops-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 14px; }
@@ -326,7 +328,7 @@ select.ops-input { appearance: none; padding-right: 34px; background-image: line
 /* Tablet: sidebar stays as an icon rail. Phone: sidebar becomes a drawer opened from the topbar. */
 @media (min-width: 768px) and (max-width: 1023px) {
   .ops-shell { --ops-sidebar: 72px; }
-  .ops-shell .ops-nav-text, .ops-shell .ops-brand > span, .ops-shell .ops-nav-label, .ops-shell .ops-sidebar-footer .ops-label { display: none; }
+  .ops-shell .ops-nav-text, .ops-shell .ops-brand > span:not(.fet3d-logo), .ops-shell .ops-nav-label, .ops-shell .ops-sidebar-footer .ops-label { display: none; }
   .ops-shell .ops-nav-link, .ops-shell .ops-sidebar-footer button, .ops-shell .ops-sidebar-footer a { justify-content: center; padding: 0; }
   .ops-shell .ops-brand { justify-content: center; padding: 0; }
   .ops-shell .ops-sidebar-footer button[aria-label*="thanh bên"] { display: none; }

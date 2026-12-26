@@ -7,6 +7,7 @@ import { messageOf } from "@/api/describe-error";
 import { ApiError } from "@/api/types/common";
 import { routes } from "@/configs/routes";
 import { clearPendingCheckout } from "@/features/billing/pending-payment";
+import { forgetModelPictures } from "@/features/model-thumbnails/picture-cache";
 import { authApi } from "./api";
 import { accessTokenExpiry } from "./token-expiry";
 import { signInWithGoogle } from "./firebase";
@@ -49,6 +50,7 @@ const AuthSessionContext = createContext<AuthSessionContextValue | null>(null);
 function forgetAccountBoundData() {
   resetCommandKeys();
   clearPendingCheckout();
+  forgetModelPictures();
 }
 
 /** Refresh this long before the access token expires, so a request in flight never carries a token that just lapsed. */

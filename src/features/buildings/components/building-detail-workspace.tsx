@@ -327,7 +327,7 @@ function BuildingDetailContent({ buildingId, defaultTab = "journey" }: { buildin
   const onRevisionChanged = (id: string, phase: "uploaded" | "processing") => {
     // The new revision becomes the one on screen; the list reloads so it appears in the selector.
     revisions.reload();
-    if (phase === "uploaded") setParams({ revision: id, sub: null }, "replace");
+    if (phase === "uploaded") setParams({ tab: "ifc", revision: id, sub: null }, "replace");
     else pipelineState.refresh();
   };
 
@@ -404,7 +404,7 @@ function BuildingDetailContent({ buildingId, defaultTab = "journey" }: { buildin
                 {progress && <PipelineProgress model={progress} versionLabel={revision.versionLabel} onAction={runAction} busy={processing.working} actionError={processing.actionError} />}
                 {data?.riskStatus === "Incomplete" && <Alert tone="warning" title="Chưa đủ dữ liệu phân nhóm nguy cơ">Thiếu: {(data.riskMissingFields ?? []).map((field) => field === "floorAreaSquareMeters" ? "Tổng diện tích sàn" : field).join(", ") || "Thông tin cơ sở"}. Có thể lưu bản nháp và bổ sung khi có dữ liệu.</Alert>}
                 <IfcInventoryPanel issues={issues.data?.items ?? []} revisionId={revision.id} attemptId={pipeline.detail?.currentAttemptId} />
-                <FacilityConfirmationPanel key={`${token}:${buildingId}:${revision.id}`} accessToken={accessToken} buildingId={buildingId} revisionId={revision.id} refreshKey={`${reloadKey}:${data?.updatedAt}`} />
+                <FacilityConfirmationPanel key={`${token}:${buildingId}:${revision.id}`} accessToken={accessToken} buildingId={buildingId} revisionId={revision.id} categoryLabel={categoryLabel} refreshKey={`${reloadKey}:${data?.updatedAt}`} />
                 <div className="bd-two-col">
                   <ProcessingStatusPanel revision={revision} pipeline={pipeline} issues={issues.data?.items} polling={pipelineState.polling} pollError={pollError} onRefresh={pipelineState.refresh} />
                   <ConfirmTrainingPanel accessToken={accessToken} buildingId={buildingId} revision={revision} pipeline={pipeline} jobs={jobs} issues={issues.data?.items} onConfirmed={revisions.reload} />

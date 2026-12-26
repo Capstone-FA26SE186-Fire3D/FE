@@ -170,7 +170,7 @@ export function useIfcUploadFlow({ accessToken, buildingId, onRevisionChanged }:
         step: failedStep,
         retryable: classified.retryable,
         restart: classified.restart,
-        code: classified.code,
+        code: classified.code ?? (classified.status ? `HTTP ${classified.status}` : undefined),
         retryAfterSeconds: classified.retryAfterSeconds,
         retryAt: classified.retryAfterSeconds ? Date.now() + classified.retryAfterSeconds * 1000 : undefined,
         fileStored: failedStep >= 4,

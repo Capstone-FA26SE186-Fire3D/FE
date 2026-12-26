@@ -25,6 +25,8 @@
 .se-banner-actions > span { color: var(--muted); }
 
 .se-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 272px minmax(0, 1fr) 372px; gap: 10px; }
+/* Laptop widths: the 3D view keeps enough room for its floating controls and the object being placed. */
+@media (min-width: 1100px) and (max-width: 1439px) { .se-body:not([data-properties-hidden="true"]) { grid-template-columns: 236px minmax(0, 1fr) 316px; } }
 .se-panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); overflow: hidden; }
 .se-left { overflow-y: auto; }
 .se-right > [data-orientation] { display: flex; flex-direction: column; min-height: 0; flex: 1; }
@@ -54,6 +56,9 @@
 .se-overlay-hint { position: absolute; left: 12px; bottom: 12px; max-width: calc(100% - 80px); padding: 6px 10px; border-radius: 8px; background: color-mix(in srgb, var(--surface) 92%, transparent); color: var(--muted); font-size: 12px; }
 .se-viewport-foot { display: flex; flex-wrap: wrap; gap: 4px 16px; min-height: 0; color: var(--dim); font-size: 12px; }
 .se-viewport-foot:empty { display: none; }
+.se-display { display: flex; width: 100%; align-items: center; gap: 10px; color: var(--muted); line-height: 1.45; }
+.se-display .se-float-tool { background: var(--surface); border: 1px solid var(--line-strong); color: var(--text); }
+.se-display .se-float-tool[aria-pressed="true"] { border-color: var(--ember); }
 
 .se-timeline { padding: 10px 14px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .se-timeline-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 12px; color: var(--muted); }
@@ -68,7 +73,8 @@
 .se-timeline .se-note { margin: 6px 0 0; }
 
 /* Tree */
-.se-tree { display: grid; gap: 18px; padding: 14px; align-content: start; }
+/* The column may shrink below its longest row, so names truncate instead of scrolling the panel sideways. */
+.se-tree { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; padding: 14px; align-content: start; }
 .se-tree h3 { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; color: var(--dim); font-size: 11px; font-weight: 650; letter-spacing: .07em; text-transform: uppercase; }
 .se-tree section > .ops-button, .se-tree section > button:last-child { margin-top: 8px; }
 .se-note { margin: 6px 0 0; color: var(--dim); font-size: 12px; line-height: 1.55; }
@@ -76,12 +82,14 @@
 .se-objects, .se-layers { flex-direction: column; flex-wrap: nowrap; gap: 2px; }
 .se-chip { display: inline-flex; flex-direction: column; align-items: flex-start; min-height: 40px; padding: 4px 12px; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--bg-soft); color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
 .se-chip small { color: var(--dim); font-size: 11px; }
-.se-chip:hover { border-color: var(--muted); color: var(--text); }
+.se-chip:disabled { opacity: .5; cursor: not-allowed; }
+.se-chip:hover:not(:disabled) { border-color: var(--muted); color: var(--text); }
 .se-chip[aria-checked="true"] { border-color: var(--ember); background: var(--ember-soft); color: var(--ember); font-weight: 600; }
 .se-object, .se-layer { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 36px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
 .se-object:hover, .se-layer:hover { background: var(--hover); color: var(--text); }
 .se-object[aria-pressed="true"] { background: var(--ember-soft); color: var(--ember); font-weight: 600; }
-.se-object small { margin-left: auto; color: var(--dim); font-size: 11px; font-weight: 400; white-space: nowrap; }
+/* The name and its number tell objects apart: in a tight row the floor and coordinates shorten first (they are also in the inspector). */
+.se-object small { flex: 0 100 auto; min-width: 48px; margin-left: auto; color: var(--dim); font-size: 11px; font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .se-object span:not(.se-flag) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .se-layer[aria-pressed="false"] { color: var(--dim); text-decoration: line-through; }
 .se-layer:disabled { opacity: .5; cursor: not-allowed; }
@@ -106,6 +114,8 @@
 .se-aligned-field-grid > .ops-field { grid-row: span 3; grid-template-rows: subgrid; align-items: start; }
 .se-scenario-settings > :last-child { grid-column: 1 / -1; }
 .se-criterion-grid > .ops-field:has([data-testid$="-id"]) { grid-column: 1 / -1; }
+/* A label with a help button is taller than one without: same height keeps both on one line. */
+.se-aligned-field-grid > .ops-field > :first-child { display: flex; align-items: center; gap: 4px; min-height: 24px; }
 .se-aligned-field-grid .ops-input { width: 100%; min-width: 0; }
 .se-criterion-mandatory { display: flex; align-items: center; gap: 4px; }
 .se-check { display: flex; align-items: center; gap: 8px; min-height: 44px; align-self: end; color: var(--text); font-size: 13px; }
@@ -191,7 +201,7 @@
   .se-merge-changes li { grid-template-columns: minmax(0, 1fr); }
 }
 
-.se-tree .se-add { min-height: 36px; }
+.se-tree .se-add { min-height: 36px; max-width: 100%; }
 
 /* fet3d.editor/1 */
 .se-right .ops-tabs-list { overflow-x: auto; flex-wrap: nowrap; }
@@ -228,7 +238,8 @@
 .se-float { position: absolute; z-index: 5; display: flex; align-items: center; gap: 2px; padding: 4px; border: 1px solid var(--line-strong); background: color-mix(in srgb, var(--surface) 94%, transparent); box-shadow: var(--shadow-pop); backdrop-filter: blur(8px); }
 .se-float-pill { top: 12px; right: 12px; border-radius: 999px; padding: 4px 6px; }
 .se-float-rail { top: 68px; right: 12px; flex-direction: column; border-radius: 999px; padding: 6px 4px; }
-.se-float-context { transform: translate(-50%, calc(-100% - 22px)); border-radius: 999px; padding: 4px 6px; white-space: nowrap; }
+/* Under the object: the badge floats above it. */
+.se-float-context { top: 68px; left: 12px; flex-direction: column; border-radius: 999px; padding: 6px 4px; }
 .se-float-btn { display: inline-grid; flex: none; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 50%; background: transparent; color: var(--text); cursor: pointer; transition: background-color 150ms ease, color 150ms ease; }
 .se-float-btn:hover:not(:disabled) { background: var(--hover); }
 .se-float-btn[aria-pressed="true"] { background: var(--ember-soft); color: var(--ember); }
@@ -237,7 +248,7 @@
 .se-float-btn:focus-visible { outline: 2px solid var(--ember); outline-offset: 1px; }
 .se-float-sep { width: 1px; height: 22px; margin: 0 4px; background: var(--line-strong); }
 .se-float-sep-h { width: 22px; height: 1px; margin: 4px 0; }
-@media (max-width: 767px), (pointer: coarse) { .se-float-btn { width: 44px; height: 44px; } .se-float-rail { top: 74px; } }
+@media (max-width: 767px), (pointer: coarse) { .se-float-btn { width: 44px; height: 44px; } .se-float-rail, .se-float-context { top: 74px; } }
 @media (max-width: 767px) { .se-stage { flex: none; } }
 
 /* ───────── Figma v3 editor: one top bar, floating tool group and "thêm đối tượng" bar on the viewport ───────── */
@@ -247,7 +258,8 @@
 .se-title p { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; color: var(--muted); font-size: 12.5px; }
 .se-title .ops-badge { min-height: 20px; padding: 0 8px; font-size: 11px; }
 .se-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.se-actions .ops-badge { min-height: 28px; }
+/* One width for "Đã lưu", "Chưa lưu" and "Đang lưu…": a wider word would wrap the bar and push the view down in the middle of a drag. */
+.se-actions .ops-badge { justify-content: center; min-width: 100px; min-height: 28px; }
 .se-topbar > a, .se-actions > :is(button, a) { min-height: 40px; font-size: 13px; }
 .se-stage { container-type: inline-size; }
 .se-float-tools { top: 12px; left: 12px; border-radius: 14px; padding: 4px; gap: 4px; }
@@ -267,7 +279,7 @@
 .se-float-tools .se-tree-toggle { display: none; }
 @media (max-width: 1099px) and (min-width: 768px) { .se-float-tools .se-tree-toggle { display: inline-grid; } }
 /* Narrow viewport: icons only (labels stay as aria-label/title). */
-@container (max-width: 760px) { .se-float-kind span, .se-float-tool span { display: none; } .se-float-kind, .se-float-tool { padding: 0 10px; } }
+@container (max-width: 760px) { .se-float-kind span, .se-float-tool span:not(.se-view-name) { display: none; } .se-float-kind, .se-float-tool { padding: 0 10px; } }
 @media (max-width: 767px), (pointer: coarse) { .se-float-tool, .se-float-kind { min-height: 44px; } }
 
 /* Layer toggles: one collapsible box with compact chips instead of a full-height list. */
@@ -288,3 +300,118 @@
 .se-layer-chip:disabled { opacity: .5; cursor: not-allowed; }
 .se-layer-chip:focus-visible { outline: 2px solid var(--ember); outline-offset: 1px; }
 @media (max-width: 767px), (pointer: coarse) { .se-layer-chip { min-height: 40px; } }
+
+/* Phone: leave the corner under the floating AI button free, so it never covers the last placement tool. */
+@media (max-width: 767px) { .se-float-place { left: 8px; right: 68px; margin: 0; max-width: none; } }
+
+/* Round symbol above each device, pointing at it; the selected one is larger and filled. */
+.se-badges { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.se-badge { position: absolute; top: 0; left: 0; visibility: hidden; }
+.se-badge i { position: absolute; bottom: 8px; left: 0; display: grid; place-items: center; width: 24px; height: 24px; border: 1.5px solid var(--ember); border-radius: 50%; background: var(--surface); color: var(--ember); transform: translateX(-50%); }
+.se-badge::after { position: absolute; bottom: 2px; left: 0; border: 4px solid transparent; border-top-color: var(--ember); border-bottom: 0; content: ""; transform: translateX(-50%); }
+.se-badge[data-selected] { z-index: 1; }
+.se-badge[data-selected] i { bottom: 30px; width: 44px; height: 44px; border: 2px solid #fff; background: #e8631c; color: #fff; box-shadow: 0 4px 14px rgb(0 0 0 / .35); }
+.se-badge[data-selected]::before { position: absolute; bottom: 9px; left: -1px; width: 2px; height: 21px; background: #fff; box-shadow: 0 0 2px rgb(0 0 0 / .5); content: ""; }
+.se-badge[data-selected]::after { bottom: 3px; border-width: 6px; border-top-color: #fff; border-bottom: 0; }
+
+/* On the 2D plan the symbol sits on the object itself; the small arrow shows where it faces. */
+.se-badges[data-view="2d"] .se-badge i { bottom: auto; width: 28px; height: 28px; border-width: 2px; border-color: var(--tone, var(--ember)); color: var(--tone, var(--ember)); transform: translate(-50%, -50%); }
+.se-badges[data-view="2d"] .se-badge::before { display: none; }
+.se-badges[data-view="2d"] .se-badge::after { display: none; bottom: auto; top: -5px; left: -5px; border: 5px solid transparent; border-top: 0; border-bottom: 8px solid var(--tone, var(--ember)); transform: rotate(var(--turn)) translateY(-20px); }
+.se-badges[data-view="2d"] .se-badge[data-front]::after { display: block; }
+.se-badges[data-view="2d"] .se-badge[data-selected] i { width: 36px; height: 36px; border-color: #fff; background: #e8631c; color: #fff; }
+.se-badges[data-view="2d"] .se-badge[data-selected]::after { border-bottom-color: #e8631c; transform: rotate(var(--turn)) translateY(-25px); }
+.se-badges[data-view="2d"] .se-badge[data-locked] i { border-style: dashed; }
+.se-badge[data-tone="info"] { --tone: var(--info); }
+.se-badge[data-tone="danger"] { --tone: var(--danger); }
+.se-badge[data-tone="success"] { --tone: var(--success); }
+.se-view-switch { display: flex; gap: 2px; padding-right: 4px; border-right: 1px solid var(--line-strong); }
+
+/* "Đã bố trí" and "Đang chọn" at the top of the object tab. */
+.se-placed h3 { margin: 0 0 8px; font-size: 16px; font-weight: 600; }
+.se-placed ul { position: relative; display: grid; max-height: 224px; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.se-placed-group + .se-placed-group { border-top: 1px solid var(--line); }
+.se-placed-row, .se-placed-item { display: flex; align-items: center; gap: 12px; width: 100%; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; color: var(--text); font: inherit; text-align: left; transition: background-color 120ms ease; }
+.se-placed-row { min-height: 40px; font-size: 14px; }
+.se-placed-item { min-height: 36px; padding-left: 44px; font-size: 13px; }
+.se-placed button { cursor: pointer; }
+.se-placed-row > span, .se-placed-item > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.se-placed-item small { flex: none; color: var(--muted); font-size: 12px; font-weight: 400; }
+.se-placed-row b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.se-placed svg { flex: none; color: var(--muted); }
+.se-placed .se-flag { flex: none; }
+.se-placed-caret { transition: transform 150ms ease; }
+.se-placed-row[aria-expanded="true"] .se-placed-caret { transform: rotate(180deg); }
+.se-placed button:hover:not(:disabled) { background: var(--hover); }
+.se-placed button:disabled { color: var(--muted); cursor: default; }
+.se-placed button:disabled .se-placed-caret { visibility: hidden; }
+.se-placed-row[data-active], .se-placed-item[aria-pressed="true"] { color: var(--ember); font-weight: 600; }
+.se-placed-item[aria-pressed="true"] { background: var(--ember-soft); }
+.se-placed-row[data-active] svg, .se-placed-import svg { color: inherit; }
+.se-placed-import { gap: 8px; margin-bottom: 6px; padding-left: 20px; }
+.se-placed button:focus-visible { outline: 2px solid var(--ember); outline-offset: -2px; }
+@media (max-width: 767px), (pointer: coarse) { .se-placed-row, .se-placed-item { min-height: 44px; } }
+.se-placed + * { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+.se-selected { display: grid; gap: 12px; }
+.se-selected p { margin: 0; color: var(--muted); font-size: 13px; }
+.se-selected-head { display: flex; align-items: center; gap: 14px; }
+.se-selected-head > div { min-width: 0; }
+.se-selected-head h3 { margin: 0 0 2px; font-size: 16px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.se-selected-picture { display: grid; flex: none; place-items: center; width: 80px; height: 80px; border-radius: 12px; background: var(--bg-soft); color: var(--ember); }
+.se-selected-picture img { width: 72px; height: 72px; object-fit: contain; }
+.se-selected dl { display: grid; margin: 0; }
+.se-selected dl > div { display: flex; justify-content: space-between; gap: 16px; padding: 9px 0; border-top: 1px solid var(--line); font-size: 13px; }
+.se-selected dt { flex: none; color: var(--muted); }
+.se-selected dd { margin: 0; text-align: right; }
+.se-selected-actions { display: flex; gap: 8px; }
+.se-selected-actions > :first-child:not(:last-child) { flex: 1; }
+
+/* The editor gives its width to the viewport: storeys and layers are picked on it, the object list lives in the right panel. */
+[data-draft-mode="v1"] { --se-props: 340px; }
+@media (max-width: 1279px) { [data-draft-mode="v1"] { --se-props: 320px; } }
+@media (min-width: 1600px) { [data-draft-mode="v1"] { --se-props: 372px; } }
+@media (min-width: 768px) {
+  [data-draft-mode="v1"] .se-body:not([data-properties-hidden="true"]) { grid-template-columns: minmax(0, 1fr) var(--se-props); }
+  [data-draft-mode="v1"] .se-body[data-properties-hidden="true"] { grid-template-columns: minmax(0, 1fr); }
+  [data-draft-mode="v1"] .se-panel-scroll { padding-bottom: 24px; }
+  /* Room at both ends for the AI button, which sits in the corner of the viewport. */
+  [data-draft-mode="v1"] .se-float-place { left: 80px; right: 80px; max-width: none; }
+}
+/* Two full rows instead of a strip that cuts the last tabs off. */
+[data-draft-mode="v1"] .se-right .ops-tabs-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; overflow: visible; -webkit-mask-image: none; mask-image: none; }
+[data-draft-mode="v1"] .se-right .ops-tabs-list:not(:has(> :nth-child(5))) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+[data-draft-mode="v1"] .se-right .ops-tab { min-height: 40px; font-size: 13px; }
+[data-draft-mode="v1"] .se-left { padding: 14px 12px; }
+[data-draft-mode="v1"] .se-title { flex-basis: 180px; }
+/* Tools and storey share the top row; without room the storey takes a second one, above the bar of the selected object. */
+.se-float-top { position: absolute; z-index: 5; top: 12px; left: 12px; display: flex; flex-wrap: wrap; gap: 8px; max-width: calc(100% - 136px); pointer-events: none; }
+.se-float-top > .se-float { position: static; pointer-events: auto; }
+@container (max-width: 480px) { [data-draft-mode="v1"] .se-float-context { top: 128px; } }
+.se-floor-pick { gap: 10px; max-width: 200px; height: 46px; padding: 0 14px; border-radius: 14px; color: var(--text); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.se-floor-pick > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.se-floor-pick > svg { flex: none; }
+.se-floor-pick:hover:not(:disabled) { background: var(--hover); }
+.se-floor-pick:disabled { color: var(--muted); cursor: not-allowed; }
+.se-floor-pick:focus-visible { outline: 2px solid var(--ember); outline-offset: 2px; }
+.se-float-btn[data-on] { background: var(--ember-soft); color: var(--ember); }
+.se-layers { display: grid; gap: 8px; width: min(300px, calc(100vw - 96px)); max-height: min(420px, 60dvh); padding: 14px; overflow-y: auto; }
+.se-layers h3 { margin: 0; color: var(--muted); font-size: 12px; font-weight: 600; }
+.se-layers ul { padding: 0; }
+.se-layers ul + h3 { margin-top: 8px; }
+.se-layers p { margin: 0; color: var(--muted); font-size: 13px; }
+/* Each kind shows its name under the symbol; on a phone only the symbol fits. */
+[data-draft-mode="v1"] .se-float-kind { flex-direction: column; justify-content: center; gap: 4px; min-width: 68px; min-height: 52px; padding: 6px 8px; font-size: 12px; }
+@container (min-width: 481px) { [data-draft-mode="v1"] .se-float-kind span { display: inline; } }
+@container (max-width: 480px) {
+  [data-draft-mode="v1"] .se-float-place { left: 8px; gap: 4px; }
+  [data-draft-mode="v1"] .se-float-kind { min-width: 0; min-height: 44px; padding: 6px 10px; }
+}
+/* The AI button moves off the properties, onto the corner of the viewport. */
+@media (min-width: 768px) {
+  body:has([data-draft-mode="v1"]) :is(.ai-launcher, .ai-panel-float) { --se-dock: 386px; right: var(--se-dock); }
+  body:has([data-draft-mode="v1"]) .ai-launcher { bottom: 56px; }
+  body:has([data-draft-mode="v1"]) .ai-panel-float { bottom: 124px; height: min(560px, calc(100dvh - 148px)); }
+  body:has([data-draft-mode="v1"] .se-body[data-properties-hidden="true"]) :is(.ai-launcher, .ai-panel-float) { --se-dock: 36px; }
+}
+@media (min-width: 768px) and (max-width: 1279px) { body:has([data-draft-mode="v1"] .se-body[data-properties-hidden="false"]) :is(.ai-launcher, .ai-panel-float) { --se-dock: 366px; } }
+@media (min-width: 1600px) { body:has([data-draft-mode="v1"] .se-body[data-properties-hidden="false"]) :is(.ai-launcher, .ai-panel-float) { --se-dock: 418px; } }

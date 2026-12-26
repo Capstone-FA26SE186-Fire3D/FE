@@ -52,9 +52,9 @@ export function PreviewPanel({ accessToken, buildingId, revisionId, reloadKey, h
     isDone: (value) => value.status !== "NotReady" || polls.current.count >= MAX_POLLS,
   });
   const autoRenewals = useRef(0);
-  const data = preview.data?.revisionId === revisionId ? preview.data : undefined;
+  const data = preview.data?.revisionId === revisionId && preview.data.buildingId === buildingId && !preview.halted ? preview.data : undefined;
   const { error } = preview;
-  const loading = !data && error === undefined;
+  const loading = !preview.data && error === undefined;
   const reload = () => {
     polls.current = { key: "", count: 0 };
     preview.refresh();
@@ -67,7 +67,7 @@ export function PreviewPanel({ accessToken, buildingId, revisionId, reloadKey, h
     reload();
   };
 
-  const ready = Boolean(data && hasRuntimePreview(data));
+  const ready = Boolean(data?.status === "Ready" && hasRuntimePreview(data));
 
   let body;
   if (loading) body = <Skeleton style={{ height: 320 }} />;
@@ -80,7 +80,7 @@ export function PreviewPanel({ accessToken, buildingId, revisionId, reloadKey, h
       action={onUploadNew ? <Button size="sm" variant="secondary" className="mt-3" onClick={onUploadNew}><Upload size={14} aria-hidden="true" />Tải lên IFC mới</Button> : undefined}>
       Mô hình này được dựng bằng cách xử lý cũ nên không xem trước và không soạn kịch bản được. Bản IFC đã xử lý xong không chạy lại được, nên hãy tải lên lại tệp IFC để hệ thống dựng lại.
     </Alert></div>;
-  } else if (data && hasRuntimePreview(data)) {
+  } else if (data?.status === "Ready" && hasRuntimePreview(data)) {
     body = <>
       <RuntimePreviewViewer key={data.downloadUrl} downloadUrl={data.downloadUrl} onLoadError={renewUrl} highlight={highlightAttemptId && data.attemptId === highlightAttemptId ? highlight : undefined} semanticMapping={data.semanticMapping} />
       {highlight && highlight.length > 0 && <p className="bd-preview-highlight" data-testid="preview-highlight-ids">Yêu cầu đánh dấu {highlight.length} mã cấu kiện; chỉ hiện các mã có ánh xạ trong mô hình hiện tại. Mã chưa có ánh xạ: chưa xác định được vị trí.</p>}

@@ -225,10 +225,10 @@ function InfoCard({ accessToken, building, etag, address, isAdmin, onSaved }: { 
       <div><dt>Trạng thái</dt><dd><StatusBadge tone={building.isActive ? "success" : "neutral"}>{building.isActive ? "Đang dùng" : "Đã lưu trữ"}</StatusBadge></dd></div>
       <div><dt>Cập nhật</dt><dd>{formatDateTime(building.updatedAt)}</dd></div>
     </dl>
-    <h3 className="org-card-title" style={{ margin: "18px 0 10px", fontSize: "1rem" }}>Phương án PC06 đã ký</h3>
+    <h3 className="org-card-title" style={{ margin: "18px 0 10px", fontSize: "1rem" }}>Phương án PC06 đã ký · Tệp đính kèm tùy chọn</h3>
     <SignedPlan accessToken={accessToken} buildingId={building.id} hasPlan={Boolean(building.signedPlanDocumentId)} onChanged={onSaved} />
 
-    <Modal open={open} onOpenChange={(next) => { if (!next && !saving) setOpen(false); }} size="md" title="Sửa thông tin công trình" description="Tọa độ và liên hệ không hiển thị ở đây được giữ nguyên."
+    <Modal open={open} onOpenChange={(next) => { if (!next && !saving) setOpen(false); }} size="lg" title="Sửa thông tin công trình" description="Tọa độ và liên hệ không hiển thị ở đây được giữ nguyên."
       footer={<><Button type="button" variant="ghost" onClick={() => setOpen(false)} disabled={saving}>Hủy</Button><SubmitButton type="submit" form="building-info-form" state={saving ? "busy" : "idle"}>Lưu thay đổi</SubmitButton></>}>
       <form id="building-info-form" onSubmit={(event) => void submit(event)} noValidate className="ops-stack">
         {stale && !stale.adopted && <BuildingConflictAlert current={stale.current} onUseLatest={() => { setForm(formFromBuilding(stale.current)); setStale({ ...stale, adopted: true }); }} />}

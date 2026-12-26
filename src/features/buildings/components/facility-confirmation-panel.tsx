@@ -12,12 +12,12 @@ import { describeApiError, formatDateTime } from "../format";
 import { inventoryLabels } from "../ifc-inventory";
 
 /** Mount with a context key: a response for another session/revision cannot replace this confirmation. */
-type ConfirmationProps = { accessToken: string; buildingId: string; revisionId: string; refreshKey?: string };
+type ConfirmationProps = { accessToken: string; buildingId: string; revisionId: string; categoryLabel: (code: string | null) => string; refreshKey?: string };
 export function FacilityConfirmationPanel(props: ConfirmationProps) {
   return <ConfirmationEditor key={`${props.accessToken}:${props.buildingId}:${props.revisionId}`} {...props} />;
 }
 
-function ConfirmationEditor({ accessToken, buildingId, revisionId, refreshKey = "" }: ConfirmationProps) {
+function ConfirmationEditor({ accessToken, buildingId, revisionId, categoryLabel, refreshKey = "" }: ConfirmationProps) {
   const view = useAsyncData(`facility:${accessToken}:${buildingId}:${revisionId}:${refreshKey}`, (signal) => buildingsApi.facilityConfirmations(accessToken, buildingId, revisionId, signal), true, { keepPrevious: false });
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
@@ -54,22 +54,54 @@ function ConfirmationEditor({ accessToken, buildingId, revisionId, refreshKey = 
       setError(cause); view.reload();
     } finally { if (alive.current) { saving.current = false; setBusy(false); } }
   };
-  return <section className="ops-stack" aria-label="Đối chiếu thông tin cơ sở" data-testid="facility-confirmation">
-    <h3>Đối chiếu và xác nhận thông tin cơ sở</h3>
+  return <section className="ops-stack bd-compare" aria-label="Đối chiếu thông tin cơ sở" data-testid="facility-confirmation">
+    <h3>Đối chiếu thông tin cơ sở</h3>
     {view.loading && !data && <p role="status">Đang đọc thông tin đối chiếu…</p>}
     {(view.error !== undefined || error !== undefined) && <Alert tone="warning" title="Cần tải lại thông tin đối chiếu" action={<Button variant="secondary" onClick={view.reload}>Tải lại</Button>}>{describeApiError(error ?? view.error, "Chưa thể xác nhận. Hãy kiểm tra phiên bản mới nhất rồi thử lại.")}</Alert>}
     {data && <>
-      <div className="ops-form-grid">
-        <div><strong>Khai báo của cơ sở · bản {data.buildingVersion}</strong><p>{data.declaration.buildingType ?? "Chưa phân loại"} · {data.declaration.totalFloors} tầng · {data.declaration.floorAreaSquareMeters == null ? "Chưa khai báo diện tích" : `${data.declaration.floorAreaSquareMeters} m²`}</p></div>
-        <div><strong>Kết quả đọc IFC · lượt {data.sourceAttemptId ?? "chưa có"}</strong><p>{!data.ifcReading ? "Chưa có kết quả hình học được chấp nhận cho bản IFC này." : !readingCounts ? "Mô hình cũ chưa có thống kê nguồn có phiên bản; số lượng chưa xác định." : "Nguồn: worker · số lượng thực thể trong toàn bộ IFC, cần đối chiếu với khai báo và mô hình 3D."}</p>{readingCounts && <dl>{Object.entries(inventoryLabels).map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{typeof readingCounts[key] === "number" ? String(readingCounts[key]) : "Chưa xác định"}</dd></div>)}</dl>}</div>
+      <div className="bd-compare-grid">
+        <div>
+          <strong>Cơ sở khai báo</strong>
+          <dl>
+            <div><dt>Loại công trình</dt><dd>{categoryLabel(data.declaration.buildingType) || "Chưa phân loại"}</dd></div>
+            <div><dt>Số tầng</dt><dd>{data.declaration.totalFloors}</dd></div>
+            <div><dt>Tổng diện tích sàn</dt><dd>{data.declaration.floorAreaSquareMeters == null ? "Chưa khai báo diện tích" : `${data.declaration.floorAreaSquareMeters.toLocaleString("vi-VN")} m²`}</dd></div>
+          </dl>
+        </div>
+        <div>
+          <strong>Mô hình IFC</strong>
+          {!data.ifcReading ? <p>Chưa có kết quả xử lý để đối chiếu.</p> : !readingCounts ? <p>Chưa có số liệu thống kê từ mô hình.</p> :
+            <dl>{Object.entries(inventoryLabels).map(([key, label]) => {
+              const count = readingCounts[key];
+              return <div key={key}><dt>{label}</dt><dd>{typeof count === "number" && Number.isSafeInteger(count) && count >= 0 ? count.toLocaleString("vi-VN") : "Chưa xác định"}</dd></div>;
+            })}</dl>}
+        </div>
       </div>
-      <p role="status" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{data.current ? `Đã xác nhận bởi ${data.current.actorId} lúc ${formatDateTime(data.current.confirmedAt)}. Lý do: ${data.current.reason}` : "Chưa có xác nhận còn hiệu lực cho dữ liệu hiện tại."}</p>
+      {data.current && <p role="status" className="bd-compare-note">Đã xác nhận lúc {formatDateTime(data.current.confirmedAt)}. Lý do: {data.current.reason}</p>}
       {error instanceof ApiError && error.status === 412 && <p role="status">Thông tin đã thay đổi. Hãy đối chiếu bản mới bên trên rồi bấm xác nhận lại.</p>}
-      <Field label="Lý do xác nhận / ghi nhận chênh lệch" error={reasonError}>{(props) => <Textarea {...props} value={reason} disabled={busy} maxLength={2000} onChange={(event) => { setPending(null); intent.done(); setError(undefined); setReason(event.target.value); }} />}</Field>
-      {!hasSourceCounts && data.ifcReading && <Alert tone="warning" title="Chưa có đủ thống kê nguồn IFC">Lượt xử lý cũ chưa cung cấp đầy đủ số lượng thực thể có phiên bản. Cần xử lý IFC bằng phiên bản mới trước khi xác nhận; dữ liệu khai báo vẫn được giữ.</Alert>}
-      <div><Button disabled={busy || view.loading || view.error !== undefined || !canSubmit || !reason.trim()} onClick={() => void confirm()}>{busy ? "Đang xác nhận…" : "Xác nhận thông tin đã đối chiếu"}</Button></div>
-      <p className="ops-field-hint">Xác nhận gắn với bản IFC và lượt xử lý đang chọn, không tự thay đổi khai báo. Thay đổi khai báo hoặc nguồn IFC yêu cầu xác nhận lại; xác nhận này không thay thế thẩm định hay quyền phát hành.</p>
-      {data.history.length > 0 && <details><summary>Lịch sử xác nhận ({data.history.length})</summary><ul>{data.history.map((item) => <li key={item.id} style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{formatDateTime(item.confirmedAt)} · {item.actorId} · {item.reason} · revision {item.sourceRevisionId} · lượt {item.sourceAttemptId} · {item.isCurrent ? "Còn hiệu lực" : "Lịch sử"}</li>)}</ul></details>}
+      {!hasSourceCounts && data.ifcReading && <Alert tone="warning" title="Chưa thể xác nhận">Cần xử lý IFC bằng phiên bản mới để có đủ số liệu đối chiếu. Thông tin đã khai báo vẫn được giữ.</Alert>}
+      {canSubmit && <>
+        {!data.current && <p role="status" className="ops-field-hint">Chưa có xác nhận còn hiệu lực cho dữ liệu hiện tại.</p>}
+        <Field label="Lý do xác nhận / ghi nhận chênh lệch" required error={reasonError}>
+          {(props) => <Textarea {...props} value={reason} disabled={busy} maxLength={2000} onChange={(event) => { setPending(null); intent.done(); setError(undefined); setReason(event.target.value); }} />}
+        </Field>
+        <div><Button disabled={busy || view.loading || view.error !== undefined || !reason.trim()} onClick={() => void confirm()}>{busy ? "Đang xác nhận…" : "Xác nhận thông tin đã đối chiếu"}</Button></div>
+        <p className="ops-field-hint">Xác nhận chỉ áp dụng cho lần xử lý này, không sửa khai báo hoặc thay thế thẩm định. Nếu đổi thông tin hay bản IFC, bạn cần xác nhận lại.</p>
+      </>}
+      {data.history.length > 0 && <details>
+        <summary>Lịch sử xác nhận ({data.history.length})</summary>
+        <ul>{data.history.map((item) => <li key={item.id} className="bd-compare-note">
+          {formatDateTime(item.confirmedAt)} · {item.isCurrent ? "Còn hiệu lực" : "Lịch sử"} · {item.reason}
+          <details><summary>Mã đối chiếu</summary>Mã người xác nhận {item.actorId} · Mã bản IFC {item.sourceRevisionId} · Mã lượt xử lý {item.sourceAttemptId}</details>
+        </li>)}</ul>
+      </details>}
+      <details>
+        <summary>Thông tin cho bộ phận hỗ trợ</summary>
+        <p>Khai báo · bản {data.buildingVersion}</p>
+        <p>Mã bản IFC · {revisionId}</p>
+        {data.sourceAttemptId && <p>Mã lượt xử lý · {data.sourceAttemptId}</p>}
+        {data.current && <p>Mã người xác nhận · {data.current.actorId}</p>}
+      </details>
     </>}
   </section>;
 }

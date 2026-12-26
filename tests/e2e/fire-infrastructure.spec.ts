@@ -8,6 +8,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { BUILDING_ID, REVISION_ID } from "../fixtures/scenario-editor/fixture-building";
 import { EDITOR_URL, INFRASTRUCTURE_ID, installEditorMocks, lockedInfrastructure, newMock, type MockState } from "../fixtures/scenario-editor/mock-api";
 import { ARTIFACT_ID, GEOMETRY_HASH, SAMPLE_RUNTIME_CATALOG } from "../fixtures/scenario-editor/v1-fixtures";
+import { listed, placeAtCentre } from "./editor-panel";
 
 const DRAFT_INFRASTRUCTURE = "88888888-8888-4888-8888-888888888888";
 const placement = { floorId: "L1", position: { x: 1, y: 0, z: 1 }, rotation: { x: 0, y: 0, z: 0, w: 1 } };
@@ -39,20 +40,21 @@ test("an infrastructure version is edited in the 3D editor: only exits and equip
   await expect(page.getByRole("heading", { level: 1, name: "Hạ tầng PCCC" })).toBeVisible();
   await expect(page.getByText("Phiên bản 2", { exact: true })).toBeVisible();
   // Floors are named like the game's minimap here too: no exit yet, so the storey nearest 0 m is the ground; then Tầng 1 above it.
-  await expect(page.getByRole("radiogroup", { name: "Chọn tầng" }).getByRole("radio")).toHaveText(["Tất cả", "Tầng trệt0 m", "Tầng 13.5 m"]);
-  await expect(page.getByTestId("active-floor")).toHaveText("Tầng đang soạn: Tầng trệt · 0 m");
+  await expect(page.getByTestId("active-floor")).toHaveText("Tầng trệt");
+  await page.getByTestId("active-floor").click();
+  await expect(page.getByRole("menuitemradio")).toHaveText(["Tất cả tầng", "Tầng trệtCao độ 0 m", "Tầng 1Cao độ 3.5 m"]);
+  await page.keyboard.press("Escape");
 
   // Only the kinds an infrastructure owns; no scenario tabs, no playtest or versions links.
-  await expect(page.getByTestId("list-Goal")).toHaveCount(1);
-  await expect(page.getByTestId("list-Equipment")).toHaveCount(1);
-  for (const kind of ["Spawn", "Hazard", "Npc", "BlockedElement"]) await expect(page.getByTestId(`list-${kind}`)).toHaveCount(0);
+  for (const kind of ["Goal", "Equipment"]) await expect(page.getByTestId(`place-${kind}`)).toBeVisible();
+  for (const kind of ["Spawn", "Hazard", "Npc", "BlockedElement"]) await expect(page.getByTestId(`place-${kind}`)).toHaveCount(0);
   await expect(page.getByRole("tab", { name: "Kịch bản", exact: true })).toHaveCount(0);
   await expect(page.getByTestId("tab-library")).toHaveCount(0);
   await expect(page.getByTestId("versions-link")).toHaveCount(0);
   await expect(page.getByTestId("editor-exit")).toHaveAttribute("href", new RegExp(`/workspace/buildings/${BUILDING_ID}\\?tab=ifc&sub=infrastructure&revision=${REVISION_ID}`));
 
   await expect(page.getByTestId("model-info")).toBeVisible({ timeout: 20_000 });
-  await page.getByTestId("add-Goal").click();
+  await placeAtCentre(page, "Goal");
   await expect(page.getByTestId("save-status")).toHaveText("Chưa lưu");
   await page.getByTestId("save").click();
   await expect(page.getByTestId("save-status")).toHaveText("Đã lưu");
@@ -85,17 +87,19 @@ test("a scenario draft on a locked infrastructure shows its items read-only and 
   await installEditorMocks(page, mock);
   await page.goto(EDITOR_URL);
   await expect(page.getByTestId("scenario-editor")).toHaveAttribute("data-draft-mode", "v1");
-  await expect(page.getByTestId("list-Goal")).toHaveCount(0);
-  await expect(page.getByTestId("list-Spawn").getByRole("button")).toHaveCount(1);
+  await expect(page.getByTestId("place-Goal")).toHaveCount(0);
+  await expect(listed(page, "spawn")).toHaveCount(1);
   const locked = page.getByTestId("locked-infrastructure");
   await expect(locked).toContainText("Hạ tầng PCCC đã khoá");
-  await expect(locked).toContainText("Cửa thoát phía Đông");
-  // The locked exit stands on L1, so L1 is the ground storey: the list and the tree name it "Tầng trệt", never by its IFC name.
-  await expect(locked).toContainText("Tầng trệt");
-  await expect(locked.locator("small")).toHaveAttribute("title", "BT-A_1000_EG_RDOK_0,000");
-  await expect(page.getByTestId("active-floor")).toHaveText("Tầng đang soạn: Tầng trệt · 0 m");
-  await expect(page.getByTestId("v1-tree")).not.toContainText("BT-A_");
-  await expect(locked.getByRole("button")).toHaveCount(0); // listed, never selectable
+  // The locked exit stands on L1, so L1 is the ground storey: the list and the viewport name it "Tầng trệt", never by its IFC name.
+  await page.getByTestId("placed-goal").click();
+  const exits = page.getByTestId("list-goal");
+  await expect(exits).toContainText("Cửa thoát phía Đông");
+  await expect(exits).toContainText("Tầng trệt");
+  await expect(exits.locator("small")).toHaveAttribute("title", "BT-A_1000_EG_RDOK_0,000");
+  await expect(exits.getByRole("button")).toHaveCount(0); // listed, never selectable
+  await expect(page.getByTestId("active-floor")).toHaveText("Tầng trệt");
+  await expect(page.getByTestId("scenario-editor")).not.toContainText("BT-A_");
   await expect(page.getByTestId("import-equipment")).toHaveCount(0);
   // The exit comes from the infrastructure, so the draft is not told to add one.
   await page.getByTestId("tab-issues").click();
