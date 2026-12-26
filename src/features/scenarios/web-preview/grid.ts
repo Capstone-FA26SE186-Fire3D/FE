@@ -1,15 +1,16 @@
 import { isMatrix16, localToGlb, type Vec3 } from "../../scenario-editor/v1/matrix";
+import { buildPlan, type PlanFloor } from "./plan";
 
 type XY = [number, number];
-type Polygon = { ifcGlobalId: string; outer: XY[]; holes: XY[][] };
+export type Polygon = { ifcGlobalId: string; outer: XY[]; holes: XY[][] };
 type Floor = { id: string; elevation: number; transform: number[]; walkable: Polygon[]; obstacles: Polygon[]; doors: Polygon[] };
 type End = { floorId: string; position: XY };
-type MapFile = { schema: string; revisionId: string; sourceSha256: string; units: string; axis: string; coordinateTransform: number[]; floors: Floor[]; stairs: { ifcGlobalId: string; from: End; to: End }[]; issues: { code: string; floorId?: string }[] };
+export type MapFile = { schema: string; revisionId: string; sourceSha256: string; units: string; axis: string; coordinateTransform: number[]; floors: Floor[]; stairs: { ifcGlobalId: string; from: End; to: End }[]; issues: { code: string; floorId?: string }[] };
 type Placement = { kind: string; anchorId?: string; placement: { floorId: string; position: Vec3 }; capability?: { id: string } };
 export type Snapshot = { schemaVersion: string; geometry: { artifactId: string; sha256Hash: string }; objects: Placement[] };
 export type Level = { id: string; x: number; z: number; w: number; h: number; cells: Uint8Array; offset: number };
 export type Spot = { floor: number; cell: number };
-export type Game = { levels: Level[]; start: Spot; goals: Spot[]; hazards: (Spot & { smoke: boolean })[]; stairs: Map<number, Spot>; warnings: string[] };
+export type Game = { levels: Level[]; start: Spot; goals: Spot[]; hazards: (Spot & { smoke: boolean })[]; stairs: Map<number, Spot>; warnings: string[]; /** Line art of the same storeys, in the order of `levels`. */ plan: PlanFloor[] };
 export const STEP = 0.10;
 // 0 = impassable, 1 = open floor, 2 = door, 3 = locked door, 4 = wall or column.
 export function open(level: Level, cell: number) {
@@ -183,7 +184,7 @@ export function buildGame(map: MapFile, snapshot: Snapshot, revisionId: string, 
     stairs.set(ka, b); stairs.set(kb, a);
   }
   for (const lock of blocked.values()) requireValid(!lock.size, "Không tìm thấy cấu kiện bị chặn trong bản đồ.");
-  const game = { levels, stairs, goals, hazards, start: starts[0], warnings };
+  const game = { levels, stairs, goals, hazards, start: starts[0], warnings, plan: buildPlan(map, snapshot) };
   checkRoute(game, total);
   return game;
 }

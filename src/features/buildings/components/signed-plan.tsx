@@ -71,7 +71,7 @@ export function SignedPlan({ accessToken, buildingId, hasPlan, onChanged }: { ac
   };
 
   return <div className="ops-stack" data-testid="signed-plan">
-    <p className="ops-field-hint" style={{ margin: 0 }}>Người đứng đầu cơ sở phê duyệt phương án theo Mẫu PC06. FET3D chỉ lưu bản PDF đã ký để đối chiếu; mô phỏng không thay buổi thực tập phương án.</p>
+    <p className="ops-field-hint" style={{ margin: 0 }}>Có thể soạn kịch bản mà chưa tải PDF. FET3D lưu bản do người đứng đầu cơ sở phê duyệt để đối chiếu. Mô phỏng không thay buổi thực tập phương án.</p>
     {hasPlan && <div><Button type="button" variant="secondary" size="sm" onClick={() => void open()} disabled={busy !== null} data-testid="signed-plan-open"><FileText size={14} aria-hidden="true" />{busy === "open" ? "Đang mở…" : "Xem bản đã ký"}</Button></div>}
     <FileDrop compact label="Chọn tệp PDF phương án PC06 đã ký" accept=".pdf,application/pdf" file={file} onFile={(next) => { setFile(next); setFailure(null); }} disabled={busy !== null}
       busy={busy === "upload" ? "Đang tải lên…" : undefined} hint={hasPlan ? "Tải tệp mới sẽ thay bản đang lưu. PDF, tối đa 20 MB." : "PDF, tối đa 20 MB."} rejectText="Chỉ nhận tệp PDF." data-testid="signed-plan-drop" />

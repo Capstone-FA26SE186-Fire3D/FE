@@ -33,6 +33,38 @@ async function setup(page: Page, admin = false) {
   });
 }
 
+for (const width of [1280, 375]) {
+  test(`building list requests a scoped preview only on demand at ${width}px`, async ({ page }) => {
+    await setup(page);
+    await page.setViewportSize({ width, height: 800 });
+    const requests: (string | null)[] = [];
+    await page.route("**/api/buildings/building-1/editor-preview?*", route => {
+      requests.push(new URL(route.request().url()).searchParams.get("revisionId"));
+      return route.fulfill({ status: 403, json: { code: "FORBIDDEN" } });
+    });
+    await page.goto("/workspace/buildings");
+    const preview = page.getByRole("button", { name: `Xem mô hình 3D của ${building.name}` });
+    await expect(preview).toBeVisible();
+    expect(requests).toHaveLength(0);
+    await preview.click();
+    const modal = page.getByRole("dialog", { name: building.name });
+    await expect(modal).toContainText(revision.versionLabel);
+    await expect(modal).toContainText("Không tải được bản xem trước 3D");
+    expect(requests).toEqual([revision.id]);
+    await expect(modal.locator("canvas")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(modal).toBeHidden();
+    await expect(page).toHaveURL(/\/workspace\/buildings$/);
+    await page.getByRole("button", { name: "Thêm công trình", exact: true }).click();
+    const form = page.getByRole("dialog", { name: "Tạo công trình" });
+    await form.getByTestId("facility-section").locator("summary").click();
+    await form.getByLabel("Trong giờ làm việc", { exact: true }).check();
+    await expect(form.getByLabel("Ngoài giờ làm việc", { exact: true })).not.toBeChecked();
+    await expect(form).toContainText("Chọn theo lịch trực");
+    expect(await form.locator(".ops-dialog-body").evaluate(body => body.scrollWidth - body.clientWidth)).toBeLessThanOrEqual(1);
+  });
+}
+
 test("worker totals, risk incompleteness and source-pinned confirmation remain separate", async ({ page }) => {
   await setup(page);
   let confirmed = false;
@@ -52,7 +84,8 @@ test("worker totals, risk incompleteness and source-pinned confirmation remain s
   await expect(confirmation).toContainText("Vế thang");
   await confirmation.getByLabel("Lý do xác nhận / ghi nhận chênh lệch").fill("Đã đối chiếu mô hình tổng hợp");
   await confirmation.getByRole("button", { name: "Xác nhận thông tin đã đối chiếu" }).click();
-  await expect(confirmation).toContainText("Đã xác nhận bởi owner");
+  await expect(confirmation.getByRole("status")).toContainText("Đã xác nhận lúc");
+  await expect(confirmation).toContainText("Mã người xác nhận · owner");
   expect(saved?.input).toEqual({ sourceRevisionId: "rev-1", sourceAttemptId: "attempt-1", reason: "Đã đối chiếu mô hình tổng hợp" });
   expect(saved?.etag).toBe('"7"'); expect(saved?.key).toBeTruthy();
   await page.screenshot({ path: ".codex/local/review3-ifc-confirmation.png", fullPage: true });
@@ -136,7 +169,7 @@ test("current and historical multiline notes retain line breaks and render as te
   await page.route("**/api/buildings/building-1/facility-confirmations?*", route => route.fulfill({ json: { buildingId: "building-1", revisionId: "rev-1", sourceAttemptId: "attempt-1", buildingVersion: 7, etag: '"7"', declaration: { buildingType: "School", totalFloors: 3 }, ifcReading: { source: "worker", counts }, current: saved, history: [saved] } }));
   await page.goto("/workspace/buildings/building-1?tab=ifc");
   const panel = page.getByTestId("facility-confirmation");
-  const current = panel.getByRole("status").filter({ hasText: "Đã xác nhận bởi" });
+  const current = panel.getByRole("status").filter({ hasText: "Đã xác nhận lúc" });
   await expect(current).toContainText(note);
   await expect(current).toHaveCSS("white-space", "pre-wrap");
   await panel.getByText("Lịch sử xác nhận (1)").click();
@@ -207,8 +240,13 @@ test("legacy geometry with no complete inventory cannot be confirmed", async ({ 
   await page.route("**/api/buildings/building-1/facility-confirmations?*", route => route.fulfill({ json: { buildingId: "building-1", revisionId: "rev-1", sourceAttemptId: "legacy-attempt", buildingVersion: 7, etag: '\"7\"', declaration: { buildingType: "School", totalFloors: 3, floorAreaSquareMeters: null }, ifcReading: { source: "worker", counts: null, inventory: null }, current: null, history: [] } }));
   await page.goto("/workspace/buildings/building-1?tab=ifc");
   const panel = page.getByTestId("facility-confirmation");
-  await panel.getByLabel("Lý do xác nhận / ghi nhận chênh lệch").fill("Kiểm tra mô hình cũ");
-  await expect(panel.getByRole("button", { name: "Xác nhận thông tin đã đối chiếu" })).toBeDisabled();
+  await expect(panel.getByText("Chưa thể xác nhận")).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Xác nhận thông tin đã đối chiếu" })).toHaveCount(0);
+  await expect(panel.getByLabel("Lý do xác nhận / ghi nhận chênh lệch")).toHaveCount(0);
+  const attempt = panel.getByText(/Mã lượt xử lý · legacy-attempt/);
+  await expect(attempt).toBeHidden();
+  await panel.getByText("Thông tin cho bộ phận hỗ trợ").click();
+  await expect(attempt).toBeVisible();
   await expect(panel).toContainText("Cần xử lý IFC bằng phiên bản mới");
 });
 

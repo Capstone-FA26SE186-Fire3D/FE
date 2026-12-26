@@ -51,8 +51,8 @@ export function PlaytestLauncher({ scenarioId, versionId }: { scenarioId: string
   const canPlaytest = user?.role === 1;
 
   return <>
-    <Button type="button" variant="quiet" onClick={() => setOpen(true)} disabled={!ready || !accessToken} data-testid="playtest-launcher"><FlaskConical size={16} aria-hidden="true" />Thử 3D trên điện thoại</Button>
-    <Drawer open={open} onOpenChange={setOpen} title="Thử 3D trên điện thoại" description="Chuẩn bị, mở trên điện thoại và theo dõi kết quả.">
+    <Button type="button" variant="quiet" onClick={() => setOpen(true)} disabled={!ready || !accessToken} data-testid="playtest-launcher"><FlaskConical size={16} aria-hidden="true" />Quét QR trên Android</Button>
+    <Drawer open={open} onOpenChange={setOpen} title="Quét QR trên Android" description="Chuẩn bị, mở trên điện thoại và theo dõi kết quả.">
       {accessToken && <LauncherBody key={user?.id} accessToken={accessToken} scenarioId={scenarioId} versionId={versionId} canPlaytest={canPlaytest} />}
     </Drawer>
   </>;

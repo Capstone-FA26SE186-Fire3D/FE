@@ -65,7 +65,7 @@ export function PaletteDialog({ onClose }: { onClose: () => void }) {
   // Recent buildings are stored on the device. Don't surface them in another role's palette.
   const recentItems = area.id === "organization" && user?.role === 1 ? recents.filter((item) => matches(item.name, query)) : [];
   const navItems: NavItem[] = area.nav.filter((item) => matches(item.label, query, [item.href]));
-  if (area.id === "admin" && user?.role === 0 && matches("Loại công trình", query, ["danh mục", "loại tòa nhà"])) {
+  if (area.id === "admin" && user?.role === 0 && !navItems.some(item => item.href === routes.adminBuildingCategories) && matches("Loại công trình", query, ["danh mục", "loại tòa nhà"])) {
     navItems.push({ href: routes.adminBuildingCategories, label: "Loại công trình", icon: Building2, group: "Danh mục" });
   }
   const found = canSearch ? (results.data?.items ?? []).filter((item) => !recentItems.some((recent) => recent.id === item.id)) : [];

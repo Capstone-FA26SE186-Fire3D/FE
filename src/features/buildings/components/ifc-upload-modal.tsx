@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleCheck, FileUp, RotateCcw, TriangleAlert, Upload, X } from "lucide-react";
+import { CircleCheck, Clock3, FileUp, RotateCcw, TriangleAlert, Upload, X } from "lucide-react";
 import Link from "next/link";
 import { useId, useRef, useState, type DragEvent, type FormEvent } from "react";
 import { useAsyncData } from "@/api/use-async-data";
@@ -24,10 +24,12 @@ import { uploadSteps, useIfcUploadFlow } from "../use-ifc-upload-flow";
 function Stepper({ completed, running, failedStep }: { completed: number; running: boolean; failedStep: number | null }) {
   return <ol className="ifc-steps" aria-label="Các bước tải IFC">
     {uploadSteps.map((step, index) => {
-      const state = failedStep === index ? "error" : index < completed ? "done" : index === completed && running ? "active" : index === completed ? "current" : "todo";
-      return <li key={step.id} data-state={state} aria-current={state === "active" || state === "current" ? "step" : undefined}>
-        <span className="ifc-step-dot" aria-hidden="true">{state === "done" ? <CircleCheck size={14} /> : state === "error" ? <X size={12} /> : state === "active" ? <Spinner size={14} /> : index + 1}</span>
-        <span className="ifc-step-label">{step.label}<span className="ops-sr-only">{state === "done" ? " (đã xong)" : state === "error" ? " (lỗi)" : state === "active" ? " (đang chạy)" : ""}</span></span>
+      // The process endpoint accepts a job. Only the progress panel knows when it finishes.
+      const pending = step.id === "process" && completed === uploadSteps.length;
+      const state = failedStep === index ? "error" : pending ? "pending" : index < completed ? "done" : index === completed && running ? "active" : index === completed ? "current" : "todo";
+      return <li key={step.id} data-state={state} aria-current={state === "active" || state === "current" || state === "pending" ? "step" : undefined}>
+        <span className="ifc-step-dot" aria-hidden="true">{state === "pending" ? <Clock3 size={14} /> : state === "done" ? <CircleCheck size={14} /> : state === "error" ? <X size={12} /> : state === "active" ? <Spinner size={14} /> : index + 1}</span>
+        <span className="ifc-step-label">{state === "pending" ? "Chờ kết quả" : step.label}<span className="ops-sr-only">{state === "done" ? " (đã xong)" : state === "error" ? " (lỗi)" : state === "active" ? " (đang chạy)" : ""}</span></span>
       </li>;
     })}
   </ol>;
@@ -100,7 +102,7 @@ export function IfcUploadModal({ open, onOpenChange, accessToken, buildingId, on
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (canStart && !blockedRetry) void flow.start();
+    if (canStart && !locked && !blockedRetry) void flow.start();
   };
   const close = (next: boolean) => {
     if (running) return;
@@ -119,12 +121,15 @@ export function IfcUploadModal({ open, onOpenChange, accessToken, buildingId, on
 
   return <Modal open={open} onOpenChange={close} size="md" title="Tải IFC mới" description="Mỗi lần tải tạo một bản IFC mới. Tệp được kiểm tra ngay trên máy bạn rồi tải thẳng lên kho lưu trữ." data-testid="ifc-upload-modal"
     footer={<>
-      <Button type="button" variant="ghost" onClick={() => close(false)} disabled={running}>{status === "done" ? "Đóng" : "Hủy"}</Button>
-      {status === "done"
-        ? <Button type="button" variant="secondary" onClick={flow.reset}><FileUp size={16} aria-hidden="true" />Tải IFC khác</Button>
-        : <Button type="submit" form="ifc-upload-form" disabled={!canStart || running || blockedRetry}>
+      {status === "done" ? <>
+        <Button type="button" variant="secondary" onClick={() => { flow.reset(); quota.reload(); }}><FileUp size={16} aria-hidden="true" />Tải IFC khác</Button>
+        <Button type="button" onClick={() => close(false)}>Xem tiến trình</Button>
+      </> : <>
+        <Button type="button" variant="ghost" onClick={() => close(false)} disabled={running}>Hủy</Button>
+        <Button type="submit" form="ifc-upload-form" disabled={!canStart || running || blockedRetry}>
           {running ? <Spinner size={16} /> : status === "error" ? <RotateCcw size={16} aria-hidden="true" /> : <Upload size={16} aria-hidden="true" />}{running ? "Đang xử lý…" : startLabel}{waitSeconds > 0 && ` (còn ${waitSeconds} giây)`}
-        </Button>}
+        </Button>
+      </>}
     </>}>
     <form id="ifc-upload-form" onSubmit={submit} className="ops-stack" noValidate>
       <div className={cn("ifc-dropzone", dragging && "is-dragging", file && fileReady && "has-file")} data-disabled={locked || undefined} onDragOver={(event) => { event.preventDefault(); if (!locked) setDragging(true); }} onDragLeave={() => setDragging(false)} onDrop={onDrop}>
@@ -140,7 +145,7 @@ export function IfcUploadModal({ open, onOpenChange, accessToken, buildingId, on
         {fileProblem && <span className="ops-field-error" role="alert">{fileProblem}</span>}
       </div>
 
-      {quota.data && <p className="ops-muted" data-testid="ifc-quota" role={quota.data.remaining <= 0 ? "alert" : undefined}>{usageText(quota.data)}</p>}
+      {quota.data && !quota.loading && quota.error === undefined && status !== "done" && <p className="ops-muted" data-testid="ifc-quota" role={quota.data.remaining <= 0 ? "alert" : undefined}>{usageText(quota.data)}</p>}
       {!file && <p className="ops-muted" data-testid="ifc-requirements">Tệp hợp lệ: mô hình kiến trúc IFC2x3, IFC4 hoặc IFC4x3, có tầng, phòng, cửa, tường hoặc sàn. Tệp được kiểm tra ngay trên máy bạn; tệp không đạt sẽ không được tải lên.</p>}
       {precheck.phase === "checking" && <div className="ops-progress-row" role="status">
         <label htmlFor={`${progressId}-check`}>Đang kiểm tra nội dung tệp</label>
@@ -171,7 +176,7 @@ export function IfcUploadModal({ open, onOpenChange, accessToken, buildingId, on
         <SupportCode code={error.code} />
       </Alert>}
       {notice && <Alert tone="info">{notice}</Alert>}
-      {status === "done" && <Alert tone="success" title="Đã gửi xử lý IFC">Hệ thống đã nhận yêu cầu, nhưng mô hình chưa xử lý xong. Tiến trình và kết quả kiểm tra tự động hiển thị ở mục Tiến trình và tự cập nhật.</Alert>}
+      {status === "done" && <Alert tone="info" title="Đã gửi xử lý IFC">Tệp đã tải lên. Chọn “Xem tiến trình” để theo dõi kết quả dựng mô hình. Bạn không cần tải lại tệp.</Alert>}
       {running && <p className="ops-muted"><Button type="button" size="sm" variant="quiet" onClick={flow.cancel}>Hủy tải lên</Button></p>}
     </form>
   </Modal>;

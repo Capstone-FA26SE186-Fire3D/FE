@@ -24,11 +24,10 @@ import { QuotationsSection } from "./admin-sales";
 import "../billing.css";
 import "@/assets/styles/ops-v2.css";
 import { LoadingBlock } from "@/components/ui/spinner";
-import { BuildingCategoryAdmin } from "@/features/buildings/components/building-category-admin";
 
 /** Start of the 30-day window, read when a request runs (not during render). */
 const since30 = () => new Date(Date.now() - 30 * 86_400_000).toISOString();
-const TABS = ["payments", "packages", "policies", "discounts", "quotes", "enterprise", "quota", "building-categories"] as const;
+const TABS = ["payments", "packages", "policies", "discounts", "quotes", "enterprise", "quota"] as const;
 type TabId = (typeof TABS)[number];
 const GUID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 
@@ -101,7 +100,6 @@ export function CommerceAdmin() {
       { value: "quotes", label: "Báo giá" },
       { value: "enterprise", label: "Liên hệ" },
       { value: "quota", label: "Hạn mức AI" },
-      { value: "building-categories", label: "Loại công trình" },
     ]}>
       <div className="ops-subtabs-content">
         {tab === "payments" && <PaymentsSection accessToken={accessToken} />}
@@ -111,7 +109,6 @@ export function CommerceAdmin() {
         {tab === "quotes" && <QuotationsSection accessToken={accessToken} />}
         {tab === "enterprise" && <EnterpriseAdminSection accessToken={accessToken} />}
         {tab === "quota" && <AdminQuotaSection accessToken={accessToken} />}
-        {tab === "building-categories" && <BuildingCategoryAdmin key={accessToken} accessToken={accessToken} />}
       </div>
     </SubTabs>
     <LookupModal open={lookup} onClose={() => setLookup(false)} onFound={(checkoutId) => { setLookup(false); setParams({ ...clearTabParams(), tab: null, checkout: checkoutId }); }} />

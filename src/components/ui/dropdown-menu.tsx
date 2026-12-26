@@ -21,6 +21,12 @@ export function DropdownMenuItem({ className, tone, ...props }: ComponentProps<t
   return <MenuPrimitive.Item className={cn("ops-menu-item", className)} data-tone={tone} {...props} />;
 }
 
+export const DropdownMenuRadioGroup = MenuPrimitive.RadioGroup;
+
+export function DropdownMenuRadioItem({ className, ...props }: ComponentProps<typeof MenuPrimitive.RadioItem>) {
+  return <MenuPrimitive.RadioItem className={cn("ops-menu-item", className)} {...props} />;
+}
+
 export function DropdownMenuSeparator(props: ComponentProps<typeof MenuPrimitive.Separator>) {
   return <MenuPrimitive.Separator className="ops-menu-sep" {...props} />;
 }

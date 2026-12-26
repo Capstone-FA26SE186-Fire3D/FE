@@ -179,7 +179,8 @@ export function classifyProcessError(cause: unknown): IfcUploadError {
   if (info?.code === "IFC_PROCESSING_DISABLED") {
     return new IfcUploadError("complete", "FET3D đang tạm dừng xử lý mô hình mới cho tổ chức này. Tệp đã được lưu; hãy liên hệ hỗ trợ để được mở lại.", base);
   }
-  const transient = info?.status === undefined || info.status === 429 || info.status === 502 || info.status === 503 || info.status === 504 || cause instanceof TypeError;
+  // Retrying is safe: the process request keeps its Idempotency-Key, so an accepted run is replayed, not repeated.
+  const transient = info?.status === undefined || TRANSIENT_STATUSES.has(info.status) || cause instanceof TypeError;
   const message = info?.status === 409 ? "IFC đã được lưu nhưng bản IFC này chưa nhận thêm yêu cầu xử lý lúc này (có thể đang được xử lý)."
     : info?.status === 400 && info.code === "IDEMPOTENCY_KEY_REQUIRED" ? "Yêu cầu xử lý chưa hợp lệ. Hãy thử lại."
     : cause instanceof TypeError ? "IFC đã được lưu nhưng mất kết nối khi gửi yêu cầu xử lý. Hãy thử lại."

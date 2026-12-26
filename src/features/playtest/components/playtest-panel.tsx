@@ -303,8 +303,8 @@ export function PlaytestPanel({ accessToken, version, packageWatch, canPlaytest,
   const retryLeft = blockedUntil > now;
 
   return <Panel
-    title="Thử 3D trên điện thoại"
-    description="Tự chơi thử phiên bản này trên điện thoại trước khi phát hành. Trang web chuẩn bị và hiện mã QR; việc chơi và kết quả nằm trên ứng dụng điện thoại."
+    title="Quét QR trên Android"
+    description="Tùy chọn cho tổ chức đã có gói Android. Mở ứng dụng FET3D trên điện thoại để quét mã. Chơi thử 2D trên web không cần mã QR."
   >
     <div className="ops-stack">
       {!canPlaytest && <Alert tone="info" title="Chỉ tài khoản tổ chức chạy thử được">Tài khoản quản trị FET3D không tạo hay xem lượt chạy thử ở đây.</Alert>}

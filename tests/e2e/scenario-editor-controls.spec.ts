@@ -5,6 +5,7 @@ import { expect, test } from "@playwright/test";
 
 import { EDITOR_URL, installEditorMocks, newMock } from "../fixtures/scenario-editor/mock-api";
 import { ARTIFACT_ID, GEOMETRY_HASH, SAMPLE_RUNTIME_CATALOG } from "../fixtures/scenario-editor/v1-fixtures";
+import { chooseFloor, openItem } from "./editor-panel";
 
 /**
  * EVIDENCE LEVEL: mock. Floating viewport controls (UIArc Floating Button Group style): top pill, vertical rail, contextual bar.
@@ -34,8 +35,11 @@ test("rail: zoom and fit are enabled with a model, lock freezes them, the eye hi
   await expect(rail.getByRole("button", { name: "Mở khóa khung nhìn" })).toHaveAttribute("aria-pressed", "true");
   await expect(rail.getByRole("button", { name: "Phóng to" })).toBeDisabled();
   await expect(rail.getByRole("button", { name: "Vừa khung nhìn" })).toBeDisabled();
+  await openItem(page, 1);
+  await expect(page.getByTestId("ctx-focus")).toBeDisabled();
   await rail.getByRole("button", { name: "Mở khóa khung nhìn" }).click();
   await expect(rail.getByRole("button", { name: "Phóng to" })).toBeEnabled();
+  await expect(page.getByTestId("ctx-focus")).toBeEnabled();
 
   await rail.getByRole("button", { name: "Ẩn mô hình" }).click();
   await expect(rail.getByRole("button", { name: "Hiện mô hình" })).toHaveAttribute("aria-pressed", "true");
@@ -53,10 +57,35 @@ test("fit is disabled when there is no model to fit", async ({ page }) => {
   await expect(rail.getByRole("button", { name: "Hiện mô hình" }).or(rail.getByRole("button", { name: "Ẩn mô hình" }))).toBeDisabled();
 });
 
-test("pill: undo and redo follow the history; the check calls validate-state without saving", async ({ page }) => {
+test("see-through changes the rendered model, keeps floor picking and restores the view without editing the draft", async ({ page }) => {
   const mock = await open(page);
+  await chooseFloor(page, /Tầng trệt/);
+  await page.getByTestId("active-floor").blur(); // its focus ring lies over the canvas
+  const canvas = page.locator(".se-canvas-host canvas");
+  const toggle = page.getByRole("button", { name: "Trong suốt", exact: true });
+  const solid = await canvas.screenshot();
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(async () => (await canvas.screenshot()).equals(solid)).toBe(false);
+  await toggle.click();
+  await expect.poll(async () => (await canvas.screenshot()).equals(solid)).toBe(true);
+  await page.getByRole("button", { name: "Ẩn mô hình" }).click();
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("active-floor")).toHaveText("Tầng trệt");
+  const point = await page.evaluate(() => window.__fire3dEditorScene?.projectNode("Floor_0_WallN"));
+  expect(point).toBeTruthy();
+  await page.mouse.click(point!.x, point!.y);
+  await expect(page.locator(".se-pick")).toHaveAttribute("data-node", "Floor_0_WallN");
   await expect(page.getByTestId("undo")).toBeDisabled();
-  await page.getByTestId("object-item-1").click();
+  expect(mock.puts).toHaveLength(0);
+});
+
+test("pill: only undo and redo, with a single validation action in the header", async ({ page }) => {
+  const mock = await open(page);
+  await expect(page.getByRole("group", { name: "Lịch sử chỉnh sửa" }).getByRole("button")).toHaveCount(2);
+  await expect(page.getByTestId("undo")).toBeDisabled();
+  await openItem(page, 1);
   await page.getByTestId("ctx-copy").click();
   await expect(page.getByTestId("undo")).toBeEnabled();
   await page.getByTestId("undo").click();
@@ -70,7 +99,7 @@ test("contextual bar: copy duplicates the selected object, focus is enabled, del
   const mock = await open(page);
   const items = page.locator("[data-testid^='object-item-']");
   const before = await items.count();
-  await page.getByTestId("object-item-1").click();
+  await openItem(page, 1);
   const bar = page.getByRole("toolbar", { name: "Đối tượng đang chọn" });
   await expect(bar).toBeVisible();
   await expect(bar.getByRole("button", { name: "Căn camera vào đối tượng" })).toBeEnabled();

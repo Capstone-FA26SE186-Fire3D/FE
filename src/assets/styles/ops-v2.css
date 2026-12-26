@@ -58,15 +58,16 @@ kbd { display: inline-block; min-width: 18px; padding: 1px 5px; border: 1px soli
 .ops-combobox-search { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 8px; margin-bottom: 4px; border-bottom: 1px solid var(--line); color: var(--dim); }
 .ops-combobox-search input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 13px; outline: 0; }
 .ops-combobox-search input::placeholder { color: var(--dim); }
+/* The focus mark is the coloured line under the whole search row, not a square box around the text. */
+.ops-theme .ops-combobox-search input:focus-visible { outline: 0; }
+.ops-combobox-search:focus-within { border-bottom-color: var(--ember); box-shadow: 0 1px 0 var(--ember); color: var(--ember); }
 .ops-combobox-list { max-height: min(320px, 50vh); overflow-y: auto; overscroll-behavior: contain; scroll-padding-block: 6px; }
 .ops-combobox-group [cmdk-group-heading] { padding: 8px 10px 4px; color: var(--dim); font-size: 10px; font-weight: 650; letter-spacing: .1em; text-transform: uppercase; }
 .ops-combobox-item { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 6px 10px; border-radius: 6px; color: var(--text); font-size: 13px; cursor: pointer; user-select: none; }
 .ops-combobox-item-text { display: grid; flex: 1; min-width: 0; }
 .ops-combobox-item-text > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ops-combobox-item small { color: var(--dim); font-size: 11.5px; }
-.ops-combobox-item[data-selected="true"], .ops-combobox-item[aria-selected="true"] { background: var(--hover); }
-.ops-combobox-item[data-selected] { color: var(--ember); font-weight: 600; }
-.ops-combobox-item[data-selected] { background: var(--ember-soft); }
+.ops-combobox-item[aria-selected="true"] { color: var(--ember); font-weight: 600; background: var(--ember-soft); }
 .ops-combobox-item[data-disabled="true"] { opacity: .5; cursor: not-allowed; }
 .ops-combobox-item > svg { flex: none; color: var(--ember); }
 .ops-combobox-custom { color: var(--muted); font-style: italic; }
@@ -85,6 +86,7 @@ kbd { display: inline-block; min-width: 18px; padding: 1px 5px; border: 1px soli
 .ops-dt-search { display: flex; flex: 1 1 220px; align-items: center; gap: 8px; min-width: 0; min-height: 44px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--bg-soft); color: var(--dim); transition: border-color 150ms ease, box-shadow 150ms ease; }
 .ops-dt-search:focus-within { border-color: var(--ember); box-shadow: 0 0 0 3px var(--ember-soft); }
 .ops-dt-search input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 13.5px; outline: 0; }
+.ops-theme .ops-dt-search input:focus-visible { outline: 0; } /* the box around it shows the focus */
 .ops-dt-search input::-webkit-search-cancel-button { display: none; }
 .ops-dt-search button { display: inline-grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: var(--dim); cursor: pointer; }
 .ops-dt-search button:hover { background: var(--hover); color: var(--text); }
@@ -94,7 +96,7 @@ kbd { display: inline-block; min-width: 18px; padding: 1px 5px; border: 1px soli
 .ops-dt-scroll { position: relative; margin: 0 -8px; overflow-x: auto; }
 .ops-dt-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13.5px; }
 .ops-dt-table th { padding: 8px 12px; color: var(--dim); font-size: 11px; font-weight: 650; letter-spacing: .08em; text-align: left; text-transform: uppercase; white-space: nowrap; }
-.ops-dt-table td { padding: 0 12px; height: 60px; border-top: 1px solid var(--line); color: var(--muted); vertical-align: middle; }
+.ops-dt-table td { padding: 8px 12px; height: 60px; border-top: 1px solid var(--line); color: var(--muted); vertical-align: middle; }
 .ops-dt-table [data-align="right"] { text-align: right; }
 .ops-dt-table [data-align="center"] { text-align: center; }
 .ops-dt-table tbody tr { transition: background-color 120ms ease; }
@@ -190,7 +192,7 @@ kbd { display: inline-block; min-width: 18px; padding: 1px 5px; border: 1px soli
 .ops-drawer .ops-dialog-head h2 { font-size: 20px; }
 .ops-dialog-body { padding: 18px 20px 20px; }
 .ops-dialog-body--flush { padding: 0; }
-.ops-dialog-foot { background: var(--surface); }
+.ops-dialog-foot { background: var(--surface); border-radius: 0 0 13px 13px; }
 .ops-dialog--danger .ops-dialog-head h2 { color: var(--danger); }
 .ops-dialog { animation: ops-modal-in 200ms cubic-bezier(.2,.8,.2,1); }
 @keyframes ops-modal-in { from { opacity: 0; transform: translate(-50%, -46%) scale(.96); } }
@@ -387,12 +389,12 @@ kbd { display: inline-block; min-width: 18px; padding: 1px 5px; border: 1px soli
 .ops-mini-stepper-step:focus-visible { outline: 2px solid var(--ember); outline-offset: 1px; }
 .ops-mini-stepper-dot { display: inline-grid; flex: none; place-items: center; width: 16px; height: 16px; box-sizing: border-box; border: 1px solid var(--line-strong); border-radius: 999px; color: var(--dim); }
 .ops-mini-stepper-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ops-mini-stepper-note { flex: none; color: var(--dim); font-size: 10px; font-weight: 400; }
+.ops-mini-stepper-note { flex: none; color: var(--dim); font-size: 11px; font-weight: 400; }
 .ops-mini-stepper-steps li[data-state="done"] .ops-mini-stepper-step { color: var(--muted); }
 .ops-mini-stepper-steps li[data-state="done"] .ops-mini-stepper-dot { border-color: var(--success); background: var(--success-soft); color: var(--success); }
 .ops-mini-stepper-steps li[data-state="current"] .ops-mini-stepper-step { color: var(--ember); font-weight: 600; }
 .ops-mini-stepper-steps li[data-state="current"] .ops-mini-stepper-dot { border-color: var(--ember); background: var(--ember); box-shadow: 0 0 0 3px var(--ember-soft); }
-.ops-mini-stepper-hint { margin: 2px 0 0; color: var(--dim); font-size: 10px; line-height: 1.4; }
+.ops-mini-stepper-hint { margin: 2px 0 0; color: var(--dim); font-size: 11px; line-height: 1.4; }
 .ops-mini-stepper-tip { display: grid; gap: 2px; max-width: 220px; }
 .ops-mini-stepper-tip strong { font-weight: 600; }
 .ops-mini-stepper-tip span { color: var(--muted); }
@@ -401,12 +403,13 @@ kbd { display: inline-block; min-width: 18px; padding: 1px 5px; border: 1px soli
 /* ───────── Phone: modals become bottom sheets, right drawers fill the screen (Figma 07 Responsive) ───────── */
 @media (max-width: 767px) {
   .ops-dialog { top: auto; left: 0; right: 0; bottom: 0; width: 100vw; max-height: 92dvh; border-width: 1px 0 0; border-radius: 16px 16px 0 0; transform: none; animation: ops-slide-up 240ms cubic-bezier(.2,.8,.2,1); }
+  .ops-dialog[data-size] { width: 100vw; } /* the sheet spans the phone whatever the desktop size */
   .ops-dialog[data-size="xl"] { height: 92dvh; }
   .ops-dialog::before { content: ""; position: absolute; left: 50%; top: 8px; width: 40px; height: 4px; border-radius: 2px; background: var(--line-strong); transform: translateX(-50%); }
   .ops-dialog .ops-dialog-head { padding-top: 22px; }
   .ops-drawer[data-side="right"], .ops-drawer[data-side="left"] { width: 100vw; }
-  .ops-dialog-foot { flex-wrap: nowrap; }
-  .ops-dialog-foot > * { flex: 1 1 0; }
+  .ops-dialog-foot { flex-wrap: nowrap; border-radius: 0; }
+  .ops-dialog-foot > * { flex: 1 1 auto; font-size: 14px; }
 }
 
 /* ───────── Sidebar pending-work badge (Admin: Duyệt kịch bản · Hỗ trợ & audit) ───────── */

@@ -245,7 +245,7 @@ test.describe("snapshot", () => {
       currentDraftId: IDS.draft2,
     });
     await setup(page, mock);
-    await page.goto(base);
+    await page.goto(`${base}?tab=content`);
     await page.getByRole("button", { name: "Tạo phiên bản mới" }).first().click();
     await expect(page.getByLabel("Bản nháp", { exact: true })).toHaveValue(IDS.draft2);
     await expect(page.getByLabel("Bản nháp", { exact: true }).getByRole("option")).toHaveCount(2);
@@ -259,7 +259,7 @@ test.describe("snapshot", () => {
   test("a scenario without drafts points to the editor instead of asking for an id", async ({ page }) => {
     const mock = newMock({ drafts: [], currentDraftId: null });
     await setup(page, mock);
-    await page.goto(base);
+    await page.goto(`${base}?tab=content`);
     await page.getByRole("button", { name: "Tạo phiên bản mới" }).first().click();
     await expect(page.getByText("Kịch bản này chưa có bản nháp")).toBeVisible();
     await expect(page.getByRole("link", { name: "Mở trình soạn để tạo bản nháp" })).toBeVisible();
@@ -297,10 +297,10 @@ test.describe("package build and technical readiness", () => {
     // The platform is a select with Android only and preselected (the BE serves no other target by default).
     await expect(page.getByLabel("Nền tảng", { exact: true })).toHaveValue("Android");
     await expect(page.getByLabel("Nền tảng", { exact: true }).getByRole("option")).toHaveCount(1);
-    await page.getByRole("button", { name: "Dựng gói 3D", exact: true }).click();
+    await page.getByRole("button", { name: "Dựng gói Android", exact: true }).click();
     await expect(page.getByText("Đã gửi yêu cầu dựng gói")).toBeVisible();
     expect(mock.buildCalls[0].body).toEqual({ kind: "ReleasePackage", buildTarget: "Android" });
-    await expect(page.getByText("Đang chờ kết quả")).toBeVisible();
+    await expect(page.getByText(/^(Đang chờ kết quả|Chưa nhận được kết quả dựng gói)$/)).toBeVisible();
     await expect(page.locator("[data-gate=technical]")).toContainText("Đang dựng");
     await expect(page.getByText("Gói đã dựng xong", { exact: true })).toBeVisible({ timeout: 20_000 });
     await expect(page.locator("[data-gate=technical]")).toContainText("Dựng xong, chờ kiểm tra");
@@ -318,7 +318,7 @@ test.describe("package build and technical readiness", () => {
     await page.goto(`${base}?tab=build`);
     await expect(page.getByRole("status").filter({ hasText: "Gói phát hành: Đang chờ máy dựng" })).toBeVisible();
     // No second build can be started while one is queued or running (the BE runs one job per revision at a time).
-    await expect(page.getByRole("button", { name: "Dựng gói 3D", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Dựng gói Android", exact: true })).toHaveCount(0);
     await expect(page.getByLabel("Loại gói")).toHaveCount(0);
     // The job being watched says so; it is not a button that does nothing.
     await expect(page.getByRole("button", { name: "Đang xem" })).toHaveCount(0);
@@ -334,7 +334,7 @@ test.describe("package build and technical readiness", () => {
     await expect(page.getByRole("status").filter({ hasText: "Gói phát hành đã dựng xong" })).toBeVisible();
     await expect(page.getByLabel("Loại gói")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Chơi thử 2D" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Dựng gói 3D" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Dựng gói Android" })).toHaveCount(0);
   });
 
   test("a failed Release build offers the failed job and \"Chạy lại job\", not a new build of the same input", async ({ page }) => {
@@ -395,16 +395,16 @@ test.describe("package build and technical readiness", () => {
     await journey.getByRole("button", { name: "Xem tiến trình" }).click();
     await expect(page.locator("#ver-job-monitor")).toBeInViewport();
     await page.evaluate(() => window.scrollTo(0, 0));
-    await journey.getByRole("button", { name: "Mở Chạy thử" }).click();
-    await expect(page).toHaveURL(/tab=playtest/);
-    await expect(page.getByRole("heading", { name: "Chạy thử trên điện thoại" })).toBeInViewport();
+    await page.getByRole("tab", { name: "Chơi thử" }).click();
+    await expect(page).toHaveURL(/tab=preview/);
+    await expect(page.getByRole("heading", { name: "Chơi thử 2D" })).toBeInViewport();
   });
 
   test("failed package build retries with the same Idempotency-Key", async ({ page }) => {
     const mock = newMock({ buildResponses: [0, 202] });
     await setup(page, mock);
     await page.goto(`${base}?tab=build`);
-    await page.getByRole("button", { name: "Dựng gói 3D", exact: true }).click();
+    await page.getByRole("button", { name: "Dựng gói Android", exact: true }).click();
     await expect(page.getByText("Bấm thử lại an toàn")).toBeVisible();
     await page.getByRole("button", { name: "Thử lại", exact: true }).click();
     await expect(page.getByText("Đã gửi yêu cầu dựng gói")).toBeVisible();
@@ -517,7 +517,7 @@ test.describe("review and release", () => {
     await expect(page.getByTestId("review-reason")).toHaveText("Rubric thiếu tiêu chí thời gian");
     await expect(page.getByRole("button", { name: "Gửi thẩm định", exact: true })).toBeDisabled();
     // The version history lives on the overview tab.
-    await page.getByRole("tab", { name: "Tổng quan" }).click();
+    await page.getByRole("tab", { name: "Lịch sử" }).click();
     await expect(page.getByLabel("Lịch sử phiên bản").getByText("Chưa đạt thẩm định")).toBeVisible();
   });
 
@@ -615,7 +615,7 @@ test.describe("access and deep links", () => {
   test("deep link opens the chosen version and tab; ?next= accepts the versions route only for organization roles", async ({ page }) => {
     await setup(page, newMock());
     await page.goto(`${base}?version=${IDS.version}&tab=review`);
-    await expect(page.getByRole("tab", { name: "Gửi thẩm định" })).toHaveAttribute("data-state", "active");
+    await expect(page.getByRole("tab", { name: "Thẩm định" })).toHaveAttribute("data-state", "active");
     await page.getByRole("tab", { name: "Phát hành" }).click();
     await expect(page).toHaveURL(/tab=release/);
     await page.reload();
@@ -650,7 +650,7 @@ for (const theme of ["dark", "light"] as const) {
       await page.addInitScript((value) => localStorage.setItem("fire3d-ops-theme", value), theme);
       await setup(page, mock);
       await page.setViewportSize({ width, height: width === 1440 ? 900 : 700 });
-      for (const tab of ["content", "build", "readiness", "review", "release"]) {
+      for (const tab of ["preview", "content", "build", "readiness", "review", "release"]) {
         await page.goto(`${base}?tab=${tab}`);
         await expect(page.getByRole("tab", { name: /./ }).first()).toBeVisible();
         await expect(page.locator(".ops-theme")).toHaveAttribute("data-resolved-theme", theme);
@@ -667,12 +667,76 @@ test.describe("saved 2D preview",()=>{
     await setup(page, newMock({}));
     const url = base + "?tab=preview&version=" + IDS.version;
     await page.goto(url);
-    await expect(page.getByRole("button", { name: "Chơi ngay 2D" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Chơi thử 2D" })).toBeVisible();
     await page.reload();
-    await expect(page.getByRole("heading", { name: "Thử 2D trên web · v1" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Phiên bản: v1" })).toBeVisible();
     await page.goto(url.replace("building-1", "building-2"));
     await expect(page.getByText("Phiên bản không thuộc kịch bản hoặc công trình này")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Chơi ngay 2D" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Chơi ngay" })).toHaveCount(0);
+  });
+
+  test("the first tab shows the verified floor plan; its storeys, zoom and play button work and nothing is written", async ({ page }) => {
+    const mock = newMock({ release: { status: "Published" } });
+    await setup(page, mock);
+    const matrix = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+    const room = [{ ifcGlobalId: "floor", outer: [[0, 0], [12, 0], [12, 8], [0, 8]], holes: [] }];
+    const walls = [[[0, 0], [12, 0], [12, 0.2], [0, 0.2]], [[6, 0], [6.2, 0], [6.2, 5], [6, 5]]].map((outer, i) => ({ ifcGlobalId: `wall-${i}`, outer, holes: [] }));
+    const body = JSON.stringify({ schema: "fet3d.map2d/1", sourceSha256: HASH, revisionId: IDS.revision, units: "m", axis: "Y-up", coordinateTransform: matrix, issues: [],
+      stairs: [{ ifcGlobalId: "stair", from: { floorId: "L1", position: [10, 6] }, to: { floorId: "L2", position: [10, 6] } }],
+      floors: [0, 3].map((elevation, i) => ({ id: `L${i + 1}`, elevation, transform: matrix, doors: [], obstacles: walls, walkable: room })) });
+    const place = (floorId: string, x: number, z: number) => ({ floorId, position: { x, y: 0, z } });
+    const stateSnapshot = { schemaVersion: "fet3d.editor/1", geometry: { artifactId: IDS.artifact, sha256Hash: HASH }, objects: [
+      { kind: "Spawn", placement: place("L2", 3, 3) }, { kind: "Hazard", capability: { id: "hazard.fire" }, placement: place("L2", 8, 3) }, { kind: "Goal", placement: place("L1", 2, 6) },
+    ] };
+    await page.route("**/api/buildings/building-1", (route) => route.fulfill({ json: { id: "building-1", name: "Chung cư mẫu" } }));
+    await page.route(`**/api/scenario-versions/${IDS.version}`, (route) => route.fulfill({ json: { ...versionBase, ...versionExtra, stateSnapshot } }));
+    await page.route(`**/api/scenario-versions/${IDS.version}/web-preview`, (route) => route.fulfill({ json: { scenarioVersionId: IDS.version, scenarioHash: HASH, revisionId: IDS.revision, sourceSha256: HASH, geometryArtifactId: IDS.artifact, geometrySha256: HASH, attemptId: "att", mapArtifactId: "map", mapSha256: createHash("sha256").update(body).digest("hex"), sizeBytes: Buffer.byteLength(body), url: "https://fixture.test/plan" } }));
+    let downloads = 0;
+    await page.route("https://fixture.test/plan", (route) => { downloads += 1; return route.fulfill({ headers: { "access-control-allow-origin": "*" }, body }); });
+    const writes: string[] = [];
+    page.on("request", (request) => { if (request.method() !== "GET" && request.url().includes("/api/")) writes.push(request.url()); });
+
+    await page.goto(base);
+    await expect(page.getByRole("tab", { name: "Chơi thử" })).toHaveAttribute("data-state", "active");
+    await expect(page.getByRole("link", { name: "Chung cư mẫu" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Đang phát hành: v1" })).toBeVisible();
+    await expect(page.getByText("Mặt bằng sẵn sàng")).toBeVisible();
+    // It opens on the storey of the fire. The exit is on L1, so L1 is the ground floor and L2 is "Tầng 1".
+    const plan = page.getByTestId("floor-plan");
+    await expect(plan.getByRole("img", { name: "Mặt bằng Tầng 1" })).toBeVisible();
+    await expect(plan.getByRole("img", { name: "Điểm xuất phát" })).toBeVisible();
+    await expect(plan.getByRole("img", { name: "Nguồn cháy" })).toBeVisible();
+    await expect(plan.getByRole("img", { name: "Cầu thang xuống" })).toBeVisible();
+    const drawn = () => plan.locator("g").first().evaluate((node) => (node as SVGGElement).getBoundingClientRect().width);
+    const before = await drawn();
+    await plan.getByRole("button", { name: "Phóng to" }).click();
+    expect(await drawn()).toBeGreaterThan(before * 1.4);
+    await plan.getByRole("button", { name: "Tầng: Tầng 1" }).click();
+    await page.getByRole("menuitem", { name: "Tầng trệt" }).click();
+    await expect(plan.getByRole("img", { name: "Lối thoát" })).toBeVisible();
+    expect(Math.abs(await drawn() - before)).toBeLessThan(2); // another storey starts at full view
+
+    await page.getByRole("button", { name: "Chơi ngay" }).click();
+    await expect(page.getByLabel("Mặt bằng chơi thử 2D")).toBeFocused();
+    expect(downloads).toBe(1); // the map the page already checked is played, not downloaded again
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Dựng gói 3D" }).click(); // opens the step, starts nothing
+    await expect(page).toHaveURL(/tab=build/);
+    expect(writes).toEqual([]);
+  });
+
+  test("a version without a map says why, keeps a way forward and offers no play button", async ({ page }) => {
+    await setup(page, newMock({}));
+    let ready = false;
+    await page.route(`**/api/scenario-versions/${IDS.version}/web-preview`, (route) => { if (!ready) return route.fulfill({ status: 409, json: { code: "FLOOR_MAP_NOT_AVAILABLE", errors: { floorMap: ["older worker"] } } }); return route.fulfill({ status: 404 }); });
+    await page.goto(base);
+    await expect(page.getByRole("alert").filter({ hasText: "chưa có mặt bằng 2D" })).toBeVisible();
+    await expect(page.getByText("Chưa có mặt bằng 2D để xem trước.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Chơi ngay" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Nhờ hỗ trợ" })).toBeVisible();
+    ready = true;
+    await page.getByRole("button", { name: "Thử lại" }).click();
+    await expect(page.getByRole("alert").filter({ hasText: "Không tìm thấy phiên bản" })).toBeVisible();
   });
   test("old IFC without a map explains recovery without rebuilding Android", async ({ page }) => {
     const mock = newMock({ jobList: [job("Succeeded")], jobSequence: ["Succeeded"] });

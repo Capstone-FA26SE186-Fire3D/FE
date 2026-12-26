@@ -1,13 +1,13 @@
 "use client";
 
 import { RotateCcw, TriangleAlert } from "lucide-react";
-import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
+import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useTheme } from "@/features/theme/theme-scope";
 
-import { EditorSceneController, isWebGLAvailable, ModelLoadError, type MarkerInput, type MarkerRef, type ModelInfo, type Point3, type SceneTool, type TransformPhase, type TransformResult, type WallHit } from "./scene-controller";
+import { EditorSceneController, isWebGLAvailable, ModelLoadError, type MarkerInput, type MarkerRef, type ModelInfo, type Point3, type SceneTool, type SceneView, type TransformPhase, type TransformResult, type WallHit } from "./scene-controller";
 import type { FloorInfo } from "./preview-model";
 
 export type ModelRequest = {
@@ -36,11 +36,14 @@ export type ViewportHandle = {
   /** The closest wall within `reach` metres of a GLB point, or null (also while no model is shown). */
   nearestWall: (point: Point3, reach?: number) => WallHit | null;
   zoomBy: (factor: number) => void;
-  setCameraLocked: (locked: boolean) => void;
 };
+
+/** Round symbol that floats above a marker and points at it. `key` is `kind:index`. */
+export type MarkerBadge = { key: string; icon: ReactNode; selected: boolean; tone?: string; locked?: boolean };
 
 export type ViewportProps = {
   ref?: Ref<ViewportHandle>;
+  badges?: MarkerBadge[];
   markers: MarkerInput[];
   selection: MarkerRef | null;
   tool: SceneTool;
@@ -52,6 +55,10 @@ export type ViewportProps = {
   /** Known floors independent of the model (optional; the model request also carries them). */
   floors?: FloorInfo[];
   showModel: boolean;
+  seeThrough?: boolean;
+  cameraLocked?: boolean;
+  /** Straight down on the open storey ("2d") or the free view ("3d", default). */
+  view?: SceneView;
   layerVisibility: Record<string, boolean>;
   onSelect: (selection: MarkerRef | null) => void;
   onPlace: (kind: string, point: Point3, normal?: Point3) => void;
@@ -60,29 +67,39 @@ export type ViewportProps = {
   onModelStatus: (status: ModelStatus) => void;
   /** Called when the signed URL was rejected or had expired: the owner fetches a new one (changes `model.key`). */
   onUrlExpired: () => void;
-  /** Screen position of the selected marker after each frame (null when none/off screen); drives the contextual toolbar. */
-  onSelectionScreen?: (position: { x: number; y: number } | null) => void;
 };
 
 const EXPIRED_STATUSES = new Set([400, 401, 403, 404, 410]);
 
+function placeBadges(layer: HTMLDivElement | null, controller: EditorSceneController | null) {
+  if (!layer?.childElementCount || !controller) return;
+  const anchors = controller.badgeAnchors();
+  for (const badge of layer.children as HTMLCollectionOf<HTMLElement>) {
+    const anchor = anchors.get(badge.dataset.key ?? "");
+    badge.style.visibility = anchor ? "visible" : "hidden";
+    if (anchor) badge.style.transform = `translate(${anchor.x}px, ${anchor.y}px)`;
+    badge.toggleAttribute("data-front", Boolean(anchor && anchor.turn !== null));
+    badge.style.setProperty("--turn", `${anchor?.turn ?? 0}deg`);
+  }
+}
+
 /** The only React component that owns a WebGL context. Loaded with next/dynamic (ssr: false). */
-export default function EditorViewport({ ref, markers, selection, tool, placeKind, gizmoEnabled, model, activeFloor, floors, showModel, layerVisibility, onSelect, onPlace, onTransform, onModelPick, onModelStatus, onUrlExpired, onSelectionScreen }: ViewportProps) {
+export default function EditorViewport({ ref, badges = [], markers, selection, tool, placeKind, gizmoEnabled, model, activeFloor, floors, showModel, seeThrough = false, cameraLocked = false, view = "3d", layerVisibility, onSelect, onPlace, onTransform, onModelPick, onModelStatus, onUrlExpired }: ViewportProps) {
   const { resolved } = useTheme();
   const hostRef = useRef<HTMLDivElement>(null);
   const controllerRef = useRef<EditorSceneController | null>(null);
-  const latest = useRef<Omit<ViewportProps, "ref">>({ markers, selection, tool, placeKind, gizmoEnabled, model, activeFloor, floors, showModel, layerVisibility, onSelect, onPlace, onTransform, onModelPick, onModelStatus, onUrlExpired, onSelectionScreen });
+  const latest = useRef<Omit<ViewportProps, "ref">>({ markers, selection, tool, placeKind, gizmoEnabled, model, activeFloor, floors, showModel, view, layerVisibility, onSelect, onPlace, onTransform, onModelPick, onModelStatus, onUrlExpired });
   const themeRef = useRef(resolved);
   const [remount, setRemount] = useState(0);
   const [lost, setLost] = useState(false);
   const [unsupported, setUnsupported] = useState(false);
   const [status, setStatus] = useState<ModelStatus>({ phase: "none" });
   const autoRefreshes = useRef(0);
-  const lastScreen = useRef<{ x: number; y: number } | null>(null);
+  const badgeLayer = useRef<HTMLDivElement>(null);
   const MAX_AUTO_REFRESH = 2;
 
   useEffect(() => {
-    latest.current = { markers, selection, tool, placeKind, gizmoEnabled, model, activeFloor, floors, showModel, layerVisibility, onSelect, onPlace, onTransform, onModelPick, onModelStatus, onUrlExpired, onSelectionScreen };
+    latest.current = { markers, selection, tool, placeKind, gizmoEnabled, model, activeFloor, floors, showModel, view, layerVisibility, onSelect, onPlace, onTransform, onModelPick, onModelStatus, onUrlExpired };
     themeRef.current = resolved;
   });
 
@@ -92,7 +109,6 @@ export default function EditorViewport({ ref, markers, selection, tool, placeKin
     viewCentre: () => controllerRef.current?.viewCentre() ?? { x: 0, y: 0, z: 0 },
     nearestWall: (point, reach) => controllerRef.current?.nearestWall(point, reach) ?? null,
     zoomBy: (factor) => controllerRef.current?.zoomBy(factor),
-    setCameraLocked: (locked) => controllerRef.current?.setCameraLocked(locked),
   }), []);
 
   const publishStatus = (next: ModelStatus) => {
@@ -119,18 +135,12 @@ export default function EditorViewport({ ref, markers, selection, tool, placeKin
       onContextLost: () => setLost(true),
       onContextRestored: () => setLost(false),
       onFrame: () => {
-        const report = latest.current.onSelectionScreen;
-        if (!report) return;
-        const next = controllerRef.current?.selectionScreen() ?? null;
-        const before = lastScreen.current;
-        if (before?.x === next?.x && before?.y === next?.y) return;
-        lastScreen.current = next;
-        report(next);
+        placeBadges(badgeLayer.current, controllerRef.current);
       },
     }, themeRef.current);
     controllerRef.current = controller;
     const p = latest.current;
-    controller.setInputs({ markers: p.markers, selection: p.selection, tool: p.gizmoEnabled || p.tool === "select" || p.tool === "place" ? p.tool : "select", placeKind: p.placeKind, allowGrab: p.gizmoEnabled });
+    controller.setInputs({ markers: p.markers, selection: p.selection, tool: p.gizmoEnabled || p.tool === "select" || p.tool === "place" ? p.tool : "select", placeKind: p.placeKind, allowGrab: p.gizmoEnabled || p.view === "2d" });
     return () => {
       controller.dispose();
       if (controllerRef.current === controller) controllerRef.current = null;
@@ -141,12 +151,18 @@ export default function EditorViewport({ ref, markers, selection, tool, placeKin
 
   useEffect(() => {
     const effective = gizmoEnabled || tool === "select" || tool === "place" ? tool : "select";
-    controllerRef.current?.setInputs({ markers, selection, tool: effective, placeKind, allowGrab: gizmoEnabled });
-  }, [markers, selection, tool, placeKind, gizmoEnabled, remount]);
+    controllerRef.current?.setInputs({ markers, selection, tool: effective, placeKind, allowGrab: gizmoEnabled || view === "2d" });
+  }, [markers, selection, tool, placeKind, gizmoEnabled, view, remount]);
+
+  // A badge that has just appeared is placed at once, even when nothing in the scene has to be redrawn.
+  useEffect(() => { placeBadges(badgeLayer.current, controllerRef.current); }, [badges]);
 
   useEffect(() => { if (floors) controllerRef.current?.setFloors(floors); }, [floors, remount]);
   useEffect(() => { controllerRef.current?.setFloor(activeFloor); }, [activeFloor, floors, remount, status.phase]);
   useEffect(() => { controllerRef.current?.setModelVisible(showModel); }, [showModel, remount, status.phase]);
+  useEffect(() => { controllerRef.current?.setSeeThrough(seeThrough); }, [seeThrough, remount]);
+  useEffect(() => { controllerRef.current?.setView(view); }, [view, remount]);
+  useEffect(() => { controllerRef.current?.setCameraLocked(cameraLocked); }, [cameraLocked, remount]);
   useEffect(() => {
     for (const [key, visible] of Object.entries(layerVisibility)) controllerRef.current?.setLayerVisible(key, visible);
   }, [layerVisibility, remount, status.phase]);
@@ -192,7 +208,10 @@ export default function EditorViewport({ ref, markers, selection, tool, placeKin
   }, [modelKey, remount]);
 
   return <div className="se-viewport" data-model-state={status.phase}>
-    <div ref={hostRef} className="se-canvas-host" role="application" aria-label="Khung nhìn 3D. Dùng chuột hoặc cảm ứng để xoay, kéo để di chuyển, cuộn để thu phóng; danh sách đối tượng bên cạnh là cách chọn bằng bàn phím." />
+    <div ref={hostRef} className="se-canvas-host" role="application" aria-label={view === "2d" ? "Mặt bằng 2D. Kéo nền để di chuyển, cuộn để thu phóng; danh sách đối tượng bên cạnh là cách chọn bằng bàn phím." : "Khung nhìn 3D. Dùng chuột hoặc cảm ứng để xoay, kéo để di chuyển, cuộn để thu phóng; danh sách đối tượng bên cạnh là cách chọn bằng bàn phím."} />
+    <div ref={badgeLayer} className="se-badges" data-view={view} aria-hidden="true">
+      {badges.map((badge) => <span key={badge.key} data-key={badge.key} className="se-badge" data-selected={badge.selected || undefined} data-tone={badge.tone} data-locked={badge.locked || undefined}><i>{badge.icon}</i></span>)}
+    </div>
     {status.phase === "loading" && <div className="se-overlay-chip" role="status"><Skeleton style={{ width: 14, height: 14, borderRadius: 999 }} /> Đang tải mô hình 3D{status.progress !== null ? ` ${Math.round(status.progress * 100)}%` : "…"}</div>}
     {status.phase === "error" && !lost && <div className="se-overlay-card" role="alert">
       <TriangleAlert size={20} aria-hidden="true" />

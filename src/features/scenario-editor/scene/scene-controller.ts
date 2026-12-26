@@ -6,8 +6,12 @@ import { TransformControls } from "three/examples/jsm/controls/TransformControls
 import { disposeObject3D } from "@/features/ifc-scan/dispose";
 
 import { interpretCoordinateTransform, type TransformInfo } from "./coordinate";
+import { equipmentSign, EquipmentModels, hasEquipmentModel } from "./equipment-models";
+import { fitModelDistance, ModelOpacity } from "./model-view";
 import { PALETTES, type ScenePalette } from "./palette";
+import { PLAN_ZOOM, PlanView } from "./plan-view";
 import { floorCeiling, parseLayers, type FloorInfo, type LayerInfo } from "./preview-model";
+import { SelectionOutline } from "./selection-outline";
 
 export type TransformPhase = "start" | "change" | "end";
 
@@ -32,6 +36,8 @@ export type MarkerInput = MarkerRef & {
   dormant?: boolean;
   /** Real size of the thing the app will draw here (metres), drawn unscaled next to the glyph. */
   shape?: MarkerShape;
+  /** Equipment: what it is, so its real model or sign is drawn instead of the plain symbol. */
+  capabilityId?: string;
 };
 
 /**
@@ -45,6 +51,9 @@ export type MarkerShape = { mount: "wall" | "ceiling" | "stand"; width: number; 
 export type WallHit = { point: Point3; normal: Point3; distance: number };
 
 export type SceneTool = "select" | "move" | "rotate" | "place";
+
+/** "2d" looks straight down at one storey, "3d" is the free view. Both show and change the same objects. */
+export type SceneView = "2d" | "3d";
 
 /** `turned`: the move also set the facing (a wall item dragged onto a wall), so the caller stores the quaternion too. */
 export type TransformResult = { position: Point3; yawDegrees: number; quaternion: Quaternion4; turned?: boolean };
@@ -86,6 +95,12 @@ export type DebugStats = { renders: number; geometries: number; textures: number
 const DEG = Math.PI / 180;
 const markerKey = (ref: MarkerRef) => `${ref.kind}:${ref.index}`;
 const shapeKey = (shape: MarkerShape | undefined) => (shape ? `${shape.mount}:${shape.width}:${shape.height}:${shape.depth}:${shape.lift}:${shape.front}` : "");
+/** How close (metres) a wall item must come to a wall on the plan to settle on it. */
+const WALL_SNAP = 0.4;
+/** Camera layer of the selected device, drawn a second time on top. */
+const SELECTED_LAYER = 1;
+/** Height of the top of the body above the placement point. */
+const shapeTop = (shape: MarkerShape) => (shape.mount === "wall" ? shape.lift + shape.height / 2 : shape.mount === "ceiling" ? 0 : shape.height);
 const round3 = (value: number) => Math.round(value * 1000) / 1000;
 const NO_CLIP = 1e7;
 
@@ -103,9 +118,16 @@ export class EditorSceneController {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(50, 1, 0.05, 2000);
+  private readonly plan = new PlanView();
+  private flat = false;
+  /** Where the 3D camera was when the 2D plan was opened. */
+  private savedView: { position: THREE.Vector3; target: THREE.Vector3 } | null = null;
   private readonly orbit: OrbitControls;
   private readonly transform: TransformControls;
   private readonly modelGroup = new THREE.Group();
+  private readonly modelOpacity = new ModelOpacity();
+  private seeThrough = false;
+  private cameraLocked = false;
   private readonly markerGroup = new THREE.Group();
   private readonly helperGroup = new THREE.Group();
   private readonly hemi = new THREE.HemisphereLight();
@@ -116,6 +138,8 @@ export class EditorSceneController {
   private readonly geometries: Record<string, THREE.BufferGeometry> = {};
   private readonly materials: Record<string, THREE.MeshStandardMaterial | THREE.MeshBasicMaterial> = {};
   private readonly markers = new Map<string, THREE.Group>();
+  private readonly equipment = new EquipmentModels(() => this.requestRender());
+  private readonly outline = new SelectionOutline();
   private palette: ScenePalette = PALETTES.dark;
   private inputs: SceneInputs = { markers: [], selection: null, tool: "select", placeKind: "", allowGrab: false };
   private readonly markerLayers = new Map<string, boolean>();
@@ -135,7 +159,7 @@ export class EditorSceneController {
   private readonly listeners: Array<() => void> = [];
 
   constructor(private readonly host: HTMLElement, private readonly callbacks: SceneCallbacks, theme: "light" | "dark") {
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, stencil: true, powerPreference: "high-performance" });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.localClippingEnabled = true;
@@ -148,6 +172,7 @@ export class EditorSceneController {
     canvas.setAttribute("aria-label", "Khung nhìn 3D của kịch bản");
     host.append(canvas);
 
+    [this.hemi, this.sun].forEach((light) => light.layers.enable(SELECTED_LAYER));
     this.scene.add(this.hemi, this.sun, this.modelGroup, this.markerGroup, this.helperGroup);
     this.sun.position.set(16, 24, 14);
     this.modelGroup.matrixAutoUpdate = false;
@@ -157,6 +182,8 @@ export class EditorSceneController {
     this.orbit.enableDamping = false; // damping would need a render loop; the viewport renders only on change
     this.orbit.screenSpacePanning = true;
     this.orbit.maxPolarAngle = Math.PI * 0.495;
+    this.orbit.minZoom = PLAN_ZOOM.min; // zoom is used by the 2D plan only
+    this.orbit.maxZoom = PLAN_ZOOM.max;
     this.orbit.listenToKeyEvents(canvas);
     this.orbit.addEventListener("change", this.onCameraChange);
 
@@ -232,6 +259,9 @@ export class EditorSceneController {
     this.markerGroup.clear();
     this.helperGroup.clear();
     this.grid?.dispose();
+    this.equipment.dispose();
+    this.plan.dispose();
+    this.outline.dispose();
     Object.values(this.geometries).forEach((geometry) => geometry.dispose());
     Object.values(this.materials).forEach((material) => material.dispose());
     const memory = this.renderer.info.memory;
@@ -249,6 +279,7 @@ export class EditorSceneController {
   }
 
   private disposeModel() {
+    this.modelOpacity.clear();
     this.modelGroup.traverse((object) => {
       if (!(object instanceof THREE.Mesh)) return;
       const materials = Array.isArray(object.material) ? object.material : [object.material];
@@ -275,8 +306,27 @@ export class EditorSceneController {
     const { clientWidth, clientHeight } = this.host;
     if (!clientWidth || !clientHeight) return;
     this.renders += 1;
-    this.renderer.render(this.scene, this.camera);
+    if (this.flat) this.plan.render(this.renderer, this.scene, this.modelGroup, this.helperGroup, [this.markerGroup, this.transform.getHelper()]);
+    else {
+      this.renderer.render(this.scene, this.camera);
+      this.renderSelectedModel();
+    }
     this.callbacks.onFrame?.();
+  }
+
+  /** Draws the selected device once more over the picture: a wall between it and the camera must not hide what is being placed. */
+  private renderSelectedModel() {
+    const selected = this.inputs.selection ? this.markers.get(markerKey(this.inputs.selection)) : undefined;
+    if (!selected?.visible || !selected.userData.model) return;
+    const { background } = this.scene;
+    this.scene.background = null; // a background would be painted over the first picture
+    this.renderer.autoClear = false;
+    this.renderer.clearDepth();
+    this.camera.layers.set(SELECTED_LAYER);
+    this.renderer.render(this.scene, this.camera);
+    this.camera.layers.set(0);
+    this.renderer.autoClear = true;
+    this.scene.background = background;
   }
 
   private resize() {
@@ -284,6 +334,8 @@ export class EditorSceneController {
     const { clientWidth, clientHeight } = this.host;
     if (!clientWidth || !clientHeight) return;
     this.renderer.setSize(clientWidth, clientHeight, false);
+    this.outline.setViewport(clientWidth, clientHeight);
+    this.plan.resize(clientWidth, clientHeight);
     this.camera.aspect = clientWidth / clientHeight;
     this.camera.updateProjectionMatrix();
     this.requestRender();
@@ -298,6 +350,8 @@ export class EditorSceneController {
     this.hemi.intensity = p.hemiIntensity;
     this.sun.color.set(p.sun);
     this.sun.intensity = p.sunIntensity;
+    this.outline.setColor(p.outline);
+    this.plan.setPalette(p);
     this.rebuildMaterials();
     this.rebuildGrid();
     this.applyInputs();
@@ -369,6 +423,7 @@ export class EditorSceneController {
       triangles += (geometry.index ? geometry.index.count : geometry.getAttribute("position")?.count ?? 0) / 3;
       const materials = Array.isArray(object.material) ? object.material : [object.material];
       for (const material of materials as THREE.Material[]) {
+        this.modelOpacity.register(material);
         material.clippingPlanes = [this.clipPlane];
         material.needsUpdate = true;
       }
@@ -384,7 +439,8 @@ export class EditorSceneController {
     const floorsOutsideModel = elevations.length > 0 && elevations.every((value) => value < this.bounds.min.y - 1 || value > this.bounds.max.y + 1);
     this.modelLoaded = true;
     this.rebuildGrid();
-    this.resetCamera();
+    if (this.seeThrough) this.modelOpacity.setSeeThrough(true);
+    this.resetCamera(true);
     this.applyFloor();
     this.updateMarkerScale();
     this.requestRender();
@@ -422,6 +478,7 @@ export class EditorSceneController {
     this.clipPlane.constant = ceiling === null ? NO_CLIP : ceiling - 0.02;
     this.floorOffsetY = usable ? (floor?.elevation ?? this.bounds.min.y) : this.bounds.min.y;
     if (this.grid) this.grid.position.y = this.floorOffsetY + 0.01;
+    this.plan.setFloor(this.floorOffsetY);
   }
 
   setLayerVisible(key: string, visible: boolean) {
@@ -439,16 +496,62 @@ export class EditorSceneController {
     this.requestRender();
   }
 
-  resetCamera() {
+  setSeeThrough(enabled: boolean) {
+    if (this.seeThrough === enabled) return;
+    this.seeThrough = enabled;
+    this.modelOpacity.setSeeThrough(enabled);
+    this.requestRender();
+  }
+
+  /** The camera in use. */
+  private get eye(): THREE.Camera { return this.flat ? this.plan.camera : this.camera; }
+
+  setView(view: SceneView) {
+    const flat = view === "2d";
+    if (this.flat === flat) return;
+    if (flat) this.savedView = { position: this.camera.position.clone(), target: this.orbit.target.clone() };
+    this.flat = flat;
+    this.orbit.object = this.eye;
+    this.transform.camera = this.eye;
+    this.orbit.enableRotate = !flat;
+    this.orbit.zoomToCursor = flat;
+    this.orbit.mouseButtons.LEFT = flat ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
+    this.orbit.touches.ONE = flat ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE;
+    if (flat) this.fitPlan();
+    else if (this.savedView) {
+      this.orbit.target.copy(this.savedView.target);
+      this.camera.position.copy(this.savedView.position);
+      this.orbit.update();
+      this.updateMarkerScale();
+    } else this.resetCamera(true);
+    this.applyInputs();
+    this.requestRender();
+  }
+
+  private fitPlan() {
+    const centre = this.bounds.getCenter(new THREE.Vector3()).setY(this.floorOffsetY);
+    this.orbit.target.copy(centre);
+    this.plan.lookDown(centre, this.bounds);
+    this.plan.fit(this.bounds, this.host.clientWidth || 800, this.host.clientHeight || 600);
+    this.orbit.update();
+  }
+
+  resetCamera(initial = false) {
+    if (this.flat) {
+      if (initial) this.savedView = null; // it framed another model; the next switch to 3D frames this one
+      this.fitPlan();
+      this.rebuildGrid();
+      this.requestRender();
+      return;
+    }
     const center = this.bounds.getCenter(new THREE.Vector3());
-    const size = this.bounds.getSize(new THREE.Vector3());
-    const radius = Math.max(size.length() / 2, 5);
-    // Fit the bounding sphere into the narrower of the vertical/horizontal field of view.
-    const vFov = THREE.MathUtils.degToRad(this.camera.fov);
-    const hFov = 2 * Math.atan(Math.tan(vFov / 2) * this.camera.aspect);
-    const distance = (radius / Math.sin(Math.min(vFov, hFov) / 2)) * 1.05;
+    // Fit should recenter after a pan without undoing the user's chosen inspection angle.
+    const axis = initial ? new THREE.Vector3(0.55, 0.85, 0.75).normalize() : this.camera.getWorldDirection(new THREE.Vector3()).negate();
+    this.camera.position.copy(center).add(axis);
+    this.camera.lookAt(center);
+    const distance = fitModelDistance(this.camera, this.bounds);
     this.orbit.target.copy(center);
-    this.camera.position.copy(center).add(new THREE.Vector3(0.55, 0.85, 0.75).normalize().multiplyScalar(distance));
+    this.camera.position.copy(center).addScaledVector(axis, distance);
     this.camera.near = Math.max(distance / 1000, 0.05);
     this.camera.far = Math.max(distance * 30, 200);
     this.camera.updateProjectionMatrix();
@@ -459,6 +562,11 @@ export class EditorSceneController {
 
   /** Moves the camera towards (factor < 1) or away from (> 1) the orbit target. Client-only view control. */
   zoomBy(factor: number) {
+    if (this.flat) {
+      this.plan.setZoom(this.plan.camera.zoom / factor);
+      this.requestRender();
+      return;
+    }
     const offset = this.camera.position.clone().sub(this.orbit.target);
     const distance = THREE.MathUtils.clamp(offset.length() * factor, 1.5, Math.max(this.camera.far * 0.5, 50));
     this.camera.position.copy(this.orbit.target).add(offset.setLength(distance));
@@ -468,25 +576,59 @@ export class EditorSceneController {
 
   /** Locking freezes orbit/pan/zoom so the view cannot move by accident while editing objects. */
   setCameraLocked(locked: boolean) {
-    this.orbit.enabled = !locked;
+    this.cameraLocked = locked;
+    this.orbit.enabled = !locked && !this.dragging && !this.grab;
   }
 
   /** Pixel position (inside the viewport) of the selected marker, or null when nothing is selected or it is off screen. */
   selectionScreen(): { x: number; y: number } | null {
     const marker = this.inputs.selection ? this.markers.get(markerKey(this.inputs.selection)) : undefined;
     if (!marker) return null;
-    const point = marker.getWorldPosition(new THREE.Vector3()).project(this.camera);
+    const point = marker.getWorldPosition(new THREE.Vector3()).project(this.eye);
     if (point.z > 1 || Math.abs(point.x) > 1.05 || Math.abs(point.y) > 1.05) return null;
     return { x: Math.round((point.x * 0.5 + 0.5) * this.host.clientWidth), y: Math.round((-point.y * 0.5 + 0.5) * this.host.clientHeight) };
+  }
+
+  /** Where the badge of each marker points: the pixel above the middle of its top. Off-screen and hidden markers are left out. */
+  badgeAnchors(): Map<string, { x: number; y: number; turn: number | null }> {
+    const anchors = new Map<string, { x: number; y: number; turn: number | null }>();
+    for (const [key, marker] of this.markers) {
+      if (!marker.visible) continue;
+      const top = this.flat ? 0 : (marker.userData.top as number | null) ?? 1.1 * this.markerScale;
+      const point = marker.position.clone().setY(marker.position.y + top).project(this.eye);
+      if (point.z > 1 || Math.abs(point.x) > 1 || Math.abs(point.y) > 1) continue;
+      anchors.set(key, { x: (point.x * 0.5 + 0.5) * this.host.clientWidth, y: (-point.y * 0.5 + 0.5) * this.host.clientHeight, turn: this.flat ? this.frontOnPlan(marker) : null });
+    }
+    return anchors;
+  }
+
+  /** Clockwise degrees from "up" on the plan to where the object faces; null when it has no front. */
+  private frontOnPlan(marker: THREE.Group): number | null {
+    const person = marker.userData.variant === "Spawn" || marker.userData.variant === "spawn";
+    if (!person && !marker.userData.front) return null;
+    const front = new THREE.Vector3(0, 0, person ? 1 : -1).applyQuaternion(marker.quaternion); // equipment looks along -Z, the player along +Z
+    return Math.atan2(front.x, -front.z) / DEG;
   }
 
   focusSelection() {
     const marker = this.inputs.selection ? this.markers.get(markerKey(this.inputs.selection)) : undefined;
     if (!marker) return;
+    if (this.flat) {
+      const target = marker.position.clone().setY(this.floorOffsetY);
+      this.orbit.target.copy(target);
+      this.plan.lookDown(target, this.bounds);
+      this.plan.setZoom(Math.max(this.plan.camera.zoom, 70));
+      this.orbit.update();
+      this.requestRender();
+      return;
+    }
     const offset = this.camera.position.clone().sub(this.orbit.target);
-    const distance = Math.min(Math.max(offset.length(), 6), 14);
-    this.orbit.target.copy(marker.position);
-    this.camera.position.copy(marker.position).add(offset.setLength(distance));
+    // A real device is small: come close enough to recognize it.
+    const model = marker.userData.model as THREE.Object3D | undefined;
+    const box = model && new THREE.Box3().setFromObject(model);
+    const distance = box ? THREE.MathUtils.clamp(box.getSize(new THREE.Vector3()).length() * 5, 2.5, 12) : THREE.MathUtils.clamp(offset.length(), 6, 14);
+    this.orbit.target.copy(box ? box.getCenter(new THREE.Vector3()) : marker.position);
+    this.camera.position.copy(this.orbit.target).add(offset.setLength(distance));
     this.orbit.update();
     this.requestRender();
   }
@@ -520,8 +662,9 @@ export class EditorSceneController {
         existing.emissive.set(color);
         return;
       }
-      // Markers ignore depth so walls never hide them: placement would be guesswork otherwise.
-      this.materials[key] = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: emissive, transparent: opacity < 1, opacity, roughness: 0.6, metalness: 0.05, depthTest: false });
+      // The transparent pass follows opaque meshes. Keep glyphs in that pass at renderOrder 10
+      // even at full opacity so glass and see-through walls cannot wash out the markers.
+      this.materials[key] = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: emissive, transparent: true, opacity, roughness: 0.6, metalness: 0.05, depthTest: false });
     };
     make("spawn", p.spawn);
     make("fire", p.fire, 1, 0.5);
@@ -546,7 +689,7 @@ export class EditorSceneController {
     return (this.geometries[key] ??= create());
   }
 
-  private buildMarker(kind: string, variant: string, shape?: MarkerShape): THREE.Group {
+  private buildMarker({ kind, variant, shape, capabilityId }: MarkerInput): THREE.Group {
     const marker = new THREE.Group();
     // The glyph grows with the camera distance so it stays visible from afar; the true-size shape next to it never scales.
     const group = new THREE.Group();
@@ -577,6 +720,12 @@ export class EditorSceneController {
       mesh("blocked-slab", () => new THREE.BoxGeometry(0.9, 1.4, 0.12), "blocked", (m) => { m.position.y = 0.7; });
       mesh("blocked-bar-a", () => new THREE.BoxGeometry(1.15, 0.1, 0.16), "other", (m) => { m.position.y = 0.7; m.rotation.z = Math.PI / 4; });
       mesh("blocked-bar-b", () => new THREE.BoxGeometry(1.15, 0.1, 0.16), "other", (m) => { m.position.y = 0.7; m.rotation.z = -Math.PI / 4; });
+    } else if (variant === "Equipment" && equipmentSign(capabilityId)) {
+      const sign = new THREE.Sprite(this.equipment.sign(equipmentSign(capabilityId) as string));
+      sign.scale.set(0.9, 0.45, 1);
+      sign.position.y = 0.6;
+      sign.renderOrder = 10;
+      group.add(sign);
     } else if (variant === "Equipment") {
       mesh("equipment-box", () => new THREE.BoxGeometry(0.4, 0.55, 0.4), "equipment", (m) => { m.position.y = 0.32; });
       mesh("equipment-cap", () => new THREE.CylinderGeometry(0.08, 0.08, 0.12, 12), "other", (m) => { m.position.y = 0.66; });
@@ -596,8 +745,21 @@ export class EditorSceneController {
     ring.name = "selection-ring";
     ring.visible = false;
     if (shape) this.buildShape(marker, shape, mesh);
-    marker.userData = { kind, variant, shape: shapeKey(shape), mount: shape?.mount, glyph: group };
+    marker.userData = { kind, variant, capabilityId, shape: shapeKey(shape), mount: shape?.mount, front: shape?.front, glyph: group, top: shape ? shapeTop(shape) : null };
+    if (shape && hasEquipmentModel(capabilityId)) void this.showModel(marker, shape, capabilityId);
     return marker;
+  }
+
+  /** Swaps the plain symbol for the real model once it is loaded. The hidden symbol and body stay as the area to press. */
+  private async showModel(marker: THREE.Group, shape: MarkerShape, capabilityId: string) {
+    const model = await this.equipment.copy(capabilityId);
+    if (!model || this.disposed || marker.parent !== this.markerGroup) return;
+    marker.traverse((object) => { if (object instanceof THREE.Mesh && object.name !== "selection-ring") object.visible = false; });
+    model.position.y = shape.mount === "wall" ? shape.lift : 0;
+    marker.add(model);
+    marker.userData.model = model;
+    this.applyInputs();
+    this.requestRender();
   }
 
   /** The body at real size, a bright front plate with an arrow where the prefab has a front, and the plate that goes on the wall. */
@@ -615,7 +777,7 @@ export class EditorSceneController {
       const front = z - d / 2;
       mesh(`proxy-front-${key}`, () => new THREE.BoxGeometry(w, h, 0.012), "proxyFront", (m) => { m.position.set(0, y, front - 0.006); }, proxy);
       // A cone points along +Y; turned by -90° about X it points to -Z, the way the front looks.
-      mesh("proxy-arrow", () => new THREE.ConeGeometry(0.07, 0.22, 16), "proxyFront", (m) => { m.rotation.x = -Math.PI / 2; m.position.set(0, y, front - 0.16); }, proxy);
+      mesh("proxy-arrow", () => new THREE.ConeGeometry(0.07, 0.22, 16), "proxyFront", (m) => { m.rotation.x = -Math.PI / 2; m.position.set(0, y, front - 0.16); }, proxy).name = "front-arrow";
     }
   }
 
@@ -632,14 +794,14 @@ export class EditorSceneController {
       const key = markerKey(input);
       wanted.add(key);
       let marker = this.markers.get(key);
-      if (marker && (marker.userData.variant !== input.variant || marker.userData.shape !== shapeKey(input.shape))) {
+      if (marker && (marker.userData.variant !== input.variant || marker.userData.capabilityId !== input.capabilityId || marker.userData.shape !== shapeKey(input.shape))) {
         if (this.transform.object === marker) this.transform.detach();
         this.markerGroup.remove(marker);
         this.markers.delete(key);
         marker = undefined;
       }
       if (!marker) {
-        marker = this.buildMarker(input.kind, input.variant, input.shape);
+        marker = this.buildMarker(input);
         this.markers.set(key, marker);
         this.markerGroup.add(marker);
       }
@@ -652,8 +814,15 @@ export class EditorSceneController {
         else marker.rotation.set(0, (input.yawDegrees ?? 0) * DEG, 0);
       }
       marker.visible = this.markerLayers.get(input.layer) !== false;
+      (marker.userData.glyph as THREE.Group).visible = !this.flat; // the plan shows round symbols instead
       const ring = marker.getObjectByName("selection-ring");
-      if (ring) ring.visible = isSelected;
+      const model = marker.userData.model as THREE.Object3D | undefined;
+      if (ring) ring.visible = isSelected && !model;
+      if (model && isSelected) marker.userData.outline ??= this.outline.attach(model);
+      (marker.userData.outline as THREE.Object3D[] | undefined)?.forEach((part) => { part.visible = isSelected; });
+      model?.traverse((part) => { if (isSelected && part.renderOrder === 0) part.layers.enable(SELECTED_LAYER); else part.layers.disable(SELECTED_LAYER); });
+      const arrow = marker.getObjectByName("front-arrow");
+      if (arrow) arrow.visible = isSelected || !model;
       marker.userData.dormant = input.dormant ?? false;
       (marker.userData.glyph as THREE.Group).scale.setScalar(this.markerScale * (input.dormant ? 0.6 : 1));
     }
@@ -670,7 +839,7 @@ export class EditorSceneController {
       this.transform.setMode(tool === "rotate" ? "rotate" : "translate");
       this.transform.showX = tool !== "rotate";
       this.transform.showZ = tool !== "rotate";
-      this.transform.showY = true;
+      this.transform.showY = !this.flat || tool === "rotate";
     } else if (this.transform.object) {
       this.transform.detach();
     }
@@ -684,6 +853,7 @@ export class EditorSceneController {
   };
 
   private updateMarkerScale() {
+    if (this.flat) return;
     const distance = this.camera.position.distanceTo(this.orbit.target);
     const next = Math.max(1, distance / 16);
     if (Math.abs(next - this.markerScale) < 0.02) return;
@@ -695,7 +865,7 @@ export class EditorSceneController {
 
   private readonly onDraggingChanged = (event: { value: boolean }) => {
     this.dragging = event.value;
-    this.orbit.enabled = !event.value;
+    this.orbit.enabled = !this.cameraLocked && !event.value;
     const marker = this.transform.object as THREE.Group | undefined;
     if (!marker) return;
     this.callbacks.onTransform({ kind: marker.userData.kind as string, index: marker.userData.index as number }, null, event.value ? "start" : "end");
@@ -716,10 +886,26 @@ export class EditorSceneController {
 
   // ───────── grab and drag ─────────
 
-  private grab: { marker: THREE.Group; ref: MarkerRef; pointerId: number; x: number; y: number; moved: boolean; orbitWas: boolean } | null = null;
+  private grab: { marker: THREE.Group; ref: MarkerRef; pointerId: number; x: number; y: number; moved: boolean; offset: THREE.Vector3 } | null = null;
 
-  /** The marker under the current ray, if any; the selection ring is not a handle. */
-  private markerUnderRay(): THREE.Group | null {
+  /** On the plan every object is a round symbol of the same size: the closest one within a finger's reach is taken. */
+  private markerOnPlan(clientX: number, clientY: number): THREE.Group | null {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    let best: THREE.Group | null = null;
+    let reach = 20;
+    for (const marker of this.markers.values()) {
+      if (!marker.visible) continue;
+      const point = marker.position.clone().project(this.eye);
+      const distance = Math.hypot(rect.left + ((point.x + 1) / 2) * rect.width - clientX, rect.top + ((1 - point.y) / 2) * rect.height - clientY);
+      if (distance < reach) { reach = distance; best = marker; }
+    }
+    return best;
+  }
+
+  /** The marker under the pointer, if any; the selection ring is not a handle. Leaves the ray on the pointer. */
+  private markerAt(clientX: number, clientY: number): THREE.Group | null {
+    this.raycaster.setFromCamera(this.ndc(clientX, clientY), this.eye);
+    if (this.flat) return this.markerOnPlan(clientX, clientY);
     const hits = this.raycaster.intersectObjects([...this.markers.values()].filter((marker) => marker.visible), true);
     const first = hits.find((hit) => hit.object.name !== "selection-ring");
     let node: THREE.Object3D | null = first?.object ?? null;
@@ -734,10 +920,9 @@ export class EditorSceneController {
    */
   private readonly onGrabDown = (event: PointerEvent) => {
     if (event.button !== 0 || this.dragging || !this.inputs.allowGrab || this.inputs.tool !== "select") return;
-    this.raycaster.setFromCamera(this.ndc(event.clientX, event.clientY), this.camera);
-    const marker = this.markerUnderRay();
+    const marker = this.markerAt(event.clientX, event.clientY);
     if (!marker || marker.userData.kind === "locked" || marker.userData.kind === "review") return;
-    this.grab = { marker, ref: { kind: marker.userData.kind as string, index: marker.userData.index as number }, pointerId: event.pointerId, x: event.clientX, y: event.clientY, moved: false, orbitWas: this.orbit.enabled };
+    this.grab = { marker, ref: { kind: marker.userData.kind as string, index: marker.userData.index as number }, pointerId: event.pointerId, x: event.clientX, y: event.clientY, moved: false, offset: marker.position.clone().sub(this.pointAtHeight(marker.position.y) ?? marker.position) };
     this.orbit.enabled = false;
   };
 
@@ -753,10 +938,10 @@ export class EditorSceneController {
       this.callbacks.onSelect(grab.ref);
       this.callbacks.onTransform(grab.ref, null, "start");
     }
-    this.raycaster.setFromCamera(this.ndc(event.clientX, event.clientY), this.camera);
+    this.raycaster.setFromCamera(this.ndc(event.clientX, event.clientY), this.eye);
     const marker = grab.marker;
     let turned = false;
-    if (marker.userData.mount === "wall") {
+    if (marker.userData.mount === "wall" && !this.flat) {
       // A wall item follows what the pointer is on: a wall face (it sits on it, turned into the room) or the floor below
       // it (it is carried towards another wall). Anything else, such as the top edge of a wall, is ignored, so the item
       // is never pushed through a wall.
@@ -774,10 +959,37 @@ export class EditorSceneController {
         return;
       }
     } else {
-      const point = this.raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -marker.position.y), new THREE.Vector3());
+      // The object keeps its distance to the pointer, so it does not jump when it is taken by its edge or its top.
+      const point = this.pointAtHeight(marker.position.y)?.add(grab.offset);
       if (!point) return;
       marker.position.set(point.x, marker.position.y, point.z);
+      if (marker.userData.mount === "wall" && this.wallProbeMs < 12) turned = this.snapToWall(marker);
     }
+    this.reportGrab(grab, turned);
+    this.requestRender();
+  };
+
+  /** Where the pointer ray crosses the level plane at a height. */
+  private pointAtHeight(height: number): THREE.Vector3 | null {
+    return this.raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -height), new THREE.Vector3());
+  }
+
+  /** Duration of the last wall search. On a heavy model it is left out while dragging and done once on release. */
+  private wallProbeMs = 0;
+
+  /** On the plan a wall item follows the pointer freely and settles on a wall it is brought close to. */
+  private snapToWall(marker: THREE.Group): boolean {
+    const started = performance.now();
+    const wall = this.nearestWall({ x: marker.position.x, y: this.floorOffsetY, z: marker.position.z }, WALL_SNAP);
+    this.wallProbeMs = performance.now() - started;
+    if (!wall) return false;
+    marker.position.set(wall.point.x, marker.position.y, wall.point.z);
+    marker.rotation.set(0, Math.atan2(-wall.normal.x, -wall.normal.z), 0);
+    return true;
+  }
+
+  private reportGrab(grab: { marker: THREE.Group; ref: MarkerRef }, turned: boolean) {
+    const { marker } = grab;
     const q = marker.quaternion;
     const yaw = Math.atan2(2 * (q.w * q.y + q.x * q.z), 1 - 2 * (q.y * q.y + q.z * q.z));
     this.callbacks.onTransform(grab.ref, {
@@ -786,15 +998,18 @@ export class EditorSceneController {
       quaternion: { x: q.x, y: q.y, z: q.z, w: q.w },
       turned,
     }, "change");
-    this.requestRender();
-  };
+  }
 
   private readonly onGrabUp = (event: PointerEvent) => {
     const grab = this.grab;
     if (!grab || event.pointerId !== grab.pointerId) return;
     this.grab = null;
-    this.orbit.enabled = grab.orbitWas;
+    this.orbit.enabled = !this.cameraLocked;
     if (!grab.moved) return;
+    if (this.flat && grab.marker.userData.mount === "wall" && this.wallProbeMs >= 12) {
+      this.reportGrab(grab, this.snapToWall(grab.marker));
+      this.requestRender();
+    }
     this.dragging = false;
     this.renderer.domElement.style.cursor = "";
     this.renderer.domElement.releasePointerCapture?.(event.pointerId);
@@ -832,10 +1047,10 @@ export class EditorSceneController {
   }
 
   private pick(clientX: number, clientY: number) {
-    this.raycaster.setFromCamera(this.ndc(clientX, clientY), this.camera);
+    this.raycaster.setFromCamera(this.ndc(clientX, clientY), this.eye);
     const { tool } = this.inputs;
     if (tool === "place") {
-      const hit = this.modelHit();
+      const hit = this.flat ? null : this.modelHit(); // from above everything stands on the floor of the storey
       let point: THREE.Vector3 | null = hit ? hit.point.clone() : null;
       if (!point) {
         point = this.raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -this.floorElevation()), new THREE.Vector3());
@@ -844,7 +1059,12 @@ export class EditorSceneController {
       if (point) this.callbacks.onPlace(this.inputs.placeKind, { x: round3(point.x), y: round3(point.y), z: round3(point.z) }, normal ?? undefined);
       return;
     }
-    const markerHits = this.raycaster.intersectObjects([...this.markers.values()].filter((marker) => marker.visible), true);
+    const onPlan = this.flat ? this.markerOnPlan(clientX, clientY) : null;
+    if (onPlan) {
+      this.callbacks.onSelect({ kind: onPlan.userData.kind as string, index: onPlan.userData.index as number });
+      return;
+    }
+    const markerHits = this.flat ? [] : this.raycaster.intersectObjects([...this.markers.values()].filter((marker) => marker.visible), true);
     const first = markerHits.find((hit) => hit.object.name !== "selection-ring") ?? markerHits[0];
     if (first) {
       let node: THREE.Object3D | null = first.object;
@@ -935,7 +1155,7 @@ export class EditorSceneController {
       project: (kind: string, index: number) => {
         const marker = this.markers.get(`${kind}:${index}`);
         if (!marker) return null;
-        const p = marker.position.clone().add(new THREE.Vector3(0, 0.5 * this.markerScale, 0)).project(this.camera);
+        const p = marker.position.clone().add(new THREE.Vector3(0, 0.5 * this.markerScale, 0)).project(this.eye);
         const rect = this.renderer.domElement.getBoundingClientRect();
         return { x: rect.left + ((p.x + 1) / 2) * rect.width, y: rect.top + ((1 - p.y) / 2) * rect.height };
       },
@@ -945,7 +1165,7 @@ export class EditorSceneController {
         this.modelGroup.traverse((object) => { if (!found && object.name === name) found = object; });
         if (!found) return null;
         const box = new THREE.Box3().setFromObject(found);
-        const top = new THREE.Vector3((box.min.x + box.max.x) / 2, box.max.y - 0.02, (box.min.z + box.max.z) / 2).project(this.camera);
+        const top = new THREE.Vector3((box.min.x + box.max.x) / 2, box.max.y - 0.02, (box.min.z + box.max.z) / 2).project(this.eye);
         const rect = this.renderer.domElement.getBoundingClientRect();
         return { x: rect.left + ((top.x + 1) / 2) * rect.width, y: rect.top + ((1 - top.y) / 2) * rect.height };
       },
@@ -965,12 +1185,14 @@ export class EditorSceneController {
       markerPosition: (kind: string, index: number) => this.markers.get(`${kind}:${index}`)?.position.toArray() ?? null,
       /** Screen position of a world point, for tests that point at a place on the model. */
       projectPoint: (point: Point3) => {
-        const p = new THREE.Vector3(point.x, point.y, point.z).project(this.camera);
+        const p = new THREE.Vector3(point.x, point.y, point.z).project(this.eye);
         const rect = this.renderer.domElement.getBoundingClientRect();
         return { x: rect.left + ((p.x + 1) / 2) * rect.width, y: rect.top + ((1 - p.y) / 2) * rect.height };
       },
       /** `mount:width:height:depth:lift:front` of the true-size shape drawn for a marker; "" when it has none. */
       markerShape: (kind: string, index: number) => (this.markers.get(`${kind}:${index}`)?.userData.shape as string | undefined) ?? null,
+      /** True once the real model of an equipment marker is drawn. */
+      markerModel: (kind: string, index: number) => Boolean(this.markers.get(`${kind}:${index}`)?.userData.model),
       clipConstant: () => this.clipPlane.constant,
       gizmoAttached: () => Boolean(this.transform.object),
     };

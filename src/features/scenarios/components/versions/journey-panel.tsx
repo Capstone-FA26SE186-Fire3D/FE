@@ -1,11 +1,10 @@
 "use client";
 
-import { Check, FlaskConical, TriangleAlert } from "lucide-react";
+import { Check, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
-import { StatusBadge } from "@/components/ui/status-badge";
 
 import { buildJourney, nextJourneyStep, type JourneyInput, type JourneyStep } from "../../journey";
 
@@ -17,16 +16,12 @@ function Node({ state, index }: { state: JourneyStep["state"]; index: number }) 
   return <>{index}</>;
 }
 
-/**
- * Figma v3 "Hành trình từ draft đến phát hành": eight steps on one line, each with the state the server reports for it,
- * then the three independent gates and a bar with the next step's action. The playtest branch hangs off "Build package"
- * and is optional, so it sits under the line instead of in it. One step's state is never inferred from another's.
- */
+/** Only the publishing workflow belongs here. Optional phone testing is available in the Android package panel. */
 export function JourneyPanel({ input, editorHref, onTab, onSnapshot, canAct, gates }: {
   input: JourneyInput;
   editorHref: string;
   /** `focus: "monitor"` asks the page to bring the live job panel into view. */
-  onTab: (tab: "build" | "readiness" | "review" | "release" | "playtest", focus?: "monitor") => void;
+  onTab: (tab: "build" | "readiness" | "review" | "release", focus?: "monitor") => void;
   onSnapshot: () => void;
   canAct: boolean;
   /** The three gates of the selected version (absent before a version exists). */
@@ -34,15 +29,12 @@ export function JourneyPanel({ input, editorHref, onTab, onSnapshot, canAct, gat
 }) {
   const steps = buildJourney(input);
   const next = nextJourneyStep(steps);
-  const main = steps.filter((item) => item.id !== "playtest");
-  const branch = steps.find((item) => item.id === "playtest");
 
-  const action = (item: JourneyStep, primary: boolean) => {
-    const variant = primary ? "primary" : "secondary";
-    if (item.target.kind === "editor") return <Button asChild size="sm" variant={variant}><Link href={editorHref}>{item.actionLabel}</Link></Button>;
-    if (item.target.kind === "snapshot") return <Button size="sm" variant={variant} onClick={onSnapshot} disabled={!canAct}>{item.actionLabel}</Button>;
+  const action = (item: JourneyStep) => {
+    if (item.target.kind === "editor") return <Button asChild size="sm"><Link href={editorHref}>{item.actionLabel}</Link></Button>;
+    if (item.target.kind === "snapshot") return <Button size="sm" onClick={onSnapshot} disabled={!canAct}>{item.actionLabel}</Button>;
     const tab = item.target.tab;
-    return <Button size="sm" variant={variant} onClick={() => onTab(tab, item.id === "package" && item.state === "active" ? "monitor" : undefined)}>{item.actionLabel}</Button>;
+    return <Button size="sm" onClick={() => onTab(tab, item.id === "package" && item.state === "active" ? "monitor" : undefined)}>{item.actionLabel}</Button>;
   };
 
   return <section className="ver-journey" aria-labelledby="ver-journey-title">
@@ -52,7 +44,7 @@ export function JourneyPanel({ input, editorHref, onTab, onSnapshot, canAct, gat
       <p className="ver-card-sub">Ba điều kiện để học viên dùng được: kiểm tra kỹ thuật đạt, nội dung đạt thẩm định, và bấm phát hành.</p>
     </div>
     <ol className="ver-stepper" aria-label="Các bước từ lưu bản nháp đến phát hành">
-      {main.map((item, index) => {
+      {steps.map((item, index) => {
         const isNext = next?.id === item.id;
         return <li key={item.id} className="ver-step" data-step={item.id} data-state={item.state} data-next={isNext || undefined} aria-current={isNext ? "step" : undefined} title={item.detail}>
           <span className="ver-step-node" aria-hidden="true"><Node state={item.state} index={index + 1} /></span>
@@ -61,19 +53,15 @@ export function JourneyPanel({ input, editorHref, onTab, onSnapshot, canAct, gat
         </li>;
       })}
     </ol>
-    {(next || branch) && <div className="ver-next">
+    <div className="ver-next">
       {next ? <div className="ver-next-text">
         <p className="ver-next-title">Bước tiếp theo: {next.title}</p>
         <p className="ver-next-detail">{next.detail}</p>
       </div> : <p className="ver-next-title">Mọi bước chính đã xong theo máy chủ.</p>}
       <div className="ver-next-actions">
-        {branch && <ul className="ver-branch-list" aria-label="Nhánh tùy chọn"><li className="ver-branch" data-step="playtest" data-state={branch.state} title={branch.detail}>
-          <FlaskConical size={14} aria-hidden="true" /><span>Chạy thử (tùy chọn)</span><StatusBadge tone={branch.tone}>{branch.label}</StatusBadge>
-          {action(branch, false)}
-        </li></ul>}
-        {next && action(next, true)}
+        {next && action(next)}
       </div>
-    </div>}
+    </div>
     </div>
     {gates}
   </section>;

@@ -3,12 +3,14 @@
 import { FileX2, ShieldAlert } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
+import { useEffect } from "react";
 
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { routes } from "@/configs/routes";
 import { useAuthSession } from "@/features/auth/auth-session";
+import { rememberRecentScenario } from "@/features/command-palette/recent-buildings";
 import { LIBRARY_USE_PARAM } from "@/features/library/use-param";
 import { AI_PROPOSAL_PARAM } from "@/features/org-ai/proposal-param";
 
@@ -34,6 +36,8 @@ export function ScenarioEditor({ buildingId, scenarioId }: { buildingId: string;
   const carried = [AI_PROPOSAL_PARAM, LIBRARY_USE_PARAM].flatMap((name) => { const value = params.get(name); return value ? [`&${name}=${encodeURIComponent(value)}`] : []; }).join("");
   const probe = useDraftProbe(accessToken, draftId);
   const backHref = `${routes.workspaceBuildings}/${buildingId}/scenarios/${scenarioId}`;
+
+  useEffect(() => rememberRecentScenario(buildingId, scenarioId), [buildingId, scenarioId]);
 
   if (!accessToken) return <EditorSkeleton />;
   if (!draftId) {

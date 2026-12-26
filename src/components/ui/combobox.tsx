@@ -14,7 +14,7 @@ export type ComboboxOption = { value: string; label: string; hint?: string; grou
 
 // cmdk loads when a list is first opened (see combobox-list.tsx), not with every page that has a combobox trigger.
 const listLoading = () => <div className="ops-combobox-empty" role="status">Đang tải…</div>;
-const ComboboxSingleList = dynamic(() => import("./combobox-list").then((module) => module.ComboboxSingleList), { ssr: false, loading: listLoading });
+export const ComboboxSingleList = dynamic(() => import("./combobox-list").then((module) => module.ComboboxSingleList), { ssr: false, loading: listLoading });
 const ComboboxMultiList = dynamic(() => import("./combobox-list").then((module) => module.ComboboxMultiList), { ssr: false, loading: listLoading });
 
 type Shared = {
@@ -38,9 +38,11 @@ type Shared = {
  * Searchable single choice: a trigger styled like an input that opens a cmdk list in a popover. BE stores plain
  * strings for fields like building type or city, so `allowCustom` lets the typed text be used as the value ("Khác…").
  */
-export function Combobox({ id, value, onChange, options, placeholder = "Chọn…", searchPlaceholder = "Tìm…", emptyText = "Không có kết quả", groupLabel = "Gợi ý", allowCustom, customLabel = "Dùng", clearable, disabled, className, loading, ...aria }: Shared & {
+export function Combobox({ id, value, onChange, options, placeholder = "Chọn…", searchPlaceholder = "Tìm…", emptyText = "Không có kết quả", groupLabel = "Gợi ý", allowCustom, customLabel = "Dùng", clearable, disabled, className, loading, maxResults, ...aria }: Shared & {
   value: string;
   onChange: (value: string) => void;
+  /** Limit mounted rows for large catalogs, without restricting what can be searched. */
+  maxResults?: number;
   allowCustom?: boolean;
   /** Prefix of the free-text item: `Dùng “Nhà kho”`. */
   customLabel?: string;
@@ -51,7 +53,7 @@ export function Combobox({ id, value, onChange, options, placeholder = "Chọn�
   const listId = useId();
   const selected = options.find((option) => option.value === value);
   const groups = useMemo(() => groupOptions(options, groupLabel), [options, groupLabel]);
-  const exact = options.some((option) => stripAccents(option.label) === stripAccents(search.trim()));
+  const exact = allowCustom && options.some((option) => stripAccents(option.label) === stripAccents(search.trim()));
   const showCustom = allowCustom && search.trim() && !exact;
   const pick = (next: string) => { onChange(next); setOpen(false); setSearch(""); };
 
@@ -63,7 +65,7 @@ export function Combobox({ id, value, onChange, options, placeholder = "Chọn�
       </button>
     </PopoverTrigger>
     <PopoverContent className="ops-combobox-pop" style={{ width: "var(--radix-popover-trigger-width)" }} onOpenAutoFocus={(event) => event.preventDefault()}>
-      <ComboboxSingleList label={searchPlaceholder} listId={listId} groups={groups} search={search} onSearch={setSearch} searchPlaceholder={searchPlaceholder} loading={loading} emptyText={emptyText} value={value} showCustom={Boolean(showCustom)} customLabel={customLabel} onPick={pick} />
+      <ComboboxSingleList label={searchPlaceholder} listId={listId} groups={groups} maxResults={maxResults} search={search} onSearch={setSearch} searchPlaceholder={searchPlaceholder} loading={loading} emptyText={emptyText} value={value} showCustom={Boolean(showCustom)} customLabel={customLabel} onPick={pick} />
     </PopoverContent>
   </Popover>;
 }

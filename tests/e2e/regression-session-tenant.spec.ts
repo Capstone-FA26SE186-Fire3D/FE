@@ -14,7 +14,7 @@ const storageDump = (page: Page) => page.evaluate(() => {
 
 async function logOut(page: Page) {
   await page.goto("/workspace/profile");
-  await page.locator("#ops-main").getByRole("button", { name: "Đăng xuất" }).click();
+  await page.getByRole("button", { name: "Đăng xuất" }).click();
   await expect(page).toHaveURL(/\/$/);
 }
 

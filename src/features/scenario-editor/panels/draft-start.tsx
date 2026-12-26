@@ -1,6 +1,8 @@
 "use client";
 
-import { FilePlus2, FolderOpen } from "lucide-react";
+import { ChevronLeft, FilePlus2, FolderOpen } from "lucide-react";
+import Link from "next/link";
+import { routes } from "@/configs/routes";
 import { useState, type FormEvent } from "react";
 
 import { useAsyncData } from "@/api/use-async-data";
@@ -61,9 +63,12 @@ export function DraftStart({ accessToken, buildingId, scenarioId, onOpen }: { ac
   };
 
   return <div className="se-start">
+    <Button asChild variant="secondary" size="sm" className="justify-self-start">
+      <Link href={routes.workspaceBuildings + "/" + buildingId + "?tab=scenarios"}><ChevronLeft size={16} aria-hidden />Về danh sách kịch bản</Link>
+    </Button>
     <h1>Soạn kịch bản</h1>
     <p>Tiếp tục một bản nháp đã lưu của kịch bản, hoặc tạo bản mới trên một bản IFC.</p>
-    <Panel title="Bản nháp đã lưu" description="Danh sách do máy chủ trả, bản lưu gần nhất trước. Mở lại được sau khi tải lại trang hoặc đổi máy.">
+    <Panel title="Bản nháp đã lưu" description="Bản lưu gần nhất ở trên cùng.">
       {drafts.loading && !drafts.data ? <div role="status"><Skeleton style={{ height: 42 }} /></div>
         : drafts.error ? <Alert tone="danger" title="Không tải được danh sách bản nháp" action={<Button type="button" size="sm" variant="secondary" onClick={drafts.reload}>Thử lại</Button>} />
           : (drafts.data?.items.length ?? 0) === 0 ? <EmptyState icon={FolderOpen} title="Chưa có bản nháp nào" description="Tạo bản nháp đầu tiên ở bên dưới." />

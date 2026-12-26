@@ -8,7 +8,7 @@ export const metadata: Metadata = {
   description: "Tác giả và giấy phép của mô hình 3D, âm thanh, hình ảnh và phông chữ dùng trong website và ứng dụng FET3D.",
 };
 
-const UPDATED = "16/11/2026";
+const UPDATED = "26/12/2026";
 
 type Credit = { work: string; author: string; href: string; usedFor: string };
 
@@ -37,7 +37,7 @@ export default function CreditsPage() {
         <p>FET3D là đồ án tốt nghiệp, dùng cho mục đích học tập, phi thương mại. Trang này ghi tác giả và giấy phép của các mô hình 3D, âm thanh, hình ảnh và phông chữ mà chúng tôi dùng lại từ người khác. Cảm ơn các tác giả đã chia sẻ tác phẩm.</p>
 
         <h2>1. Mô hình 3D theo giấy phép CC BY 4.0</h2>
-        <p>Các mô hình dưới đây dùng trong bài tập 3D trên ứng dụng Android, theo giấy phép <a href={CC_BY_LICENCE} target="_blank" rel="noopener noreferrer">Creative Commons Attribution 4.0 (CC BY 4.0)</a>. Chúng tôi đã thu nhỏ ảnh bề mặt, bỏ bớt chi tiết hoặc tách phần để dùng trên điện thoại.</p>
+        <p>Các mô hình dưới đây dùng trong bài tập 3D trên ứng dụng Android; một số còn hiện trong trình soạn kịch bản trên website, theo giấy phép <a href={CC_BY_LICENCE} target="_blank" rel="noopener noreferrer">Creative Commons Attribution 4.0 (CC BY 4.0)</a>. Chúng tôi đã thu nhỏ ảnh bề mặt, bỏ bớt chi tiết hoặc tách phần để dùng trên điện thoại và trình duyệt.</p>
         <ul>
           {CC_BY.map((c) => <li key={c.href}>
             <strong>“<a href={c.href} target="_blank" rel="noopener noreferrer">{c.work}</a>”</strong> của {c.author}, CC BY 4.0. Dùng cho: {c.usedFor}.

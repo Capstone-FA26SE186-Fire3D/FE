@@ -1,6 +1,6 @@
 "use client";
 
-import { Archive, BarChart3, Building2, LayoutGrid, List, PenLine, Pencil, Play, Plus, QrCode, RefreshCw, Search, Upload } from "lucide-react";
+import { Archive, BarChart3, Box, Building2, LayoutGrid, List, PenLine, Pencil, Play, Plus, QrCode, RefreshCw, Search, Upload } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
@@ -32,6 +32,10 @@ const shortDate = new Intl.DateTimeFormat("vi-VN", { day: "2-digit", month: "2-d
 const formatShortDate = (value: string) => { const date = new Date(value); return Number.isNaN(date.getTime()) ? "—" : shortDate.format(date); };
 import type { Building, BuildingSummary } from "../types";
 import { useBuildingStep, type BuildingStep } from "../use-building-step";
+import { PreviewPanel } from "./preview-panel";
+import { RecentBuildingCard } from "./recent-building-card";
+import { ScenarioMatches } from "./scenario-matches";
+import "../building-v2.css";
 import { BuildingConflictAlert, BuildingForm, buildingFormToInput, emptyForm, formFromBuilding, validateBuildingForm, type FormState } from "./building-form";
 
 const PAGE_SIZE = 20;
@@ -60,12 +64,20 @@ function detailHref(id: string, step?: BuildingStep["action"]) {
   return `${routes.workspaceBuildings}/${id}?${query}`;
 }
 
-/** "Bước hiện tại" chip: two light reads per row, resolved lazily; the row never waits for them. */
-function StepCell({ accessToken, building, enabled }: { accessToken: string; building: BuildingSummary; enabled: boolean }) {
+type PreviewTarget = NonNullable<BuildingStep["preview"]> & { buildingId: string; name: string };
+
+/** Reuse the row's revision read. The private model is only requested on an explicit click. */
+function StepCell({ accessToken, building, enabled, onPreview }: { accessToken: string; building: BuildingSummary; enabled: boolean; onPreview: (target: PreviewTarget) => void }) {
   const step = useBuildingStep(accessToken, building.id, enabled && building.isActive);
   if (!building.isActive) return <StatusBadge tone="neutral">Đã lưu trữ</StatusBadge>;
   if (!step.data) return step.error !== undefined ? <span className="ops-muted">—</span> : <Skeleton style={{ height: 22, width: 110, borderRadius: 999 }} />;
-  return <StatusBadge tone={step.data.tone} data-testid="building-step">{step.data.label}</StatusBadge>;
+  const preview = step.data.preview;
+  return <div className="bd-list-stack">
+    <StatusBadge tone={step.data.tone} data-testid="building-step">{step.data.label}</StatusBadge>
+    {preview && <button type="button" className="bd-list-preview" aria-haspopup="dialog" aria-label={`Xem mô hình 3D của ${building.name}`} onClick={() => onPreview({ ...preview, buildingId: building.id, name: building.name })}>
+      <Box size={15} aria-hidden="true" />Xem mô hình 3D
+    </button>}
+  </div>;
 }
 
 /** "Việc tiếp theo" button: the one action that moves this building forward (Figma list column). */
@@ -95,6 +107,7 @@ export function BuildingsWorkspace({ organizationId: organizationIdProp }: { org
   const urlSearch = get("q");
 
   const [searchText, setSearchText] = useUrlSearch(urlSearch, setParams);
+  const [preview, setPreview] = useState<PreviewTarget | null>(null);
   const [dialog, setDialog] = useState<{ mode: "create" } | { mode: "edit"; id: string } | null>(null);
   const [form, setForm] = useState<FormState>(emptyForm);
   const [editing, setEditing] = useState<Building | null>(null);
@@ -271,7 +284,7 @@ export function BuildingsWorkspace({ organizationId: organizationIdProp }: { org
 
   const pageDescription = isAdmin
     ? "Xem và quản lý công trình thay mặt tổ chức. Mọi thao tác đều áp dụng cho tổ chức đã chọn."
-    : "Bấm vào một hàng để mở công trình; nút bên phải đưa bạn thẳng tới việc tiếp theo.";
+    : undefined;
 
   const organizationSelect = orgPicker && <div className="ops-toolbar">
     <div className="ops-field ops-toolbar-grow" style={{ maxWidth: 420 }}>
@@ -295,11 +308,19 @@ export function BuildingsWorkspace({ organizationId: organizationIdProp }: { org
 
   const columns: DataColumn<BuildingSummary>[] = [
     { key: "name", header: "Công trình", primary: true, width: "34%", render: (building) => <CellTitle title={<span id={`building-name-${building.id}`}>{building.name}</span>} sub={building.buildingType ? undefined : "Chưa phân loại"} /> },
-    { key: "type", header: "Loại", width: 170, render: (building) => { const risk = riskGroupInfo(building.riskGroup); return <>{categoryLabel(building.buildingType) || "—"}{building.riskStatus === "Incomplete" ? <StatusBadge tone="warning" title="Cần bổ sung thông tin cơ sở">Chưa đủ dữ liệu nguy cơ</StatusBadge> : risk && <> <StatusBadge tone={risk.tone} title="Nhóm nguy cơ cháy">{risk.label}</StatusBadge></>}</>; } },
+    { key: "type", header: "Loại", width: 170, render: (building) => {
+      const risk = riskGroupInfo(building.riskGroup);
+      return <div className="bd-list-stack">
+        <span>{categoryLabel(building.buildingType) || "—"}</span>
+        {building.riskStatus === "Incomplete"
+          ? <StatusBadge tone="warning" title="Cần bổ sung thông tin cơ sở để phân nhóm nguy cơ cháy">Chưa phân nhóm</StatusBadge>
+          : risk && <StatusBadge tone={risk.tone} title="Nhóm nguy cơ cháy">{risk.label}</StatusBadge>}
+      </div>;
+    } },
     { key: "floors", header: "Tầng", width: 70, align: "center", hideBelow: 900, render: (building) => building.totalFloors },
     ...(isAdmin
       ? [{ key: "status", header: "Trạng thái", width: 150, render: (building: BuildingSummary) => <StatusBadge tone={building.isActive ? "success" : "neutral"}>{building.isActive ? "Hoạt động" : "Đã lưu trữ"}</StatusBadge> }]
-      : [{ key: "step", header: "Bước hiện tại", width: 190, render: (building: BuildingSummary) => <StepCell accessToken={token} building={building} enabled={stepsEnabled} /> }]),
+      : [{ key: "step", header: "Bước hiện tại", width: 190, render: (building: BuildingSummary) => <StepCell accessToken={token} building={building} enabled={stepsEnabled} onPreview={setPreview} /> }]),
     { key: "updated", header: "Cập nhật", width: 120, hideBelow: 1100, render: (building) => formatShortDate(building.updatedAt) },
     ...(isAdmin ? [] : [{ key: "next", header: "Việc tiếp theo", width: 170, render: (building: BuildingSummary) => <NextActionCell accessToken={token} building={building} enabled={stepsEnabled} /> }]),
   ];
@@ -309,22 +330,24 @@ export function BuildingsWorkspace({ organizationId: organizationIdProp }: { org
     : <EmptyState icon={Building2} title="Tạo công trình đầu tiên" description="Thêm công trình, tải lên mô hình IFC rồi xây dựng kịch bản sơ tán cho đúng không gian thật." />;
 
   const toolbar = <>
-    <TableSearch value={searchText} onChange={setSearchText} placeholder="Tìm theo tên công trình" label="Tìm công trình" />
+    <TableSearch value={searchText} onChange={setSearchText} placeholder={isAdmin ? "Tìm theo tên công trình" : "Tìm công trình hoặc kịch bản"} label={isAdmin ? "Tìm công trình" : "Tìm công trình hoặc kịch bản"} className={isAdmin ? undefined : "bd-search"} />
     <FilterChip label="Trạng thái" value={status === "active" ? "" : status} options={statusOptions.filter((option) => option.value !== "active")} allLabel="Đang dùng" onChange={(value) => setParams({ status: value })} />
     <FilterChip label="Loại" value={typeFilter} options={typeOptions} onChange={(value) => setParams({ type: value })} />
     {isAdmin && <Button variant="quiet" size="sm" onClick={reload} disabled={loading}><RefreshCw size={14} aria-hidden="true" />Tải lại</Button>}
     <ViewToggle value={view} onChange={(value) => setParams({ view: value === "table" ? "" : value })} options={[{ value: "table", label: "Dạng bảng", icon: <List size={16} aria-hidden="true" /> }, { value: "cards", label: "Dạng thẻ", icon: <LayoutGrid size={16} aria-hidden="true" /> }]} />
+    {stepsEnabled && <ScenarioMatches accessToken={token} query={searchText} />}
   </>;
 
   return <div className={isAdmin ? undefined : "org"} data-tour="buildings-list">
     <PageHeader
-      eyebrow={isAdmin ? undefined : "Huấn luyện"}
-      title={isAdmin && organizationName ? `Công trình · ${organizationName}` : isAdmin ? "Công trình" : "Công trình của tổ chức"}
+      title={isAdmin && organizationName ? `Công trình · ${organizationName}` : "Công trình"}
+      count={data ? `${totalCount} công trình` : undefined}
       description={pageDescription}
       breadcrumbs={crumbs}
       actions={<Button onClick={openCreate}><Plus size={16} aria-hidden="true" />{createLabel}</Button>}
     />
 
+    {stepsEnabled && <RecentBuildingCard accessToken={token} />}
     {organizationSelect}
     {organization.error !== undefined && <Alert tone="danger" title="Không đọc được tổ chức">Tổ chức không tồn tại hoặc bạn không có quyền xem. Hãy chọn lại từ danh sách tổ chức.</Alert>}
     {error !== undefined && <Alert tone="danger" title="Không tải được danh sách" action={<RetryButton error={error} onRetry={reload} />}>{describeApiError(error, loadError)}</Alert>}
@@ -352,10 +375,14 @@ export function BuildingsWorkspace({ organizationId: organizationIdProp }: { org
     {!isAdmin && data && items.length > 0 && <p className="org-list-note">Hiển thị {items.length} trên {typeFilter ? allItems.length : totalCount} · Lưu trữ nằm trong menu “···” của từng hàng và không thể hoàn tác.</p>}
     {!isAdmin && data && items.length > 0 && <p className="ops-sr-only"><Link href={routes.workspaceAnalytics}><BarChart3 size={14} aria-hidden="true" />Xem báo cáo</Link></p>}
 
+    {preview && stepsEnabled && items.some((item) => item.id === preview.buildingId && item.isActive) && <Modal open size="xl" title={preview.name} description={`Bản IFC · ${preview.label}`} onOpenChange={(open) => { if (!open) setPreview(null); }}>
+      <PreviewPanel key={`${token}:${preview.revisionId}`} accessToken={token} buildingId={preview.buildingId} revisionId={preview.revisionId} reloadKey="quick-preview" />
+    </Modal>}
+
     <Modal
       open={dialog !== null}
       onOpenChange={(open) => { if (!open && !saving) setDialog(null); }}
-      size="md"
+      size="lg"
       title={dialog?.mode === "edit" ? "Sửa thông tin công trình" : "Tạo công trình"}
       description={dialog?.mode === "edit" ? "Tọa độ và liên hệ không hiển thị ở đây được giữ nguyên." : "Sau khi tạo, bạn sẽ vào tab IFC để tải mô hình."}
       footer={<>

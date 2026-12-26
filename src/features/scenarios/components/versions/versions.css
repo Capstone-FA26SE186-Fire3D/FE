@@ -1,12 +1,4 @@
 /* Scenario versions & readiness. Uses the operations tokens only (--surface, --line, --muted, ...). */
-.ver-preview { display:grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 18px; }
-.ver-preview > section { padding: clamp(18px, 3vw, 36px); display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
-.ver-preview h2 { font-size: 19px; line-height: 1.3; font-weight: 650; }
-.ver-preview p { color: var(--muted); font-size: 14px; line-height: 1.55; margin-bottom: 8px; max-width: 48ch; }
-.ver-preview button { margin-top: auto; }
-.ver-preview .ver-preview-web { background: linear-gradient(130deg, var(--ember-soft), var(--surface) 90%); }
-.ver-preview-web > svg { color: var(--ember); }
-@media (max-width: 760px) { .ver-preview { grid-template-columns: minmax(0, 1fr); gap: 12px; } }
 .ver-version-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .ver-version-btn { display: grid; gap: 4px; width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: border-color 150ms ease, background-color 150ms ease; }
 .ver-version-btn:hover { border-color: var(--line-strong); }
@@ -88,15 +80,13 @@
 .ver-next-title { margin: 0; color: var(--text); font-size: 14px; font-weight: 600; }
 .ver-next-detail { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
 .ver-next-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
-.ver-branch-list { margin: 0; padding: 0; list-style: none; }
-.ver-branch { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
 
 .ver-gates { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
 .ver-gate { display: grid; align-content: start; justify-items: start; gap: 8px; min-width: 0; padding: 12px 14px; border-radius: 12px; background: var(--bg-soft); }
 .ver-gate[data-known="false"] { outline: 1px dashed var(--line-strong); outline-offset: -1px; }
 .ver-gate-title { margin: 0; color: var(--text); font-size: 14px; font-weight: 600; }
 .ver-gate-detail { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
-.ver-gate .ops-badge, .ver-branch .ops-badge, .ver-actions-row .ops-badge { max-width: 100%; white-space: normal; }
+.ver-gate .ops-badge, .ver-actions-row .ops-badge { max-width: 100%; white-space: normal; }
 
 .ver-workbench { min-width: 0; outline: none; scroll-margin-top: 72px; }
 .ver-overview { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 24px; align-items: start; }
@@ -168,3 +158,65 @@
 
 /* Plain-language pass: ids and codes are folded away for support, never part of the message. */
 .ver-code-hint { display: block; margin-top: 2px; color: var(--dim); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; overflow-wrap: anywhere; }
+
+/* ───────── Version page header and the "Chơi thử" tab ───────── */
+.ver-back { display: inline-grid; place-items: center; width: 44px; height: 44px; margin: 0 -2px 0 -10px; border-radius: 10px; color: var(--text); }
+.ver-back:hover { background: var(--hover); }
+.ver-pick { display: inline-flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; font-size: 15px; font-weight: 500; cursor: pointer; }
+.ver-pick:hover { border-color: var(--muted); }
+.ops-menu-item[aria-current] > svg { margin-left: auto; color: var(--ember); }
+.ver-head-state { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-height: 28px; margin-top: 6px; }
+.ver-live { display: inline-flex; align-items: center; gap: 10px; min-height: 28px; color: var(--text); font-size: 15px; }
+.ver-live::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--success); }
+.ver-live:hover { text-decoration: underline; text-underline-offset: 4px; }
+.ver-head { align-items: flex-start; }
+.ver-head .ver-edit { border-color: transparent; background: transparent; }
+.ver-head .ver-edit:hover { background: var(--hover); }
+.ver-package-steps { margin-bottom: 16px; }
+
+.ver-play { display: grid; grid-template-columns: minmax(0, 2.1fr) minmax(280px, 1fr); gap: 32px; align-items: start; }
+.ver-plan { position: relative; min-width: 0; height: clamp(420px, calc(100dvh - 330px), 720px); overflow: hidden; border-radius: 12px; background: var(--surface) radial-gradient(circle, color-mix(in srgb, var(--dim) 34%, transparent) 1px, transparent 1.4px) 0 0 / 22px 22px; }
+.ver-plan-view { position: absolute; inset: 0; }
+.ver-plan-view[data-zoomed] { cursor: grab; touch-action: none; }
+.ver-plan-view[data-zoomed]:active { cursor: grabbing; }
+.ver-plan svg { display: block; }
+.ver-plan path { vector-effect: non-scaling-stroke; }
+.ver-plan-floor { fill: var(--bg-soft); }
+.ver-plan-solid { fill: color-mix(in srgb, var(--text) 62%, var(--surface)); stroke: var(--text); stroke-width: 1.5; }
+.ver-plan-door { fill: var(--surface); stroke: var(--text); stroke-width: 1.5; }
+.ver-plan-blocked { fill: var(--danger); stroke: var(--danger); stroke-width: 2; }
+.ver-mark { position: absolute; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: #fff; pointer-events: none; transform: translate(-50%, -50%); }
+.ver-mark[data-kind="spawn"] { width: 40px; height: 40px; color: var(--ember); transform: translate(-50%, -92%); }
+.ver-mark[data-kind="spawn"] svg { fill: var(--ember); stroke: var(--surface); stroke-width: 1.4; }
+.ver-mark[data-kind="spawn"] circle { fill: var(--surface); }
+.ver-mark:is([data-kind="exit"], [data-kind="assembly"]) { width: 44px; height: auto; border-radius: 3px; }
+.ver-mark[data-kind="fire"] { background: #c2410c; }
+.ver-mark[data-kind="smoke"] { background: #52525b; }
+.ver-mark:is([data-kind="up"], [data-kind="down"]) { background: #1d4ed8; }
+.ver-plan-floors { position: absolute; top: 16px; left: 16px; }
+.ver-plan-zoom { position: absolute; bottom: 16px; left: 16px; display: grid; overflow: hidden; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); }
+.ver-plan-zoom button { display: grid; place-items: center; width: 44px; height: 44px; border: 0; background: transparent; color: var(--text); cursor: pointer; }
+.ver-plan-zoom button + button { border-top: 1px solid var(--line-strong); }
+.ver-plan-zoom button:hover:not(:disabled) { background: var(--hover); }
+.ver-plan-zoom button:disabled { color: var(--dim); cursor: default; }
+.ver-plan-zoom button:focus-visible { outline-offset: -3px; }
+.ver-plan-empty { display: grid; place-content: center; justify-items: center; gap: 12px; color: var(--muted); font-size: 14px; }
+.ver-plan-empty .mdl-picture { width: min(420px, 70vw); }
+.ver-plan-empty p { margin: 0; }
+
+.ver-play-side { display: grid; }
+.ver-play-side section { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 10px 18px; padding: 4px 0 32px; }
+.ver-play-side section + section { padding: 32px 0 0; border-top: 1px solid var(--line-strong); }
+.ver-play-side h2 { margin: 0; align-self: center; font-size: 21px; font-weight: 650; line-height: 1.3; }
+.ver-play-side p { grid-column: 2; margin: 0; font-size: 14px; line-height: 1.5; }
+.ver-play-state { display: flex; align-items: flex-start; gap: 8px; }
+.ver-play-state svg { flex: none; margin-top: 2px; }
+.ver-play-state[data-tone="success"] { color: var(--success); }
+.ver-play-state[data-tone="warning"] { color: var(--warning); }
+.ver-play-note { color: var(--muted); }
+.ver-play-side section > button { grid-column: 1 / -1; width: 100%; min-height: 52px; margin-top: 12px; font-size: 16px; }
+.ver-play-actions { display: flex; flex-wrap: wrap; grid-column: 1 / -1; gap: 8px; margin-top: 8px; }
+@media (max-width: 1099px) {
+  .ver-play { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  .ver-plan { height: clamp(340px, 56dvh, 560px); }
+}
