@@ -1,24 +1,25 @@
 "use client";
 
-import { ClipboardList, PenLine, Play, Plus, RefreshCw } from "lucide-react";
+import { CircleCheck, CircleDot, CircleX, ClipboardList, Gamepad2, PenLine, Plus, RefreshCw, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useAuthSession } from "@/features/auth/auth-session";
 import { scenarioVersionsApi } from "@/features/scenarios/versions-api";
 import type { ReleaseSummary } from "@/features/scenarios/version-types";
 import { useRouter } from "next/navigation";
-import { useRef, useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useIdempotencyKey } from "@/api/idempotency";
 import { invalidateAsyncData, useAsyncData } from "@/api/use-async-data";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { DataTable, CellTitle, type DataColumn } from "@/components/ui/data-table";
+import { DataTable, type DataColumn } from "@/components/ui/data-table";
 import { Modal } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Field, Input } from "@/components/ui/field";
 import { SubmitButton } from "@/components/ui/spinner";
-import { StatusBadge } from "@/components/ui/status-badge";
 import { useToast } from "@/components/ui/toast";
 import { routes } from "@/configs/routes";
+import { ModelPicture } from "@/features/model-thumbnails/model-picture";
+import { locateScenario } from "@/features/scenarios/scenario-place";
 import { buildingsApi } from "../api";
 import { describeApiError } from "../format";
 
@@ -27,41 +28,46 @@ import type { ScenarioSummary } from "@/features/scenarios/types";
 
 const PAGE_SIZE = 20;
 
-function reviewTone(status: string | null | undefined) {
-  switch (status?.toLowerCase()) {
-    case "approved": return { label: "Đạt thẩm định", tone: "success" as const };
-    case "submitted": return { label: "Chờ thẩm định", tone: "warning" as const };
-    case "rejected": return { label: "Chưa đạt thẩm định", tone: "danger" as const };
-    default: return null;
-  }
+const REVIEW: Record<string, { label: string; tone: "success" | "warning" | "danger" }> = {
+  approved: { label: "Đạt thẩm định", tone: "success" },
+  submitted: { label: "Chờ thẩm định", tone: "warning" },
+  rejected: { label: "Chưa đạt thẩm định", tone: "danger" },
+};
+const STATE_ICON = { success: CircleCheck, warning: TriangleAlert, danger: CircleX, info: CircleDot } as const;
+
+function StateLine({ tone, href, children }: { tone: keyof typeof STATE_ICON; href: string; children: ReactNode }) {
+  const Icon = STATE_ICON[tone];
+  return <Link href={href} prefetch={false} className="scn-state" data-tone={tone}><Icon size={16} aria-hidden="true" />{children}</Link>;
 }
 
-function VersionSummary({ accessToken, scenario, href, published, canPreview }: {
+/** One scenario: its storey drawn from the IFC model, its name, the newest and the published versions, and one next action. */
+function ScenarioRow({ accessToken, scenario, href, published, canPreview }: {
   accessToken: string; scenario: ScenarioSummary; href: string; published: ReleaseSummary[]; canPreview: boolean;
 }) {
   const versions = useAsyncData(`scenario-versions:${scenario.id}`, (signal) =>
     scenarioVersionsApi.listVersions(accessToken, scenario.id, 1, 1, signal), true,
     { scope: accessToken, tags: [`scenario-list:${scenario.buildingId}`] });
-  if (versions.error !== undefined) return <Button size="sm" variant="secondary" onClick={versions.reload}>Tải lại phiên bản</Button>;
-  if (!versions.data) return <span className="ops-muted">Đang tải…</span>;
-  const latest = versions.data?.items[0];
-  if (!latest && versions.data.totalCount === 0 && !published.length) return <div className="flex flex-wrap items-center justify-between gap-2">
-    <span className="ops-muted">Chưa tạo phiên bản</span>
-    <Button asChild variant="secondary" size="sm"><Link href={href} prefetch={false}>Tiếp tục soạn</Link></Button>
-  </div>;
-  if (!latest || latest.scenarioId !== scenario.id || latest.buildingId !== scenario.buildingId || !latest.id || !latest.versionNumber)
-    return <Link href={href + "/versions"}>Xem phiên bản</Link>;
-  const review = reviewTone(latest.reviewStatus);
-  const target = (id: string) => href + "/versions?version=" + encodeURIComponent(id);
-  return <div className="flex flex-wrap items-center justify-between gap-3">
-    <div className="grid justify-items-start gap-1">
-      <Link href={target(latest.id)} prefetch={false} className="hover:underline">
-        <StatusBadge tone={review?.tone ?? "info"}>v{latest.versionNumber} · {review?.label ?? "Mới nhất"}</StatusBadge>
-      </Link>
-      {published.map(item => <Link key={item.scenarioVersionId} prefetch={false} className="text-xs font-medium text-[var(--success)] hover:underline"
-        href={target(item.scenarioVersionId) + (canPreview ? "&tab=preview" : "")}>v{item.versionNumber} · Đã phát hành</Link>)}
+  const first = versions.data?.items[0];
+  const latest = first && first.scenarioId === scenario.id && first.buildingId === scenario.buildingId && first.id && first.versionNumber ? first : undefined;
+  const draftOnly = versions.data?.totalCount === 0 && !first && !published.length;
+  const review = REVIEW[latest?.reviewStatus?.toLowerCase() ?? ""];
+  const target = (id: string) => `${href}/versions?version=${encodeURIComponent(id)}`;
+  return <div className="scn-row">
+    {versions.data ? <ModelPicture key={latest?.id ?? "draft"} className="scn-picture" name={`scenario:${scenario.id}:${latest?.id ?? "draft"}`} locate={(signal) => locateScenario(accessToken, scenario, latest?.id ?? null, signal)} />
+      : <span className="scn-picture" aria-hidden="true" />}
+    <div className="scn-text">
+      <Link href={`${href}/versions`} prefetch={false} className="scn-name">{scenario.name}</Link>
+      {versions.error !== undefined ? <Button size="sm" variant="secondary" onClick={versions.reload}>Tải lại phiên bản</Button>
+        : !versions.data ? <span className="ops-muted">Đang tải…</span>
+        : draftOnly ? <span className="scn-state"><PenLine size={16} aria-hidden="true" />Bản nháp · tạo ngày {shortDate.format(new Date(scenario.createdAt))}</span>
+        : <>
+          {latest && !published.some((item) => item.scenarioVersionId === latest.id) && <StateLine tone={review?.tone ?? "info"} href={target(latest.id)}>v{latest.versionNumber} · {review?.label ?? "Mới nhất"}</StateLine>}
+          {published.map((item) => <StateLine key={item.scenarioVersionId} tone="success" href={target(item.scenarioVersionId) + (canPreview ? "&tab=preview" : "")}>v{item.versionNumber} · Đã phát hành</StateLine>)}
+          {!latest && <Link href={`${href}/versions`} className="scn-state">Xem phiên bản</Link>}
+        </>}
     </div>
-    {canPreview && <Button asChild size="sm"><Link prefetch={false} href={target(latest.id) + "&tab=preview"}><Play size={15} aria-hidden />Chơi thử v{latest.versionNumber}</Link></Button>}
+    {draftOnly && <Button asChild variant="secondary" size="sm"><Link href={href} prefetch={false}>Tiếp tục soạn</Link></Button>}
+    {latest && canPreview && <Button asChild size="sm" variant="secondary"><Link prefetch={false} href={target(latest.id) + "&tab=preview"}><Gamepad2 size={16} aria-hidden="true" />Chơi thử v{latest.versionNumber}</Link></Button>}
   </div>;
 }
 
@@ -134,8 +140,7 @@ export function ScenariosPanel({ accessToken, buildingId, revisionLabel, scenari
   };
 
   const columns: DataColumn<ScenarioSummary>[] = [
-    { key: "name", header: "Kịch bản", primary: true, render: (scenario) => <CellTitle title={scenario.name} sub={`Tạo ngày ${shortDate.format(new Date(scenario.createdAt))}`} /> },
-    { key: "version", header: "Phiên bản", width: 355, render: (scenario) => <VersionSummary key={scenario.id}
+    { key: "name", header: "Kịch bản", primary: true, render: (scenario) => <ScenarioRow key={scenario.id}
         accessToken={accessToken} scenario={scenario} href={editorHref(scenario)} canPreview={user?.role === 1}
         published={[...published.values()].filter(item => item.scenarioId === scenario.id)} /> },
   ];
@@ -150,10 +155,11 @@ export function ScenariosPanel({ accessToken, buildingId, revisionLabel, scenari
       columns={columns}
       rows={items}
       rowKey={(scenario) => scenario.id}
-      rowHref={(scenario) => editorHref(scenario) + "/versions"}
+      className="scn-table"
+      onRowClick={(scenario) => router.push(editorHref(scenario) + "/versions")}
       rowMenu={(scenario) => [{ label: "Mở trình soạn", icon: PenLine, onSelect: () => router.push(editorHref(scenario)) }]}
       toolbar={<>
-        <p className="ops-muted" style={{ flex: "1 1 180px" }}>{data ? `${data.totalCount} kịch bản` : "Kịch bản"}{revisionLabel && ` · IFC đang xem ${revisionLabel}`}</p>
+        <div className="scn-count"><h2>{data ? `${data.totalCount} kịch bản` : "Kịch bản"}</h2>{revisionLabel && <p>IFC đang xem {revisionLabel}</p>}</div>
         <Button variant="quiet" size="sm" onClick={() => { scenarios.reload(); invalidateAsyncData(`scenario-list:${buildingId}`); }} disabled={loading}><RefreshCw size={14} aria-hidden="true" />Tải lại</Button>
         <Button onClick={() => { setError(""); setFieldError(""); setOpen(true); }} data-testid="scenario-create"><Plus size={16} aria-hidden="true" />Tạo kịch bản</Button>
       </>}

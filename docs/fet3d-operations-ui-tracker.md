@@ -123,6 +123,14 @@ Theo các khung `Org v2 · Phiên bản · …`, `Org v2 · Trình soạn kịch
 - **Hiệu năng**: năm panel tab và modal tạo phiên bản tách thành chunk `next/dynamic` (modal tải trước khi rê chuột/focus vào nút). First-load gzip trang phiên bản 317 → 289 KB; trình soạn 357 KB, chi tiết công trình 367 KB giữ nguyên.
 - Sửa kèm: `<td className="ops-cell-primary">` bị `display: inline-block` nên ô đầu hàng co lại, lộ nền bảng thành mảng tối ở hàng đang chọn; quy tắc inline-block giờ chỉ áp cho phần tử không phải `td`.
 
+### Trang phiên bản và chế độ soạn 2D (26/12/2026)
+
+Thay cho mô tả tab và thanh công cụ ngày 24/10 ở trên.
+
+- **Trang phiên bản**: tab Chơi thử, Gói Android, Thẩm định, Phát hành, Lịch sử. Tổ chức vào tab Chơi thử, quản trị vào Lịch sử. Tab Chơi thử hiện mặt bằng theo tầng lấy từ tệp `fet3d.map2d/1` đã kiểm mã SHA-256; thiếu tệp thì nêu lý do và không có nút chơi. Liên kết có `?draft=` mở tab Lịch sử để tạo phiên bản.
+- **Trình soạn (hạ tầng và kịch bản)**: nút 2D/3D ở cụm công cụ góc trái, nhớ lựa chọn trong trình duyệt. Chế độ 2D nhìn thẳng từ trên, cắt mô hình ở cao độ sàn + 1,2 m (`scene/plan-view.ts`), nên không cần tệp mặt bằng 2D của máy chủ. Hai chế độ dùng chung bản nháp, lựa chọn và lịch sử hoàn tác. Thiết bị gắn tường tự áp khi được kéo tới gần tường 0,4 m.
+- **Kéo thả**: đối tượng giữ khoảng cách với con trỏ lúc bắt đầu kéo. Nhãn trạng thái lưu có bề rộng cố định, vì thanh trên xuống dòng sẽ đẩy khung nhìn giữa lúc kéo. Nút nhân bản, căn, xóa nằm cố định ở mép trái khung nhìn.
+
 ### Chữ dễ hiểu cho trang Phiên bản (25/10/2026)
 
 Người dùng tổ chức không hiểu từ ngữ dev ("validation run", "artifact", "annotation set", `PACKAGE_VALIDATION_REQUIRED`). Bộ từ thống nhất trên trang Phiên bản, Chạy thử và thông báo lỗi:

@@ -17,6 +17,7 @@ import { StatusBadge, type Tone } from "@/components/ui/status-badge";
 import { Table, TableMessage } from "@/components/ui/table";
 import { useToast } from "@/components/ui/toast";
 import { attemptEndReasonText } from "@/configs/processing-end-reason";
+import { relativeTime } from "@/features/admin-overview/format";
 
 import type { VersionJobs } from "../../use-version-jobs";
 import { describeError, isJobSucceeded, isJobTerminal, shortHash, type DescribedError } from "../../version-readiness";
@@ -165,7 +166,7 @@ export function PackageBuildPanel({ canPreview, accessToken, version, jobs, canA
       </Alert>}
 
       {!activeJob && !justStarted && built && <Alert tone="success" title={`${kindLabel.ReleasePackage} đã dựng xong`}>
-        Dùng cùng gói Android để thử 3D và phát hành. Dựng xong chưa có nghĩa là gói dùng được: xem kết quả kiểm tra ở tab &quot;Kiểm tra&quot;. Muốn dựng từ nội dung khác, hãy tạo phiên bản mới.
+        Khi kiểm tra đạt, bạn có thể dùng cùng gói để quét QR trên Android và phát hành. Xem kết quả ở tab &quot;Kiểm tra&quot;.
       </Alert>}
 
       {!activeJob && !justStarted && latestFailure && <Alert tone="danger" title={`${kindLabel.ReleasePackage} dựng bị lỗi`} action={canAct ? <Button size="sm" variant="secondary" className="mt-3" onClick={() => { jobs.selectJob(latestFailure.id); scrollToSection("ver-job-monitor"); }}>Xem lượt dựng lỗi</Button> : undefined}>
@@ -188,7 +189,7 @@ export function PackageBuildPanel({ canPreview, accessToken, version, jobs, canA
         </Alert>}
       </form>}
       <div className="ver-actions-row">
-        {showForm && <Button form="build-android-package" type="submit" disabled={busy || Boolean(targetError) || !canAct}><Hammer size={16} aria-hidden="true" />{busy ? "Đang gửi…" : "Dựng gói 3D"}</Button>}
+        {showForm && <Button form="build-android-package" type="submit" disabled={busy || Boolean(targetError) || !canAct}><Hammer size={16} aria-hidden="true" />{busy ? "Đang gửi…" : "Dựng gói Android"}</Button>}
         {canPreview && <PreviewButton accessToken={accessToken} version={version} />}
         {!canAct && <span className="ver-note">Tài khoản của bạn chỉ có quyền xem.</span>}
       </div>
@@ -249,10 +250,14 @@ export function PackageBuildPanel({ canPreview, accessToken, version, jobs, canA
           {attempt && <span>Máy dựng: <code className="ver-hash">{attempt.toolchainVersion} · {jobStatusText(attempt.status)}</code></span>}
           {attempt?.outputHash && <span>Đầu ra: <code className="ver-hash">{shortHash(attempt.outputHash, 20)}</code></span>}
         </details>
-        {!isJobTerminal(detail.job.status) && <Alert tone="info" title="Đang chờ kết quả">Gói chưa dựng xong. Trang tự cập nhật khi xong.</Alert>}
+        {!isJobTerminal(detail.job.status) && attempt?.startedAt && !attempt.finishedAt && now - Date.parse(attempt.startedAt) > WORKER_WAIT_MS
+          ? <Alert tone="warning" title="Chưa nhận được kết quả dựng gói">
+            Máy nhận việc từ {relativeTime(attempt.startedAt, now).toLocaleLowerCase("vi-VN")}. Trạng thái này chưa cho biết máy còn kết nối hay không. Hãy gửi mã lượt dựng trong phần hỗ trợ để kiểm tra.
+          </Alert>
+          : !isJobTerminal(detail.job.status) && <Alert tone="info" title="Đang chờ kết quả">Gói chưa dựng xong. Trang tự cập nhật khi xong.</Alert>}
         {!isJobTerminal(detail.job.status) && previousReason && <p className="ver-note">Lần dựng trước: {previousReason}</p>}
         {detail.job.status.toLowerCase() === "queued" && !attempt && now - Date.parse(detail.job.createdAt) > WORKER_WAIT_MS && <Alert tone="warning" title="Chưa có máy dựng nhận">
-          Đã chờ hơn {Math.round(WORKER_WAIT_MS / 60000)} phút mà chưa có máy dựng nào nhận. Máy dựng có thể đang tắt: bật máy rồi trang sẽ tự cập nhật.
+          Đã chờ hơn {Math.round(WORKER_WAIT_MS / 60000)} phút mà chưa có máy dựng nào nhận. Hãy kiểm tra máy dựng và kết nối với máy chủ. Trang sẽ tự cập nhật.
         </Alert>}
         {isJobSucceeded(detail.job.status) && <Alert tone="info" title="Gói đã dựng xong">Hệ thống tự kiểm tra gói. Xem kết quả và chốt gói ở tab &quot;Kiểm tra&quot;.</Alert>}
         {failedJob && <Alert tone="danger" title="Dựng gói bị lỗi" action={canAct ? <Button size="sm" variant="secondary" className="mt-3" onClick={() => { setRetryError(null); setRetrying(true); }}><RotateCcw size={14} aria-hidden="true" />Dựng lại</Button> : undefined}>

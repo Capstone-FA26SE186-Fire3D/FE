@@ -114,6 +114,6 @@ export function SidebarMiniStepper({ buildingId }: { buildingId: string }) {
         </li>;
       })}
     </ol>
-    <p className="ops-mini-stepper-hint">Hover chấm để xem bước tiếp theo</p>
+    <p className="ops-mini-stepper-hint">Rê chuột vào chấm để xem bước tiếp theo</p>
   </div>;
 }

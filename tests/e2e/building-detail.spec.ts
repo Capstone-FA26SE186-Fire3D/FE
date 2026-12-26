@@ -209,7 +209,12 @@ test.describe("IFC upload stepper", () => {
     expect(log.complete).toEqual([{ objectKey: "staging/key", fileSizeBytes: VALID_IFC.length, mimeType: "application/octet-stream", sha256Hash: log.initiates[0].body.sha256Hash, originalFilename: "school.ifc" }]);
     expect(log.process).toHaveLength(1);
     expect(log.process[0]).toBeTruthy();
-    await expect(page.getByRole("list", { name: "Các bước tải IFC" }).getByRole("listitem").filter({ hasText: "Xử lý" })).toHaveAttribute("data-state", "done");
+    const steps = page.getByRole("list", { name: "Các bước tải IFC" });
+    await expect(steps.locator('[data-state="done"]')).toHaveCount(4);
+    await expect(steps.getByRole("listitem").filter({ hasText: "Chờ kết quả" })).toHaveAttribute("data-state", "pending");
+    await expect(page.getByTestId("ifc-quota")).toHaveCount(0);
+    await page.getByTestId("ifc-upload-modal").getByRole("button", { name: "Xem tiến trình" }).click();
+    await expect(page.getByTestId("ifc-upload-modal")).toBeHidden();
   });
 
   test("IFC_UPLOAD_DISABLED with Retry-After waits, then the retry reuses the same Idempotency-Key; another file gets a new key", async ({ page, baseURL }) => {
@@ -258,6 +263,33 @@ test.describe("IFC upload stepper", () => {
     await expect(page.getByText("Đã gửi xử lý IFC")).toBeVisible();
     expect(log.initiates).toHaveLength(1);
     expect(log.puts).toHaveLength(2);
+  });
+
+  test("a stored file whose processing request fails is resent alone, with the same key, and opens the right revision", async ({ page, baseURL }) => {
+    const log = await setup(page, baseURL!);
+    await page.route("**/api/revisions/rev-new/process", (route) => {
+      log.process.push(route.request().headers()["idempotency-key"]);
+      return log.process.length === 1 ? route.fulfill({ status: 500, json: { title: "x" } }) : route.fulfill({ status: 202, json: { jobId: "job-new" } });
+    });
+    await page.getByLabel("Tên bản IFC").fill("IFC rev. 03");
+    await page.getByLabel("Chọn tệp IFC").setInputFiles(ifc());
+    await page.getByRole("button", { name: "Tải lên và xử lý" }).click();
+    const modal = page.getByTestId("ifc-upload-modal");
+    await expect(modal.getByText("IFC đã lưu, nhưng chưa gửi được xử lý")).toBeVisible();
+    await expect(modal.getByTestId("support-code")).toHaveText("HTTP 500");
+    const steps = page.getByRole("list", { name: "Các bước tải IFC" });
+    await expect(steps.locator('[data-state="done"]')).toHaveCount(4);
+    await expect(steps.locator('[data-state="error"]')).toHaveCount(1);
+    await modal.getByRole("button", { name: "Gửi lại yêu cầu xử lý" }).click();
+    await expect(page.getByText("Đã gửi xử lý IFC")).toBeVisible();
+    expect(log.initiates).toHaveLength(1);
+    expect(log.puts).toHaveLength(1);
+    expect(log.process).toHaveLength(2);
+    expect(log.process[0]).toBeTruthy();
+    expect(log.process[1]).toBe(log.process[0]);
+    await modal.getByRole("button", { name: "Xem tiến trình" }).click();
+    await expect(page).toHaveURL(/tab=ifc/);
+    await expect(page).toHaveURL(/revision=rev-new/);
   });
 
   test("double click starts one upload", async ({ page, baseURL }) => {
@@ -354,7 +386,7 @@ test.describe("IFC pre-check (in the browser, before upload)", () => {
     const body = `${IFC_HEADER}#1=IFCBUILDINGSTOREY('s1');\n#2 = IFCBUILDINGSTOREY ('s2');\n#3=IFCSPACE('r');\n#4=IFCDOOR('d');\n#5=IFCDOORSTYLE('x');\n#6=IFCSTAIRFLIGHT('f');\n${lines}\nENDSEC;\n`;
     const fractions: number[] = [];
     const counts = await scanIfcContent(file("a.ifc", body), { onProgress: (value) => fractions.push(value) });
-    expect(counts).toEqual({ storeys: 2, spaces: 1, doors: 1, walls: 4000, slabs: 0, stairs: 1 });
+    expect(counts).toEqual({ storeys: 2, spaces: 1, doors: 1, walls: 4000, slabs: 0, stairs: 0, stairFlights: 1, ramps: 0, rampFlights: 0 });
     expect(fractions.at(-1)).toBe(1);
     // The same text as one line (no line breaks) gives the same counts.
     expect(await scanIfcContent(file("a.ifc", body.replaceAll("\n", "")))).toEqual(counts);
@@ -560,6 +592,40 @@ test.describe("preview", () => {
     // Left alone, the intro ends by itself and hands the orbit view back.
     await expect(page.getByTestId("preview-build-replay")).toBeVisible({ timeout: 15000 });
   });
+
+  for (const view of ["table", "cards"]) {
+    test(`list ${view}: opening another building never shows the previous model`, async ({ page, baseURL }) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await signIn(page);
+      const other = { ...building, id: "building-2", name: "Chung cư B" };
+      const confirmed = { ...rev2, status: "ReadyForScenario" };
+      await mockBuilding(page, { revisions: [confirmed, rev1] });
+      await page.route(/\/api\/buildings(\?.*)?$/, (route) => route.fulfill({ json: page1([building, other]) }));
+      await page.route("**/api/buildings/building-2/revisions?*", (route) => route.fulfill({ json: page1([{ ...confirmed, id: "rev-b", buildingId: "building-2", versionLabel: "IFC khác" }]) }));
+      await page.route("**/api/buildings/building-2/scenarios?*", (route) => route.fulfill({ json: page1([]) }));
+      const asked: string[] = [];
+      await page.route("**/api/buildings/*/editor-preview?*", (route) => {
+        const url = new URL(route.request().url());
+        asked.push(`${url.pathname.split("/")[3]}:${url.searchParams.get("revisionId")}`);
+        if (url.pathname.includes("building-2")) return route.fulfill({ status: 403, json: { code: "FORBIDDEN" } });
+        return route.fulfill({ json: { buildingId: "building-1", revisionId: "rev-2", revisionStatus: "ReadyForScenario", status: "Ready", artifactId: "art-1", attemptId: "att-1", sha256Hash: "b".repeat(64), downloadUrl: `${baseURL}/mock-storage/frame.glb`, expiresAt: "2099-01-01T00:00:00Z", coordinateTransform: null, floors: null, semanticMapping: null } });
+      });
+      await page.route("**/mock-storage/frame.glb", (route) => route.fulfill({ contentType: "model/gltf+json", body: JSON.stringify(frameGltf()) }));
+      await page.goto(`/workspace/buildings?view=${view}`);
+      await page.getByRole("button", { name: "Xem mô hình 3D của Trường Tiểu học" }).click();
+      const first = page.getByRole("dialog", { name: "Trường Tiểu học" });
+      await expect(first).toContainText("IFC rev. 02");
+      await expect(first.locator("canvas")).toBeVisible({ timeout: 15000 });
+      await page.keyboard.press("Escape");
+      await expect(first).toBeHidden();
+      await page.getByRole("button", { name: "Xem mô hình 3D của Chung cư B" }).click();
+      const second = page.getByRole("dialog", { name: "Chung cư B" });
+      await expect(second).toContainText("IFC khác");
+      await expect(second).toContainText("Không tải được bản xem trước 3D");
+      await expect(second.locator("canvas")).toHaveCount(0);
+      expect(asked).toEqual(["building-1:rev-2", "building-2:rev-b"]);
+    });
+  }
 
   test("reduced motion opens the model without the particle intro", async ({ page, baseURL }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
@@ -878,6 +944,7 @@ test.describe("PlatformAdmin by organization", () => {
   test("lists, creates and archives buildings of the selected organization through organizationId", async ({ page }) => {
     await signIn(page, admin);
     const requests: Array<{ method: string; url: URL; body?: unknown }> = [];
+    await page.route("**/api/building-categories", (route) => route.fulfill({ json: { items: [{ code: "School", label: "Trường học", isActive: true, ruleKey: "School", version: 1, etag: '"1"' }], allowedRuleKeys: ["School"] } }));
     await page.route("**/api/organizations?*", (route) => route.fulfill({ json: orgs }));
     await page.route("**/api/organizations/org-1", (route) => route.fulfill({ json: orgs.items[0] }));
     await page.route("**/api/buildings?*", (route) => { requests.push({ method: "GET", url: new URL(route.request().url()) }); return route.fulfill({ json: page1([summary]) }); });

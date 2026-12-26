@@ -108,7 +108,8 @@ test("previews decided equipment, adds it as ONE undoable step with anchor, capa
 
   // The author fills the required parameter, then saves.
   await page.getByTestId("list-Equipment").getByRole("button").nth(2).click();
-  await expect(page.getByTestId("field-capability")).toHaveValue("suppression.sprinkler");
+  await expect(page.getByTestId("field-capability")).toHaveAttribute("data-selected-value", "suppression.sprinkler");
+  await expect(page.getByTestId("field-capability")).toHaveText("Đầu phun nước chữa cháy");
   await page.getByTestId("param-state").selectOption({ label: "Hoạt động" });
   await page.getByTestId("save").click();
   await expect(page.getByTestId("save-status")).toHaveText("Đã lưu");

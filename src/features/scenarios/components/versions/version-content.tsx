@@ -13,18 +13,10 @@ export const formatDateTime = (value: string | null | undefined) => {
 
 const operatorLabel: Record<string, string> = { gte: "≥", lte: "≤", eq: "=" };
 
-function JsonBlock({ title, value }: { title: string; value: unknown }) {
-  return <details>
-    <summary style={{ cursor: "pointer", minHeight: 44, color: "var(--muted)", fontSize: 13 }}>{title}</summary>
-    <pre className="ver-code" tabIndex={0} aria-label={`${title} (JSON, chỉ đọc)`}>{JSON.stringify(value, null, 2) ?? "null"}</pre>
-  </details>;
-}
-
 /** Read-only view of the frozen snapshot: content, learner text and rubric. Nothing here is editable. */
 export function VersionContent({ version }: { version: ScenarioVersionDetail }) {
   const rubric = version.rubric;
   const criteria = rubric?.criteria ?? [];
-  const configuration = Object.entries(version.configuration ?? {});
   return <div className="ops-stack">
     <Panel title="Thông tin phiên bản" bodyClassName="ops-stack">
       <dl className="ver-dl">
@@ -64,10 +56,6 @@ export function VersionContent({ version }: { version: ScenarioVersionDetail }) 
           </tr>)}</tbody>
         </Table>
         : <p className="ver-note">Phiên bản này chưa có tiêu chí chấm nên không gửi thẩm định được.</p>}
-    </Panel>
-    <Panel title="Cấu hình mô phỏng (cho kỹ thuật)" description="Dữ liệu gốc của phiên bản, chỉ đọc. Thường không cần xem." bodyClassName="ops-stack">
-      {configuration.map(([key, value]) => <JsonBlock key={key} title={key} value={value} />)}
-      {version.stateSnapshot != null && <JsonBlock title="stateSnapshot" value={version.stateSnapshot} />}
     </Panel>
   </div>;
 }

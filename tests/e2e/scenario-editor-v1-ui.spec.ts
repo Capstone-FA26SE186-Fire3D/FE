@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -5,7 +6,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { BUILDING_ID, DRAFT_ID, REVISION_ID, SCENARIO_ID } from "../fixtures/scenario-editor/fixture-building";
 import { EDITOR_URL, NEW_EDITOR_URL, installEditorMocks, newMock, sampleDraftState, watchConsole, type MockState } from "../fixtures/scenario-editor/mock-api";
-import { ARTIFACT_ID, GEOMETRY_HASH, NEW_DRAFT_ID, SAMPLE_RUNTIME_CATALOG, gid } from "../fixtures/scenario-editor/v1-fixtures";
+import { ARTIFACT_ID, GEOMETRY_HASH, NEW_DRAFT_ID, SAMPLE_RUNTIME_CATALOG, gid, v1Preview } from "../fixtures/scenario-editor/v1-fixtures";
 
 /**
  * EVIDENCE LEVEL: mock. Every response is a Playwright route built from the BE contract (BE main @ 1eaf988: contracts/editor/v1,
@@ -60,19 +61,121 @@ test("2D uses the snapshot just created in the editor, preserves the scene and n
   await expect(page.locator("#editor-properties")).toBeHidden();
   await item(page, 3).click();
   await expect(page.locator("#editor-properties")).toBeVisible();
-  await page.getByRole("button", { name: "Tạo bản để thử 2D" }).click();
+  await expect(page.getByTestId("playtest")).toHaveCount(0);
+  await page.getByRole("button", { name: "Chơi thử 2D", exact: true }).click();
   expect(writes).toHaveLength(0);
   const dialog = page.getByRole("dialog");
-  await dialog.getByRole("button", { name: "Tạo phiên bản", exact: true }).click();
-  await page.getByRole("button", { name: "Chơi thử 2D v7" }).click();
+  await expect(dialog.getByRole("combobox")).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Tạo và chơi thử 2D" }).click();
   await expect(dialog.getByRole("alert")).toContainText("Không cần dựng lại Android");
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
+  await page.getByRole("button", { name: "Chơi thử 2D v7" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("Không cần dựng lại Android");
+  await page.keyboard.press("Escape");
   await expect(page.getByTestId("object-form")).toHaveAttribute("data-kind", "Npc");
   await coord(page, "z").fill("2");
   await expect(page.getByRole("button", { name: "Lưu trước khi thử 2D" })).toBeDisabled();
   expect(writes).toEqual([`/api/scenario-drafts/${DRAFT_ID}/snapshot`]);
   await noOverflow(page, 1280);
+});
+
+test("editor refuses a changed draft instead of freezing a different revision", async ({ page }) => {
+  const mock = v1Mock();
+  await openV1(page, mock);
+  let etag = "";
+  await page.route(`**/api/scenario-drafts/${DRAFT_ID}/snapshot`, route => {
+    etag = route.request().headers()["if-match"];
+    return route.fulfill({ status: 412, json: { status: 412 } });
+  });
+  await page.getByRole("button", { name: "Chơi thử 2D", exact: true }).click();
+  await page.getByRole("button", { name: "Tạo và chơi thử 2D" }).click();
+  await expect(page.getByRole("dialog")).toContainText("Bản nháp đã thay đổi");
+  expect(etag).toBe(`"${mock.version}"`);
+});
+
+test("a lost snapshot response is retried with the same key; the created version replays in 2D without another snapshot", async ({ page }) => {
+  const mock = v1Mock();
+  await openV1(page, mock);
+  const versionId = "701ec066-7eba-4779-81e7-af615aedcabe";
+  const hash = "a".repeat(64);
+  const geometry = { artifactId: ARTIFACT_ID, sha256Hash: GEOMETRY_HASH };
+  const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+  const map = JSON.stringify({ schema: "fet3d.map2d/1", sourceSha256: hash, revisionId: REVISION_ID, units: "m", axis: "Y-up", coordinateTransform: identity, issues: [], stairs: [],
+    floors: [{ id: "L1", elevation: 0, transform: identity, doors: [], obstacles: [], walkable: [{ ifcGlobalId: "floor", outer: [[0, 0], [6, 0], [6, 5], [0, 5]], holes: [] }] }] });
+  const keys: Array<string | undefined> = [];
+  await page.route(`**/api/scenario-drafts/${DRAFT_ID}/snapshot`, route => {
+    keys.push(route.request().headers()["idempotency-key"]);
+    return keys.length === 1 ? route.abort("failed") : route.fulfill({ status: 201, json: { id: versionId } });
+  });
+  await page.route(`**/api/scenario-versions/${versionId}`, route => route.fulfill({ json: {
+    id: versionId, scenarioId: SCENARIO_ID, buildingId: BUILDING_ID, revisionId: REVISION_ID, versionNumber: 7, name: "Sơ tán tầng 1", scenarioHash: hash, timeLimitSeconds: 300,
+    stateSnapshot: { schemaVersion: "fet3d.editor/1", geometry, objects: ["Spawn", "Goal"].map((kind, i) => ({ kind, placement: { floorId: "L1", position: { x: 1 + i * 0.1, y: 0, z: 2 } } })) },
+  } }));
+  await page.route(`**/api/scenario-versions/${versionId}/web-preview`, route => route.fulfill({ json: {
+    scenarioVersionId: versionId, scenarioHash: hash, revisionId: REVISION_ID, sourceSha256: hash, geometryArtifactId: ARTIFACT_ID, geometrySha256: GEOMETRY_HASH, attemptId: "att",
+    mapArtifactId: "map", mapSha256: createHash("sha256").update(map).digest("hex"), sizeBytes: Buffer.byteLength(map), url: "https://fixture.test/plan",
+  } }));
+  await page.route("https://fixture.test/plan", route => route.fulfill({ headers: { "access-control-allow-origin": "*" }, body: map }));
+
+  await page.getByRole("button", { name: "Chơi thử 2D", exact: true }).click();
+  const create = page.getByRole("button", { name: "Tạo và chơi thử 2D" });
+  await create.click();
+  await expect(page.getByRole("dialog").getByRole("alert")).toContainText("Chưa thể chơi thử");
+  await create.click();
+  const board = page.getByLabel("Mặt bằng chơi thử 2D");
+  await expect(board).toBeFocused();
+  expect(keys).toHaveLength(2);
+  expect(keys[0]).toBeTruthy();
+  expect(keys[1]).toBe(keys[0]);
+  await page.keyboard.press("Escape");
+  await expect(board).toHaveCount(0);
+  await page.getByRole("button", { name: "Chơi thử 2D v7" }).click();
+  await expect(board).toBeFocused();
+  await board.press("ArrowRight");
+  await expect(page.getByText("Đã đến đích", { exact: true })).toBeVisible();
+  expect(keys).toHaveLength(2);
+});
+
+test("a part can be detached and chosen again after the object moves to another floor", async ({ page }) => {
+  await openV1(page, v1Mock(), { waitModel: false });
+  await item(page, 1).click();
+  const anchor = page.getByTestId("field-anchor");
+  await expect(anchor).toHaveText("Cửa 1");
+  await page.getByTestId("field-floor").selectOption("L2");
+  await expect(anchor).toHaveText("Không gắn"); // a part belongs to one floor, so moving floors detaches it
+  await anchor.click();
+  await expect(page.getByRole("option", { name: "Cửa 1", exact: true })).toHaveCount(0);
+  await page.getByPlaceholder("Tìm bộ phận…").fill("tuong 1");
+  await page.keyboard.press("Enter");
+  await expect(anchor).toHaveAttribute("data-selected-value", gid("5wallN"));
+  await anchor.click();
+  await page.getByRole("option", { name: "Không gắn" }).click();
+  await expect(anchor).toHaveText("Không gắn");
+  await page.getByTestId("undo").click();
+  await expect(anchor).toHaveAttribute("data-selected-value", gid("5wallN"));
+});
+
+test("a capability can be chosen with the keyboard right after placing, then saved and undone", async ({ page }) => {
+  const mock = v1Mock();
+  await openV1(page, mock);
+  await page.getByTestId("add-Hazard").click();
+  const chooser = page.getByTestId("placement-capability");
+  await expect(chooser.getByPlaceholder("Tìm khả năng…")).toBeFocused();
+  await page.keyboard.type("nguon chay");
+  await page.keyboard.press("Enter");
+  await expect(chooser).toBeHidden();
+  await expect(page.getByTestId("field-capability")).toHaveAttribute("data-selected-value", "fire.source");
+  await page.getByTestId("param-intensity").fill("5");
+  await page.getByTestId("save").click();
+  await expect(status(page)).toHaveText("Đã lưu");
+  const saved = lastPut(mock).objects.at(-1)!;
+  expect(saved.kind).toBe("Hazard");
+  expect(saved.capability.id).toBe("fire.source");
+  await page.reload();
+  await item(page, lastPut(mock).objects.length - 1).click();
+  await expect(chooser).toHaveCount(0); // only a fresh placement asks
+  await expect(page.getByTestId("field-capability")).toHaveAttribute("data-selected-value", "fire.source");
 });
 
 test.describe("rubric help on touch screens", () => {
@@ -110,8 +213,8 @@ test("opens a fet3d.editor/1 draft: six kinds, pinned Geometry, floor-local coor
   // Goal: the anchor is an IFC GlobalId chosen from the semantic mapping of the object's own floor.
   await item(page, 1).click();
   await expect(page.getByTestId("object-form")).toHaveAttribute("data-kind", "Goal");
-  await expect(page.getByTestId("field-anchor")).toHaveValue("1hOSvn6df7F8_7GcBWlRGQ");
-  await expect(page.getByTestId("field-anchor").locator("option:checked")).toHaveText("Cửa 1");
+  await expect(page.getByTestId("field-anchor")).toHaveAttribute("data-selected-value", "1hOSvn6df7F8_7GcBWlRGQ");
+  await expect(page.getByTestId("field-anchor")).toHaveText("Cửa 1");
 
   // NPC on L2 at local (1, 0, 1): GLB position = floor transform * local = (1, 3.5, 1); then local z = 2 gives the BE example (1, 3.5, 2).
   await item(page, 3).click();
@@ -145,6 +248,56 @@ test("opens a fet3d.editor/1 draft: six kinds, pinned Geometry, floor-local coor
   await page.getByTestId("ifc-z").fill("3000");
   await expect(page.getByTestId("ifc-result")).toContainText("GLB: -9, 3, 3 m");
   expect(log.relevant()).toEqual([]);
+});
+
+test("editor searches past 200 parts on the active floor and aligns both rows of coordinates", async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await installEditorMocks(page, v1Mock(), { theme: "dark" });
+  const semanticMapping = Array.from({ length: 356 }, (_, i) => {
+    const key = String(i + 1).padStart(3, "0");
+    return { ifcGlobalId: gid(`part${key}`), nodeId: `door_${key}`, floorId: "L1", semanticType: "IfcDoor" };
+  });
+  semanticMapping.push({ ifcGlobalId: gid("other"), nodeId: "other-floor", floorId: "L2", semanticType: "IfcWall" });
+  await page.route(`**/api/buildings/${BUILDING_ID}/editor-preview*`, route => route.fulfill({ json: v1Preview({ semanticMapping }) }));
+  await page.goto(EDITOR_URL);
+  await item(page, 0).click();
+  for (const [left, right] of [["coord-x", "coord-y"], ["coord-z", "field-yaw"]]) {
+    const a = await page.getByTestId(left).boundingBox();
+    const b = await page.getByTestId(right).boundingBox();
+    expect(a).toBeTruthy();
+    expect(b).toMatchObject({ y: a!.y, height: a!.height });
+  }
+  const anchor = page.getByTestId("field-anchor");
+  await anchor.click();
+  const search = page.getByPlaceholder("Tìm bộ phận…");
+  await search.fill("tuong");
+  await expect(page.getByText("Không tìm thấy bộ phận trên tầng này.")).toBeVisible();
+  await search.fill("cua 356");
+  await expect(page.getByRole("option", { name: "Cửa 356", exact: true })).toBeVisible();
+  await search.press("Enter");
+  await expect(anchor).toHaveAttribute("data-selected-value", gid("part356"));
+  await expect(anchor).toHaveText("Cửa 356");
+  await anchor.click();
+  await expect(search).toHaveValue("");
+  await search.press("Escape");
+  await expect(anchor).toHaveText("Cửa 356");
+});
+
+test("Escape leaves new equipment selected without guessing a capability, and manual search still works", async ({ page }) => {
+  await openV1(page, v1Mock(), { waitModel: false });
+  await page.getByTestId("add-Equipment").click();
+  const chooser = page.getByTestId("placement-capability");
+  await expect(chooser.getByRole("option", { name: "equipment.extinguisher" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(chooser).toBeHidden();
+  await expect(page.getByTestId("object-form")).toHaveAttribute("data-kind", "Equipment");
+  const manual = page.getByTestId("field-capability");
+  await expect(manual).toHaveText("Chọn khả năng…");
+  await manual.click();
+  await page.getByPlaceholder("Tìm khả năng…").fill("extinguisher");
+  await page.getByRole("option", { name: "equipment.extinguisher" }).click();
+  await expect(manual).toHaveAttribute("data-selected-value", "equipment.extinguisher");
+  await expect(page.getByTestId("param-agent")).toBeVisible();
 });
 
 test("new draft from the entry screen: stable Idempotency-Key across a retry, first PUT is the minimal v1 document with the pin and no position", async ({ page }) => {
@@ -261,23 +414,25 @@ test("places all six kinds, fills capability/parameter forms from the catalog, s
   await page.getByTestId("add-Spawn").click();
   await expect(page.getByTestId("object-form")).toHaveAttribute("data-kind", "Spawn");
   await page.getByTestId("add-Goal").click();
-  await page.getByTestId("field-anchor").selectOption({ label: "Cửa 1" });
+  await page.getByTestId("field-anchor").click();
+  await page.getByRole("option", { name: "Cửa 1", exact: true }).click();
   await page.getByTestId("add-Hazard").click();
   await expect(page.getByTestId("capability-field")).toContainText("Bắt buộc");
-  await page.getByTestId("field-capability").selectOption("fire.source");
+  await page.getByTestId("placement-capability").getByRole("option", { name: "Nguồn cháy" }).click();
   await page.getByTestId("param-intensity").fill("6.5");
   await page.getByTestId("param-activationSeconds").fill("30");
   await coord(page, "x").fill("6");
   await coord(page, "z").fill("4");
   await page.getByTestId("add-Npc").click();
-  await page.getByTestId("field-capability").selectOption("npc.evacuee");
+  await page.getByTestId("placement-capability").getByRole("option", { name: "npc.evacuee" }).click();
   await page.getByTestId("param-behaviour").selectOption({ label: "Hoảng loạn" });
   await page.getByTestId("param-mobilityImpaired").selectOption("false");
   await page.getByTestId("add-BlockedElement").click();
   await expect(page.getByTestId("anchor-field")).toContainText("Bắt buộc");
-  await page.getByTestId("field-anchor").selectOption({ label: "Cửa 2" });
+  await page.getByTestId("field-anchor").click();
+  await page.getByRole("option", { name: "Cửa 2", exact: true }).click();
   await page.getByTestId("add-Equipment").click();
-  await page.getByTestId("field-capability").selectOption("equipment.extinguisher");
+  await page.getByTestId("placement-capability").getByRole("option", { name: "equipment.extinguisher" }).click();
   await page.getByTestId("param-agent").selectOption({ label: "CO2 (khí)" });
 
   await page.getByTestId("save").click();
@@ -431,6 +586,72 @@ test("grab and drag with the select tool: a floor object slides at its height, a
   await page.mouse.click(spawn.x, spawn.y);
   await expect(item(page, 0)).toHaveAttribute("aria-pressed", "true");
   await expect(coord(page, "x")).toHaveValue("2");
+  expect(log.relevant()).toEqual([]);
+});
+
+test("2D plan: objects are taken, moved and placed from above, a wall item settles on the wall, and the 3D view shows the same draft", async ({ page }) => {
+  const state = v1State() as { objects: Array<Record<string, any>> }; // eslint-disable-line @typescript-eslint/no-explicit-any
+  state.objects[5] = { ...state.objects[5], capability: { id: "extinguisher.hose_reel", version: "1.0.0" }, parameters: undefined, placement: { ...state.objects[5].placement, position: { x: 4, y: 0, z: -5.7 }, rotation: { x: 0, y: 1, z: 0, w: 0 } } };
+  const mock = v1Mock({ state });
+  const log = await openV1(page, mock);
+  await expect(page.getByTestId("view-3d")).toHaveAttribute("aria-pressed", "true");
+  await page.getByTestId("view-2d").click();
+  await expect(page.getByTestId("view-2d")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("radio", { name: "Tất cả" })).toBeDisabled();
+  await expect(page.locator(".se-badge")).toHaveCount(5); // the sixth object stands on another storey
+
+  const at = async (x: number, z: number) => (await page.evaluate((p) => window.__fire3dEditorScene?.projectPoint(p), { x, y: 0, z }))!;
+  const drag = async (from: { x: number; y: number }, to: { x: number; y: number }) => {
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    for (let step = 1; step <= 8; step += 1) await page.mouse.move(from.x + ((to.x - from.x) * step) / 8, from.y + ((to.y - from.y) * step) / 8);
+    await page.mouse.up();
+  };
+  const near = async (axis: "x" | "y" | "z", value: number) => expect(Math.abs(Number(await coord(page, axis).inputValue()) - value)).toBeLessThan(0.06);
+
+  // Taken 8 px off its centre, the spawn point keeps that distance to the pointer instead of jumping under it.
+  const from = await at(2, 3);
+  const to = await at(5, -2);
+  const canvas = page.locator(".se-canvas-host canvas");
+  const frame = await canvas.boundingBox();
+  await drag({ x: from.x + 8, y: from.y }, { x: to.x + 8, y: to.y });
+  expect(await canvas.boundingBox(), "the view must not move under the pointer when the draft becomes unsaved").toEqual(frame);
+  await expect(item(page, 0)).toHaveAttribute("aria-pressed", "true");
+  await near("x", 5);
+  await near("z", -2);
+  await expect(coord(page, "y")).toHaveValue("0");
+  await page.getByTestId("undo").click();
+  await expect(coord(page, "x")).toHaveValue("2");
+  await expect(coord(page, "z")).toHaveValue("3");
+
+  // A wall item follows the pointer into the room, and settles on the wall it is brought close to.
+  await drag(await at(4, -5.7), await at(1, -2));
+  await expect(item(page, 5)).toHaveAttribute("aria-pressed", "true");
+  await near("x", 1);
+  await near("z", -2);
+  await drag(await at(1, -2), await at(0, -5.45));
+  await near("z", -5.7);
+  await near("x", 0);
+  await expect(page.getByTestId("field-yaw")).toHaveValue("180");
+
+  // A click on the plan puts a new object on the floor of the open storey.
+  await page.getByTestId("place-Goal").click();
+  const spot = await at(3, 1);
+  await page.mouse.click(spot.x, spot.y);
+  await near("x", 3);
+  await near("z", 1);
+  await expect(coord(page, "y")).toHaveValue("0");
+  await expect(page.locator(".se-badge")).toHaveCount(6);
+
+  // Dragging the empty floor moves the plan, not an object.
+  const before = await at(0, 0);
+  const empty = await at(-3, 2);
+  await drag(empty, { x: empty.x + 60, y: empty.y + 20 });
+  expect((await at(0, 0)).x - before.x).toBeGreaterThan(40);
+
+  await page.getByTestId("view-3d").click();
+  await near("x", 3);
+  await expect(page.getByRole("radio", { name: "Tất cả" })).toBeEnabled();
   expect(log.relevant()).toEqual([]);
 });
 
@@ -759,8 +980,8 @@ test("a wall picked on the model can be used as the anchor of an object on the s
   await item(page, 4).click();
   await expect(page.getByTestId("use-picked-anchor")).toContainText("tường 1");
   await page.getByTestId("use-picked-anchor").click();
-  await expect(page.getByTestId("field-anchor")).toHaveValue(gid("4wallN"));
-  await expect(page.getByTestId("field-anchor").locator("option:checked")).toHaveText("Tường 1");
+  await expect(page.getByTestId("field-anchor")).toHaveAttribute("data-selected-value", gid("4wallN"));
+  await expect(page.getByTestId("field-anchor")).toHaveText("Tường 1");
   // a node of another floor is recognised but refused as an anchor for this floor
   const other = await page.evaluate(() => window.__fire3dEditorScene?.projectNode("Floor_1_WallN"));
   await page.getByRole("radiogroup", { name: "Chọn tầng" }).getByRole("radio", { name: "Tất cả" }).click();
@@ -933,3 +1154,43 @@ for (const theme of ["light", "dark"] as const) {
     });
   }
 }
+
+test("the scene draws the real device with a pointing symbol, and the panel sums up what is placed", async ({ page }) => {
+  const state = v1State() as { objects: Array<Record<string, any>> }; // eslint-disable-line @typescript-eslint/no-explicit-any
+  state.objects[5] = { ...state.objects[5], capability: { id: "extinguisher.portable", version: "1.0.0" }, parameters: undefined };
+  const log = await openV1(page, v1Mock({ state }));
+  await expect.poll(() => page.evaluate(() => window.__fire3dEditorScene?.markerModel("object", 5))).toBe(true);
+
+  const placed = page.getByTestId("placed-objects");
+  await expect(placed.getByTestId("placed-equipment")).toContainText("1");
+  await expect(placed.getByTestId("placed-exit")).toBeDisabled(); // nothing to select yet
+  await placed.getByTestId("placed-equipment").click();
+  await expect(placed.getByTestId("placed-equipment")).toHaveAttribute("aria-pressed", "true");
+  await expect(item(page, 5)).toHaveAttribute("aria-pressed", "true");
+
+  const selected = page.getByRole("region", { name: "Đang chọn" });
+  await expect(selected).toContainText("Bình chữa cháy xách tay");
+  await expect(selected.locator("img")).toHaveJSProperty("complete", true);
+  expect(await selected.locator("img").evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
+  await selected.getByTestId("show-object").click();
+  const badge = page.locator('.se-badge[data-key="object:5"]');
+  await expect(badge).toHaveAttribute("data-selected", "true");
+  await expect(badge).toHaveCSS("visibility", "visible");
+  // The arrow of the symbol ends on the device: just above the middle of its top.
+  const anchor = await page.evaluate(() => window.__fire3dEditorScene?.project("object", 5));
+  const tip = await badge.boundingBox();
+  expect(Math.abs((tip?.x ?? 0) - (anchor?.x ?? 0))).toBeLessThan(6);
+  expect(tip?.y ?? 0).toBeLessThan(anchor?.y ?? 0);
+  expect(log.relevant()).toEqual([]);
+});
+
+test("a device whose model cannot be loaded keeps its plain symbol", async ({ page }) => {
+  const state = v1State() as { objects: Array<Record<string, any>> }; // eslint-disable-line @typescript-eslint/no-explicit-any
+  state.objects[5] = { ...state.objects[5], capability: { id: "extinguisher.portable", version: "1.0.0" }, parameters: undefined };
+  await page.route("**/models/equipment/*.glb", (route) => route.fulfill({ status: 404 }));
+  await openV1(page, v1Mock({ state }));
+  await item(page, 5).click();
+  await expect(page.getByRole("region", { name: "Đang chọn" })).toBeVisible();
+  expect(await page.evaluate(() => window.__fire3dEditorScene?.markerModel("object", 5))).toBe(false);
+  expect(await page.evaluate(() => window.__fire3dEditorScene?.markerShape("object", 5))).not.toBe("");
+});

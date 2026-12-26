@@ -23,10 +23,10 @@ test("admin opens the existing category catalog from Organizations or accent-fre
     } });
   });
   await page.goto("/admin/organizations");
-  const link = page.getByRole("link", { name: "Loại công trình", exact: true });
-  await expect(link).toHaveAttribute("href", "/admin/commerce?tab=building-categories");
+  const link = page.getByRole("main").getByRole("link", { name: "Loại công trình", exact: true });
+  await expect(link).toHaveAttribute("href", "/admin/building-categories");
   await link.click();
-  await expect(page.getByTestId("building-category-row")).toContainText("Apartment");
+  await expect(page.getByTestId("building-category-row")).toContainText("Chung cư");
   await page.goBack();
   await expect(link).toBeVisible();
   await page.keyboard.press("Control+k");
@@ -35,10 +35,38 @@ test("admin opens the existing category catalog from Organizations or accent-fre
   await expect(palette.getByText("Nhà riêng tổ chức")).toHaveCount(0);
   await palette.getByRole("combobox").fill("loai cong trinh");
   await palette.getByText("Loại công trình", { exact: true }).click();
-  await expect(page).toHaveURL(/\/admin\/commerce\?tab=building-categories$/);
+  await expect(page).toHaveURL(/\/admin\/building-categories$/);
   await expect(page.getByLabel("Tên hiển thị")).toHaveValue("Chung cư");
   expect(methods.length).toBeGreaterThan(0);
   expect(methods.every(method => method === "GET")).toBe(true);
+});
+
+test("the category catalog has one entry in the sidebar and quick search, none under commerce, and stays closed to organizations", async ({ page, browser }) => {
+  await signIn(page);
+  await page.route("**/api/organizations?*", route => route.fulfill({ json: { items: [organization], totalCount: 1, page: 1, pageSize: 20 } }));
+  await page.route("**/api/admin/**", route => route.fulfill({ json: { items: [], total: 0, page: 1, pageSize: 1 } }));
+  await page.route("**/api/admin/building-categories", route => route.fulfill({ json: { allowedRuleKeys: ["Apartment"], items: [] } }));
+  await page.goto("/admin/commerce");
+  await expect(page.getByRole("tab", { name: "Báo giá" })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Loại công trình" })).toHaveCount(0);
+  await page.keyboard.press("Control+k");
+  const palette = page.getByTestId("command-palette");
+  await palette.getByRole("combobox").fill("loai cong trinh");
+  await expect(palette.getByRole("option", { name: "Loại công trình" })).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await page.locator(".ops-nav").getByRole("link", { name: "Loại công trình", exact: true }).click();
+  await expect(page).toHaveURL(/\/admin\/building-categories$/);
+  await expect(page.getByRole("heading", { name: "Loại công trình", level: 1 })).toBeVisible();
+
+  const context = await browser.newContext({ baseURL: new URL(page.url()).origin });
+  const orgPage = await context.newPage();
+  let reads = 0;
+  await signIn(orgPage, { id: "o", email: "o@fire3d.test", fullName: "Org", role: 1, organizationId: "org-1" });
+  await orgPage.route("**/api/admin/building-categories", route => { reads++; return route.fulfill({ status: 403, json: { code: "FORBIDDEN" } }); });
+  await orgPage.goto("/admin/building-categories");
+  await expect(orgPage.getByText("Không có quyền truy cập").first()).toBeVisible();
+  expect(reads).toBe(0);
+  await context.close();
 });
 
 test("PlatformAdmin creates, reviews and locks an Organization through the Fire3D API (mock)", async ({ page }) => {

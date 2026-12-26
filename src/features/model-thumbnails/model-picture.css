@@ -1,0 +1,7 @@
+.mdl-picture { display: grid; flex: none; place-items: center; aspect-ratio: 3 / 2; color: var(--dim); }
+.mdl-picture img { display: block; width: 100%; height: 100%; object-fit: contain; animation: mdl-picture-in 180ms ease-out; }
+.mdl-picture[data-state="loading"] svg { animation: mdl-picture-wait 1.4s ease-in-out infinite; }
+.mdl-picture:not([data-state="ready"]) { border-radius: 10px; background: var(--bg-soft); }
+@keyframes mdl-picture-in { from { opacity: 0; } }
+@keyframes mdl-picture-wait { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .mdl-picture :is(img, svg) { animation: none !important; } }

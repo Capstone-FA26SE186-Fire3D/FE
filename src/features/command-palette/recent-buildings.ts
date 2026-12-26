@@ -6,7 +6,7 @@ import { useSyncExternalStore } from "react";
 export const RECENT_BUILDINGS_KEY = "fire3d-recent-buildings";
 const MAX_RECENT = 5;
 
-export type RecentBuilding = { id: string; name: string; floors?: number };
+export type RecentBuilding = { id: string; name: string; floors?: number; /** Scenario of it last opened. */ scenarioId?: string };
 
 const listeners = new Set<() => void>();
 const EMPTY: RecentBuilding[] = [];
@@ -30,7 +30,7 @@ function parse(raw: string | null): RecentBuilding[] {
     return value
       .filter((item): item is RecentBuilding => typeof item === "object" && item !== null && typeof (item as RecentBuilding).id === "string" && typeof (item as RecentBuilding).name === "string")
       .slice(0, MAX_RECENT)
-      .map((item) => ({ id: item.id, name: item.name, floors: typeof item.floors === "number" ? item.floors : undefined }));
+      .map((item) => ({ id: item.id, name: item.name, floors: typeof item.floors === "number" ? item.floors : undefined, ...(typeof item.scenarioId === "string" ? { scenarioId: item.scenarioId } : {}) }));
   } catch {
     return EMPTY;
   }
@@ -50,8 +50,18 @@ export function readRecentBuildings(): RecentBuilding[] {
 /** Called by the building detail page: moves (or adds) the building to the top of the recent list. */
 export function rememberRecentBuilding({ id, name, floors }: RecentBuilding) {
   if (!id || !name) return;
-  const entry: RecentBuilding = floors === undefined ? { id, name } : { id, name, floors };
-  const next = [entry, ...readRecentBuildings().filter((item) => item.id !== id)].slice(0, MAX_RECENT);
+  const scenarioId = readRecentBuildings().find((item) => item.id === id)?.scenarioId;
+  put({ id, name, ...(floors === undefined ? {} : { floors }), ...(scenarioId ? { scenarioId } : {}) });
+}
+
+/** Called by the scenario editor and the versions page, for a building this browser already lists. */
+export function rememberRecentScenario(buildingId: string, scenarioId: string) {
+  const entry = readRecentBuildings().find((item) => item.id === buildingId);
+  if (entry) put({ ...entry, scenarioId });
+}
+
+function put(entry: RecentBuilding) {
+  const next = [entry, ...readRecentBuildings().filter((item) => item.id !== entry.id)].slice(0, MAX_RECENT);
   try {
     window.localStorage.setItem(RECENT_BUILDINGS_KEY, JSON.stringify(next));
   } catch {

@@ -1,14 +1,10 @@
 "use client";
 
-import { Copy, Crosshair, Eye, EyeOff, Lock, LockOpen, Maximize2, Redo2, ShieldCheck, Trash2, Undo2, ZoomIn, ZoomOut } from "lucide-react";
+import { Blend, Copy, Crosshair, Eye, EyeOff, Lock, LockOpen, Maximize2, Redo2, Trash2, Undo2, ZoomIn, ZoomOut } from "lucide-react";
 import type { ReactNode } from "react";
+import type { SceneTool, SceneView } from "./scene-controller";
 
-/**
- * Floating controls over the 3D viewport in the UIArc Floating Button Group style: a top pill (history + check), a vertical
- * rail (zoom, fit, lock, model visibility) and a contextual bar above the selected object. Zoom, fit, lock and visibility
- * only move the camera or hide the model in the browser; nothing here is sent to the server except "Kiểm tra" (the
- * existing validate call) and the object actions, which are ordinary draft edits (undoable).
- */
+/** View settings stay in the browser. Only object actions participate in draft history. */
 
 function FloatButton({ label, onClick, disabled, pressed, testId, children, tone }: { label: string; onClick: () => void; disabled?: boolean; pressed?: boolean; testId?: string; children: ReactNode; tone?: "danger" }) {
   return <button type="button" className="se-float-btn" data-tone={tone} aria-label={label} title={label} disabled={disabled} aria-pressed={pressed} data-testid={testId} onClick={onClick}>{children}</button>;
@@ -16,21 +12,49 @@ function FloatButton({ label, onClick, disabled, pressed, testId, children, tone
 
 const ICON = { size: 18, strokeWidth: 1.75, "aria-hidden": true } as const;
 
-export function ViewportPill({ canUndo, canRedo, undoLabel, redoLabel, onUndo, onRedo, onValidate, validating }: {
+export function ViewportPill({ canUndo, canRedo, undoLabel, redoLabel, onUndo, onRedo }: {
   canUndo: boolean;
   canRedo: boolean;
   undoLabel?: string;
   redoLabel?: string;
   onUndo: () => void;
   onRedo: () => void;
-  onValidate: () => void;
-  validating: boolean;
 }) {
-  return <div className="se-float se-float-pill" role="group" aria-label="Lịch sử và kiểm tra">
+  return <div className="se-float se-float-pill" role="group" aria-label="Lịch sử chỉnh sửa">
     <FloatButton label={undoLabel ? `Hoàn tác: ${undoLabel}` : "Hoàn tác"} disabled={!canUndo} onClick={onUndo} testId="undo"><Undo2 {...ICON} /></FloatButton>
     <FloatButton label={redoLabel ? `Làm lại: ${redoLabel}` : "Làm lại"} disabled={!canRedo} onClick={onRedo} testId="redo"><Redo2 {...ICON} /></FloatButton>
-    <span className="se-float-sep" aria-hidden="true" />
-    <FloatButton label={validating ? "Đang kiểm tra bản nháp…" : "Kiểm tra bản nháp"} disabled={validating} onClick={onValidate} testId="pill-validate"><ShieldCheck {...ICON} /></FloatButton>
+  </div>;
+}
+
+const toolHint: Record<SceneTool, string> = {
+  select: "Chọn đối tượng để xem thuộc tính.",
+  move: "Chọn đối tượng rồi kéo mũi tên theo trục.",
+  rotate: "Chọn đối tượng rồi kéo vòng tròn để xoay.",
+  place: "Bấm vào bề mặt để đặt đối tượng.",
+};
+
+const planHint: Record<SceneTool, string> = {
+  select: "Kéo đối tượng để đặt lại chỗ. Kéo nền để di chuyển mặt bằng.",
+  move: "Chọn đối tượng rồi kéo mũi tên theo trục.",
+  rotate: "Chọn đối tượng rồi kéo vòng tròn để xoay.",
+  place: "Bấm vào mặt bằng để đặt đối tượng.",
+};
+
+export function ViewportDisplay({ tool, view, visible, seeThrough, onToggle }: {
+  tool: SceneTool;
+  view: SceneView;
+  visible: boolean;
+  seeThrough: boolean;
+  onToggle: () => void;
+}) {
+  return <div className="se-display" data-testid="model-info">
+    {view === "3d" && <button type="button" className="se-float-tool" aria-pressed={visible && seeThrough}
+      title="Làm mờ công trình để nhìn rõ vị trí các đối tượng" onClick={onToggle}>
+      <Blend {...ICON} />Trong suốt
+    </button>}
+    <span role="status">{!visible ? "Đang ẩn mô hình IFC." : view === "2d" ? planHint[tool] : seeThrough && tool === "place"
+      ? "Bề mặt trong suốt vẫn nhận thao tác. Ẩn lớp che khuất để đặt bên trong."
+      : toolHint[tool]}</span>
   </div>;
 }
 
@@ -56,10 +80,11 @@ export function ViewportRail({ canFit, locked, modelVisible, hasModel, onZoomIn,
   </div>;
 }
 
-export function SelectionBar({ position, onCopy, onFocus, onDelete }: { position: { x: number; y: number }; onCopy: () => void; onFocus: () => void; onDelete: () => void }) {
-  return <div className="se-float se-float-context" role="toolbar" aria-label="Đối tượng đang chọn" style={{ left: position.x, top: position.y }}>
+/** Docked at the left edge: floating next to the selected object it would cover the neighbours the author wants to take next. */
+export function SelectionBar({ locked, onCopy, onFocus, onDelete }: { locked: boolean; onCopy: () => void; onFocus: () => void; onDelete: () => void }) {
+  return <div className="se-float se-float-context" role="toolbar" aria-label="Đối tượng đang chọn">
     <FloatButton label="Nhân bản đối tượng" onClick={onCopy} testId="ctx-copy"><Copy {...ICON} /></FloatButton>
-    <FloatButton label="Căn camera vào đối tượng" onClick={onFocus} testId="ctx-focus"><Crosshair {...ICON} /></FloatButton>
+    <FloatButton label="Căn camera vào đối tượng" disabled={locked} onClick={onFocus} testId="ctx-focus"><Crosshair {...ICON} /></FloatButton>
     <FloatButton label="Xóa đối tượng" tone="danger" onClick={onDelete} testId="ctx-delete"><Trash2 {...ICON} /></FloatButton>
   </div>;
 }

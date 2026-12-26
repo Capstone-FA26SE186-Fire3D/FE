@@ -1,7 +1,6 @@
 import type { Tone } from "@/components/ui/status-badge";
-import { packageMissing, type PlaytestPackageState } from "@/features/playtest/use-playtest-package";
 
-import { missingText, NO_DATA_TEXT, shortHash } from "./version-readiness";
+import { missingText, NO_DATA_TEXT } from "./version-readiness";
 import type { ScenarioDetail, ScenarioVersionSummary, VersionReadiness } from "./version-types";
 
 /**
@@ -15,12 +14,12 @@ export type JourneyState = "done" | "active" | "todo" | "blocked" | "unknown";
 
 /** Where the step's action lives: a tab of the versions page, the editor, or the snapshot drawer. */
 export type JourneyTarget =
-  | { kind: "tab"; tab: "build" | "readiness" | "review" | "release" | "playtest" }
+  | { kind: "tab"; tab: "build" | "readiness" | "review" | "release" }
   | { kind: "editor" }
   | { kind: "snapshot" };
 
 export type JourneyStep = {
-  id: JourneyStepId | "playtest";
+  id: JourneyStepId;
   title: string;
   state: JourneyState;
   label: string;
@@ -28,7 +27,7 @@ export type JourneyStep = {
   detail: string;
   target: JourneyTarget;
   actionLabel: string;
-  /** Never the "next step": the server keeps no record of it (draft validation) or it is an optional branch (playtest). */
+  /** Never the "next step": the server keeps no record of it (draft validation). */
   advisory?: boolean;
 };
 
@@ -42,7 +41,6 @@ export type JourneyInput = {
   /** True once releases were read successfully (list or detail), so "no release" is a server answer, not a guess. */
   releaseKnown: boolean;
   release?: { status: string; revokedReason?: string | null };
-  playtestPackage?: PlaytestPackageState;
 };
 
 const NO_DATA_DETAIL = "Chưa đọc được trạng thái bước này. Tải lại trang; nếu vẫn thiếu, liên hệ hỗ trợ.";
@@ -60,21 +58,6 @@ function needsVersion(id: JourneyStep["id"], title: string, target: JourneyTarge
   return unknown(id, title, target, actionLabel, input.versionsLoaded && input.versionCount === 0 ? "Cần tạo phiên bản trước." : NO_DATA_DETAIL);
 }
 
-function playtestBranch(input: JourneyInput): JourneyStep {
-  const target: JourneyTarget = { kind: "tab", tab: "playtest" };
-  const state = input.playtestPackage;
-  const make = (s: JourneyState, label: string, detail: string) => step("playtest", "Chạy thử (tùy chọn)", target, "Mở Chạy thử", s, label, detail, true);
-  if (!input.version || !state || state.kind === "loading" || state.kind === "error") {
-    return make("unknown", NO_DATA_TEXT, "Chưa đọc được trạng thái gói 3D. Thử 3D trên điện thoại là tùy chọn.");
-  }
-  if (state.kind === "succeeded" && state.qa === "passed") return make("done", "Gói 3D sẵn sàng", "Có thể mở chạy thử trên điện thoại. Việc này không thay kiểm tra hay thẩm định nội dung.");
-  const missing = packageMissing(state);
-  if (state.kind === "none") return make("todo", "Chưa dựng gói 3D", missing[0] ?? "Dựng gói 3D ở tab Dựng gói.");
-  if (state.kind === "building" || (state.kind === "succeeded" && (state.qa === "checking" || state.qa === "none"))) return make("active", "Đang chờ gói", missing[0] ?? "Đang chờ gói 3D.");
-  return make("blocked", "Gói chưa dùng được", missing[0] ?? "Xem tab Dựng gói.");
-}
-
-/** Builds the eight journey steps plus the optional playtest branch (placed right after "Build package"). */
 export function buildJourney(input: JourneyInput): JourneyStep[] {
   const { scenario, version, readiness } = input;
   const editor: JourneyTarget = { kind: "editor" };
@@ -92,7 +75,7 @@ export function buildJourney(input: JourneyInput): JourneyStep[] {
   let snapshot: JourneyStep;
   const snapshotTarget: JourneyTarget = { kind: "snapshot" };
   if (!input.versionsLoaded) snapshot = unknown("snapshot", "Tạo phiên bản", snapshotTarget, "Tạo phiên bản");
-  else if (version) snapshot = step("snapshot", "Tạo phiên bản", snapshotTarget, "Tạo phiên bản mới", "done", `Đã có v${version.versionNumber}`, `Nội dung v${version.versionNumber} đã khóa (mã #${shortHash(version.scenarioHash, 8)}). Sửa nội dung sẽ tạo phiên bản mới.`);
+  else if (version) snapshot = step("snapshot", "Tạo phiên bản", snapshotTarget, "Tạo phiên bản mới", "done", `Đã có v${version.versionNumber}`, `Nội dung v${version.versionNumber} đã khóa. Sửa nội dung sẽ tạo phiên bản mới.`);
   else if (input.versionCount > 0) snapshot = step("snapshot", "Tạo phiên bản", snapshotTarget, "Tạo phiên bản mới", "done", `Có ${input.versionCount} phiên bản`, "Chọn một phiên bản ở danh sách để xem các bước còn lại.");
   else snapshot = step("snapshot", "Tạo phiên bản", snapshotTarget, "Tạo phiên bản", "todo", "Chưa có phiên bản", "Tạo phiên bản từ bản nháp để khóa nội dung lần đầu.");
 
@@ -154,11 +137,8 @@ export function buildJourney(input: JourneyInput): JourneyStep[] {
     else publish = step("publish", "Phát hành", releaseTarget, "Mở Phát hành", "todo", "Đã tạo, chưa phát hành", "Học viên chưa dùng được. Bấm Phát hành; hệ thống kiểm tra lại kết quả thẩm định, gói và dịch vụ của công trình.");
   }
 
-  return [draft, validate, snapshot, pkg, playtestBranch(input), ready, review, create, publish].sort((a, b) => order(a) - order(b));
+  return [draft, validate, snapshot, pkg, ready, review, create, publish];
 }
-
-const ORDER: Record<JourneyStep["id"], number> = { draft: 1, validate: 2, snapshot: 3, package: 4, playtest: 4.5, readiness: 5, review: 6, release: 7, publish: 8 };
-const order = (item: JourneyStep) => ORDER[item.id];
 
 /** The first main step that is not done: highlighted as "next". Advisory steps never count. Null when everything is done. */
 export function nextJourneyStep(steps: JourneyStep[]): JourneyStep | null {

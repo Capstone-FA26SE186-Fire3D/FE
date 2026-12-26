@@ -65,6 +65,9 @@ export class PreviewError extends Error {
   }
 }
 
+/** What to tell the user about any failure of `loadGame`. */
+export const asPreviewError = (error: unknown): PreviewError => (error instanceof PreviewError ? error : new PreviewError("Chưa tải được mặt bằng đã xác minh. Kiểm tra quyền truy cập và dữ liệu IFC của phiên bản này."));
+
 // Only show known recovery steps, never raw server details or a signed URL.
 function ticketError(error: unknown) {
   if (!(error instanceof ApiError)) return error;

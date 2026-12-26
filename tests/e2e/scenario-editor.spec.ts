@@ -460,8 +460,7 @@ test("legacy draft: banner says so, goals / NPC / blocked / equipment are v1-onl
   const kinds = page.getByTestId("legacy-kinds");
   await expect(kinds).toContainText("Chỉ có khi soạn trên mô hình 3D");
   await expect(page.getByTestId("scenario-editor")).not.toContainText("BE #54");
-  await expect(page.getByTestId("playtest")).toHaveAttribute("href", `/workspace/buildings/${BUILDING_ID}/scenarios/${SCENARIO_ID}/versions?tab=playtest`);
-  await expect(page.getByTestId("playtest")).not.toContainText("Chờ BE");
+  await expect(page.getByTestId("playtest")).toHaveCount(0);
   await expect(page.getByTestId("versions-link")).toHaveAttribute("href", `/workspace/buildings/${BUILDING_ID}/scenarios/${SCENARIO_ID}/versions`);
   // The untyped legacy arrays are carried through a save untouched and no v1 document is ever written.
   await page.getByTestId("add-spawn").click();
@@ -544,6 +543,7 @@ test("no ?draft=: the server's draft list survives a reload, marks the current d
   });
   await installEditorMocks(page, mock);
   await page.goto(`/workspace/buildings/${BUILDING_ID}/scenarios/${SCENARIO_ID}`);
+  await expect(page.getByRole("link", { name: "Về danh sách kịch bản" })).toHaveAttribute("href", `/workspace/buildings/${BUILDING_ID}?tab=scenarios`);
   const list = page.getByRole("list", { name: "Bản nháp đã lưu" });
   await expect(list.getByRole("listitem")).toHaveCount(2);
   await expect(list.getByRole("listitem").first()).toContainText("hiện tại");

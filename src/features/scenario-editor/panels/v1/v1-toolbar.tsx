@@ -1,6 +1,6 @@
 "use client";
 
-import { Ban, Flag, Flame, History, MapPinPlus, Move3d, MousePointer2, PanelLeft, Play, Rotate3d, Save, ShieldCheck, UserRound, Wrench } from "lucide-react";
+import { Ban, Flag, Flame, History, MapPinPlus, Move3d, MousePointer2, PanelLeft, Rotate3d, Save, ShieldCheck, UserRound, Wrench } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
@@ -10,6 +10,7 @@ import { StatusBadge, type Tone } from "@/components/ui/status-badge";
 import { placementBlocked, type KindStatus } from "../../v1/availability";
 import { KIND_META, OBJECT_KINDS, type ObjectKind } from "../../v1/contract";
 import type { V1Tool } from "../../v1/editor-state";
+import type { SceneView } from "../../scene/scene-controller";
 
 export type V1Status = "saved" | "dirty" | "saving" | "conflict" | "error" | "invalid";
 
@@ -24,12 +25,12 @@ const STATUS: Record<V1Status, { label: string; tone: Tone }> = {
 
 const KIND_ICON: Record<ObjectKind, typeof MapPinPlus> = { Spawn: MapPinPlus, Hazard: Flame, Goal: Flag, Npc: UserRound, BlockedElement: Ban, Equipment: Wrench };
 /** Figma v3 "thêm đối tượng" bar: each kind keeps its colour so the bar reads at a glance. */
-const KIND_TONE: Record<ObjectKind, string> = { Spawn: "info", Hazard: "danger", Goal: "success", Npc: "info", BlockedElement: "neutral", Equipment: "ember" };
+export const KIND_TONE: Record<ObjectKind, string> = { Spawn: "info", Hazard: "danger", Goal: "success", Npc: "info", BlockedElement: "neutral", Equipment: "ember" };
 
-const TOOLS: Array<{ tool: V1Tool; label: string; icon: typeof MousePointer2; gizmo?: boolean }> = [
-  { tool: "select", label: "Chọn", icon: MousePointer2 },
-  { tool: "move", label: "Di chuyển", icon: Move3d, gizmo: true },
-  { tool: "rotate", label: "Xoay", icon: Rotate3d, gizmo: true },
+const TOOLS: Array<{ tool: V1Tool; label: string; icon: typeof MousePointer2; hint: string; gizmo?: boolean }> = [
+  { tool: "select", label: "Chọn", hint: "Chọn hoặc kéo tự do trên mặt sàn", icon: MousePointer2 },
+  { tool: "move", label: "Di chuyển", hint: "Di chuyển theo từng trục X, Y, Z", icon: Move3d, gizmo: true },
+  { tool: "rotate", label: "Xoay", hint: "Xoay quanh trục đứng", icon: Rotate3d, gizmo: true },
 ];
 
 /** Save state and the page-level actions, in the editor's top bar. */
@@ -41,27 +42,28 @@ export function V1Actions({ status, saveBlockedReason, onSave, onValidate, valid
   onValidate: () => void;
   validating: boolean;
   versionsHref: string;
-  /** Replaces the scenario-only links (playtest, versions) when the workspace edits something else. */
+  /** Replaces the scenario-only links (preview, versions) when the workspace edits something else. */
   exit?: { href: string; label: string; title: string };
 }) {
   const st = STATUS[status];
   const saveDisabled = status === "saving" || status === "saved" || status === "invalid";
   return <div className="se-actions" role="toolbar" aria-label="Lưu và kiểm tra">
     <StatusBadge tone={st.tone} data-testid="save-status" role="status" aria-live="polite">{st.label}</StatusBadge>
-    <Button type="button" variant="secondary" size="sm" disabled={validating} onClick={onValidate} data-testid="validate" title="Kiểm tra nội dung đang sửa với máy chủ, không lưu"><ShieldCheck size={16} aria-hidden="true" /><span className="se-label">{validating ? "Đang kiểm tra…" : "Kiểm tra"}</span></Button>
+    <Button type="button" variant="secondary" size="sm" disabled={validating} onClick={onValidate} data-testid="validate" aria-label={validating ? "Đang kiểm tra…" : "Kiểm tra bản nháp"} title="Kiểm tra nội dung đang sửa với máy chủ, không lưu"><ShieldCheck size={16} aria-hidden="true" /><span className="se-label">{validating ? "Đang kiểm tra…" : "Kiểm tra"}</span></Button>
     <Button type="button" variant="secondary" size="sm" disabled={saveDisabled} onClick={onSave} data-testid="save" title={status === "invalid" ? (saveBlockedReason ?? "Chưa hợp lệ để lưu") : "Lưu (Ctrl/Cmd+S)"}><Save size={16} aria-hidden="true" /><span className="se-label se-keep">{status === "saving" ? "Đang lưu…" : "Lưu"}</span></Button>
     {exit
       ? <Button asChild size="sm"><Link href={exit.href} data-testid="editor-exit" title={exit.title}><span className="se-label se-keep">{exit.label}</span></Link></Button>
       : <>
         {children}
-        <Button asChild variant="secondary" size="sm"><Link href={`${versionsHref}?tab=playtest`} data-testid="playtest" title="Chạy thử trên Android với gói đã dựng"><Play size={16} aria-hidden="true" /><span className="se-label">Thử 3D</span></Link></Button>
         <Button asChild size="sm"><Link href={versionsHref} data-testid="versions-link" aria-label="Phiên bản" title="Tạo phiên bản cố định từ bản nháp đã lưu, rồi dựng gói và gửi thẩm định"><History size={16} aria-hidden="true" /><span className="se-label se-keep">Phiên bản</span></Link></Button>
       </>}
   </div>;
 }
 
 /** Floating tool group at the top of the viewport (select / move / rotate). */
-export function V1ToolFloat({ tool, onTool, gizmoEnabled, onOpenTree, hasTree }: {
+export function V1ToolFloat({ view, onView, tool, onTool, gizmoEnabled, onOpenTree, hasTree }: {
+  view: SceneView;
+  onView: (view: SceneView) => void;
   tool: V1Tool;
   onTool: (tool: V1Tool) => void;
   gizmoEnabled: boolean;
@@ -70,9 +72,13 @@ export function V1ToolFloat({ tool, onTool, gizmoEnabled, onOpenTree, hasTree }:
 }) {
   return <div className="se-float se-float-tools" role="toolbar" aria-label="Công cụ chỉnh sửa">
     {hasTree && <button type="button" className="se-float-btn se-tree-toggle" aria-label="Mở cây tầng và đối tượng" title="Cây tầng và đối tượng" onClick={onOpenTree}><PanelLeft size={18} strokeWidth={1.75} aria-hidden="true" /></button>}
+    <div className="se-view-switch" role="group" aria-label="Kiểu xem">
+      {(["2d", "3d"] as const).map((value) => <button key={value} type="button" className="se-float-tool" aria-pressed={view === value} data-testid={`view-${value}`}
+        title={value === "2d" ? "Soạn trên mặt bằng, nhìn thẳng từ trên xuống" : "Soạn trên mô hình 3D"} onClick={() => onView(value)}><span className="se-view-name">{value.toUpperCase()}</span></button>)}
+    </div>
     <div className="se-float-group" role="group" aria-label="Công cụ">
-      {TOOLS.filter((item) => gizmoEnabled || !item.gizmo).map(({ tool: value, label, icon: Icon }) => (
-        <button key={value} type="button" className="se-float-tool" aria-pressed={tool === value} aria-label={label} title={label} data-testid={`tool-${value}`} onClick={() => onTool(value)}>
+      {TOOLS.filter((item) => gizmoEnabled || !item.gizmo).map(({ tool: value, label, hint, icon: Icon }) => (
+        <button key={value} type="button" className="se-float-tool" aria-pressed={tool === value} aria-label={label} title={hint} data-testid={`tool-${value}`} onClick={() => onTool(value)}>
           <Icon size={16} strokeWidth={1.9} aria-hidden="true" /><span>{label}</span>
         </button>
       ))}

@@ -1,6 +1,6 @@
 import type { RevisionIssue } from "./types";
 
-export const inventoryLabels = { storeys: "Tầng", spaces: "Không gian (IfcSpace)", doors: "Cửa (chưa xác nhận lối thoát)", stairs: "Cầu thang", stairFlights: "Vế thang", ramps: "Dốc", rampFlights: "Vế dốc" } as const;
+export const inventoryLabels = { storeys: "Tầng", spaces: "Phòng, không gian", doors: "Cửa (chưa xác nhận lối thoát)", stairs: "Cầu thang", stairFlights: "Vế thang", ramps: "Dốc", rampFlights: "Vế dốc" } as const;
 type InventoryKey = keyof typeof inventoryLabels;
 type ListSummary = { sourceCount: number; emittedCount: number; limit: number; complete: boolean };
 export type WorkerInventory = { schemaVersion: string; source: "worker"; counts: Record<InventoryKey, number>; lists: { spaces: ListSummary; portals: ListSummary }; mapping: { missingGeometryCount: number | null; missingSemanticCount: number | null } };

@@ -43,7 +43,9 @@ function labelIfcLayers(layers: LayerInfo[]) {
   });
 }
 
-export function V1Tree({ floors, floorNames, geometryNote, activeFloor, onFloor, objects, selected, issues, onSelect, onAdd, kindStatus, addDisabledReason, modelLayers, layerVisibility, onLayer, modelVisible, onModelVisible, hasModel, onImportEquipment, kinds = OBJECT_KINDS, footer }: {
+export function V1Tree({ floors, floorNames, geometryNote, activeFloor, onFloor, objects, selected, issues, onSelect, onAdd, kindStatus, addDisabledReason, modelLayers, layerVisibility, onLayer, modelVisible, onImportEquipment, kinds = OBJECT_KINDS, footer, oneFloor = false }: {
+  /** The 2D plan shows one storey at a time. */
+  oneFloor?: boolean;
   floors: FloorV1[];
   /** Display name per floor id (Tầng trệt, Tầng 1, Hầm 1); the IFC name stays as a tooltip. */
   floorNames: ReadonlyMap<string, string>;
@@ -61,8 +63,6 @@ export function V1Tree({ floors, floorNames, geometryNote, activeFloor, onFloor,
   layerVisibility: Record<string, boolean>;
   onLayer: (key: string, visible: boolean) => void;
   modelVisible: boolean;
-  onModelVisible: (visible: boolean) => void;
-  hasModel: boolean;
   /** Opens the "Thêm thiết bị đã xác nhận" preview (IFC equipment decisions); absent hides the action. */
   onImportEquipment?: () => void;
   /** Kinds this session may place; the others are not listed. */
@@ -78,7 +78,7 @@ export function V1Tree({ floors, floorNames, geometryNote, activeFloor, onFloor,
     </li>;
   };
   const ifcLayers = labelIfcLayers(modelLayers);
-  const hiddenCount = [...kinds, ...modelLayers.map((layer) => layer.key)].filter((key) => layerVisibility[key] === false).length + (hasModel && !modelVisible ? 1 : 0);
+  const hiddenCount = [...kinds, ...modelLayers.map((layer) => layer.key)].filter((key) => layerVisibility[key] === false).length;
   const nameOf = (floor: FloorV1) => floorNames.get(floor.id) ?? floor.name;
   const floorOf = (id: string) => floors.find((floor) => floor.id === id);
   const floorName = (id: string) => { const floor = floorOf(id); return floor ? nameOf(floor) : id; };
@@ -89,7 +89,7 @@ export function V1Tree({ floors, floorNames, geometryNote, activeFloor, onFloor,
       {floors.length === 0
         ? <p className="se-note" data-testid="floors-empty">{geometryNote ?? "Chưa có dữ liệu tầng (cần mô hình 3D hợp lệ)."}</p>
         : <ul className="se-chips" role="radiogroup" aria-label="Chọn tầng">
-          <li role="none"><button type="button" role="radio" aria-checked={activeFloor === null} className="se-chip" onClick={() => onFloor(null)}>Tất cả</button></li>
+          <li role="none"><button type="button" role="radio" aria-checked={activeFloor === null} className="se-chip" disabled={oneFloor} title={oneFloor ? "Mặt bằng 2D xem từng tầng một" : undefined} onClick={() => onFloor(null)}>Tất cả</button></li>
           {[...floors].sort((a, b) => a.elevationMeters - b.elevationMeters).map((floor) => <li role="none" key={floor.id}>
             <button type="button" role="radio" aria-checked={activeFloor === floor.id} className="se-chip" onClick={() => onFloor(floor.id)} title={`${floor.name} · cao độ ${fmt(floor.elevationMeters)} m`}>
               {nameOf(floor)}<small>{fmt(floor.elevationMeters)} m</small>
@@ -103,22 +103,19 @@ export function V1Tree({ floors, floorNames, geometryNote, activeFloor, onFloor,
     <details className="se-layers-box">
       <summary>
         <span className="se-layers-title"><Eye size={14} aria-hidden="true" /> Lớp hiển thị</span>
-        <span className="se-layers-count">{hiddenCount > 0 ? `${hiddenCount} lớp đang ẩn` : "Đang hiện hết"}</span>
+        <span className="se-layers-count">{!modelVisible ? "Đang ẩn IFC" : hiddenCount > 0 ? `${hiddenCount} lớp đang ẩn` : "Đang hiện hết"}</span>
         <ChevronDown size={14} aria-hidden="true" className="se-layers-caret" />
       </summary>
       <p className="se-layers-group">Đối tượng kịch bản</p>
       <ul className="se-layer-chips">
         {kinds.map((kind) => layerToggle(kind, KIND_META[kind].plural))}
       </ul>
-      <p className="se-layers-group">Mô hình IFC</p>
-      <ul className="se-layer-chips">
-        <li>
-          <button type="button" className="se-layer-chip" aria-pressed={modelVisible} disabled={!hasModel} onClick={() => onModelVisible(!modelVisible)} title={modelVisible ? "Ẩn cả mô hình tòa nhà" : "Hiện mô hình tòa nhà"}>
-            {modelVisible ? <Eye size={14} aria-hidden="true" /> : <EyeOff size={14} aria-hidden="true" />}<span>Cả tòa nhà</span>
-          </button>
-        </li>
-        {ifcLayers.map((layer) => layerToggle(layer.key, layer.label))}
-      </ul>
+      {!modelVisible ? <p className="se-layers-group">Bấm biểu tượng mắt trong khung 3D để hiện lại mô hình IFC.</p> : ifcLayers.length > 0 && <>
+        <p className="se-layers-group">Mô hình IFC</p>
+        <ul className="se-layer-chips">
+          {ifcLayers.map((layer) => layerToggle(layer.key, layer.label))}
+        </ul>
+      </>}
     </details>
 
     {kinds.map((kind) => {

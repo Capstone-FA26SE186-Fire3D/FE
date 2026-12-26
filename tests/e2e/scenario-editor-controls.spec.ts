@@ -34,8 +34,11 @@ test("rail: zoom and fit are enabled with a model, lock freezes them, the eye hi
   await expect(rail.getByRole("button", { name: "Mở khóa khung nhìn" })).toHaveAttribute("aria-pressed", "true");
   await expect(rail.getByRole("button", { name: "Phóng to" })).toBeDisabled();
   await expect(rail.getByRole("button", { name: "Vừa khung nhìn" })).toBeDisabled();
+  await page.getByTestId("object-item-1").click();
+  await expect(page.getByTestId("ctx-focus")).toBeDisabled();
   await rail.getByRole("button", { name: "Mở khóa khung nhìn" }).click();
   await expect(rail.getByRole("button", { name: "Phóng to" })).toBeEnabled();
+  await expect(page.getByTestId("ctx-focus")).toBeEnabled();
 
   await rail.getByRole("button", { name: "Ẩn mô hình" }).click();
   await expect(rail.getByRole("button", { name: "Hiện mô hình" })).toHaveAttribute("aria-pressed", "true");
@@ -53,8 +56,33 @@ test("fit is disabled when there is no model to fit", async ({ page }) => {
   await expect(rail.getByRole("button", { name: "Hiện mô hình" }).or(rail.getByRole("button", { name: "Ẩn mô hình" }))).toBeDisabled();
 });
 
-test("pill: undo and redo follow the history; the check calls validate-state without saving", async ({ page }) => {
+test("see-through changes the rendered model, keeps floor picking and restores the view without editing the draft", async ({ page }) => {
   const mock = await open(page);
+  const floor = page.getByRole("radiogroup", { name: "Chọn tầng" }).getByRole("radio", { name: /Tầng trệt/ });
+  await floor.click();
+  const canvas = page.locator(".se-canvas-host canvas");
+  const toggle = page.getByRole("button", { name: "Trong suốt", exact: true });
+  const solid = await canvas.screenshot();
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(async () => (await canvas.screenshot()).equals(solid)).toBe(false);
+  await toggle.click();
+  await expect.poll(async () => (await canvas.screenshot()).equals(solid)).toBe(true);
+  await page.getByRole("button", { name: "Ẩn mô hình" }).click();
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await expect(floor).toHaveAttribute("aria-checked", "true");
+  const point = await page.evaluate(() => window.__fire3dEditorScene?.projectNode("Floor_0_WallN"));
+  expect(point).toBeTruthy();
+  await page.mouse.click(point!.x, point!.y);
+  await expect(page.locator(".se-pick")).toHaveAttribute("data-node", "Floor_0_WallN");
+  await expect(page.getByTestId("undo")).toBeDisabled();
+  expect(mock.puts).toHaveLength(0);
+});
+
+test("pill: only undo and redo, with a single validation action in the header", async ({ page }) => {
+  const mock = await open(page);
+  await expect(page.getByRole("group", { name: "Lịch sử chỉnh sửa" }).getByRole("button")).toHaveCount(2);
   await expect(page.getByTestId("undo")).toBeDisabled();
   await page.getByTestId("object-item-1").click();
   await page.getByTestId("ctx-copy").click();
