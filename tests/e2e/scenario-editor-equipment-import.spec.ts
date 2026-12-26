@@ -7,6 +7,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { REVISION_ID } from "../fixtures/scenario-editor/fixture-building";
 import { EDITOR_URL, installEditorMocks, newMock, watchConsole, type MockState } from "../fixtures/scenario-editor/mock-api";
 import { ARTIFACT_ID, GEOMETRY_HASH, SAMPLE_RUNTIME_CATALOG, gid } from "../fixtures/scenario-editor/v1-fixtures";
+import { listed, openImport, openItem } from "./editor-panel";
 
 /**
  * EVIDENCE LEVEL: mock. "Thêm thiết bị đã xác nhận" in the fet3d.editor/1 editor: `GET /api/revisions/{id}/equipment-candidates`
@@ -66,7 +67,8 @@ async function open(page: Page, mock: MockState, equipment: { status?: number; b
 }
 
 const view = (items: unknown[], extra: Record<string, unknown> = {}) => ({ revisionId: REVISION_ID, artifactId: ARTIFACT_ID, metadataAvailable: true, version: 3, items, revisionStatus: "ReadyForScenario", exitConfirmationRequired: false, ...extra });
-const equipmentList = (page: Page) => page.getByTestId("list-Equipment").getByRole("button");
+/** Equipment is listed in two groups: exits and everything else. */
+const equipmentList = (page: Page) => listed(page, "equipment").or(listed(page, "exit"));
 
 test("previews decided equipment, adds it as ONE undoable step with anchor, capability, floor-local placement and yaw; required parameters are left to the author", async ({ page }) => {
   const mock = newMock({ state: v1State(), previewKind: "v1", catalog: CATALOG });
@@ -74,7 +76,7 @@ test("previews decided equipment, adds it as ONE undoable step with anchor, capa
   expect(calls).toHaveLength(0); // read only when the author asks for it
   await expect(equipmentList(page)).toHaveCount(1);
 
-  await page.getByTestId("import-equipment").click();
+  await openImport(page);
   const dialog = page.getByTestId("equipment-import");
   await expect(dialog.getByTestId("equipment-import-row")).toHaveCount(2);
   await expect(dialog.getByTestId("equipment-import-row").nth(0)).toContainText("Cửa thoát");
@@ -107,7 +109,7 @@ test("previews decided equipment, adds it as ONE undoable step with anchor, capa
   await expect(equipmentList(page)).toHaveCount(3);
 
   // The author fills the required parameter, then saves.
-  await page.getByTestId("list-Equipment").getByRole("button").nth(2).click();
+  await openItem(page, 7);
   await expect(page.getByTestId("field-capability")).toHaveAttribute("data-selected-value", "suppression.sprinkler");
   await expect(page.getByTestId("field-capability")).toHaveText("Đầu phun nước chữa cháy");
   await page.getByTestId("param-state").selectOption({ label: "Hoạt động" });
@@ -120,7 +122,7 @@ test("previews decided equipment, adds it as ONE undoable step with anchor, capa
   ]);
 
   // A second import finds them by anchorId and adds nothing.
-  await page.getByTestId("import-equipment").click();
+  await openImport(page);
   await expect(dialog.getByTestId("equipment-import-empty")).toContainText("Không có thiết bị mới để thêm");
   await expect(dialog.getByTestId("equipment-import-skip-row").filter({ hasText: DOOR })).toContainText("Đã có trong bản nháp");
   await expect(page.getByTestId("equipment-import-confirm")).toBeDisabled();
@@ -133,20 +135,20 @@ test("explains why nothing can be added: no runtime chosen, no accepted geometry
   await open(page, mock, equipment);
   const dialog = page.getByTestId("equipment-import");
 
-  await page.getByTestId("import-equipment").click();
+  await openImport(page);
   await expect(dialog).toContainText("Chọn phiên bản ứng dụng trước");
   await expect(page.getByTestId("equipment-import-confirm")).toBeDisabled();
   await page.getByRole("button", { name: "Đóng", exact: true }).last().click();
 
   equipment.status = 409;
   equipment.body = { status: 409, title: "No accepted geometry.", code: "EQUIPMENT_CANDIDATES_UNAVAILABLE" };
-  await page.getByTestId("import-equipment").click();
+  await openImport(page);
   await expect(dialog).toContainText("Bản IFC chưa có mô hình 3D đạt kiểm tra");
   await page.getByRole("button", { name: "Đóng", exact: true }).last().click();
 
   equipment.status = undefined;
   equipment.body = view([], { metadataAvailable: false });
-  await page.getByTestId("import-equipment").click();
+  await openImport(page);
   await expect(dialog).toContainText("Chưa có dữ liệu thiết bị");
   await expect(page.getByTestId("equipment-import-confirm")).toBeDisabled();
   expect(mock.puts).toHaveLength(0);
@@ -159,7 +161,7 @@ test("the import dialog fits a 375px phone without horizontal page scroll", asyn
   await page.route(`**/api/revisions/${REVISION_ID}/equipment-candidates`, (route) => route.fulfill({ json: view(CANDIDATES), headers: { ...EXPOSED, ETag: '"3"' } }));
   await page.goto(EDITOR_URL);
   await page.getByRole("button", { name: "Đối tượng", exact: true }).click();
-  await page.getByTestId("import-equipment").click();
+  await openImport(page);
   await expect(page.getByTestId("equipment-import-row")).toHaveCount(2);
   const width = await page.evaluate(() => document.documentElement.scrollWidth);
   expect(width).toBeLessThanOrEqual(375);

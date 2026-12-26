@@ -6,6 +6,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { BUILDING_ID, DRAFT_ID, SCENARIO_ID } from "../fixtures/scenario-editor/fixture-building";
 import { EDITOR_URL, installEditorMocks, newMock, type MockState } from "../fixtures/scenario-editor/mock-api";
 import { ARTIFACT_ID, GEOMETRY_HASH, SAMPLE_RUNTIME_CATALOG } from "../fixtures/scenario-editor/v1-fixtures";
+import { listed } from "./editor-panel";
 import { calls, mockAi, newAiMock, proposalState, seedRequest, type AiMock } from "./org-ai-mock";
 
 // Route mocks only. The editor part reuses the F2 editor mocks (GLB fixture on SwiftShader): it proves the apply path, not GPU performance.
@@ -63,8 +64,8 @@ test("confirmed apply is ONE undoable, unsaved step; objects are added only when
 
   await expect(page.getByRole("heading", { name: /Sơ tán do báo cháy tầng 2/ })).toBeVisible();
   await expect(status(page)).toHaveText("Chưa lưu");
-  await expect(page.getByTestId("list-Spawn").getByRole("button")).toHaveCount(2); // fixture spawn + ai-spawn-1 (ai-spawn-9 stays read-only)
-  await expect(page.getByTestId("list-Goal").getByRole("button")).toHaveCount(2);
+  await expect(listed(page, "spawn")).toHaveCount(2); // fixture spawn + ai-spawn-1 (ai-spawn-9 stays read-only)
+  await expect(listed(page, "goal")).toHaveCount(2);
   expect(editor.puts).toHaveLength(0);
   expect(editor.validateStateCalls).toHaveLength(0);
   await expect(page).not.toHaveURL(/aiRequest=/);
@@ -73,10 +74,10 @@ test("confirmed apply is ONE undoable, unsaved step; objects are added only when
   await page.getByTestId("undo").click();
   await expect(status(page)).toHaveText("Đã lưu");
   await expect(page.getByRole("heading", { name: /Sơ tán tầng 1/ })).toBeVisible();
-  await expect(page.getByTestId("list-Spawn").getByRole("button")).toHaveCount(1);
+  await expect(listed(page, "spawn")).toHaveCount(1);
   await page.getByTestId("redo").click();
   await expect(status(page)).toHaveText("Chưa lưu");
-  await expect(page.getByTestId("list-Spawn").getByRole("button")).toHaveCount(2);
+  await expect(listed(page, "spawn")).toHaveCount(2);
 
   // Only the author's own Save writes, with the draft's ETag, and the pinned Geometry stays the draft's.
   await page.getByTestId("save").click();
@@ -103,7 +104,7 @@ test("a proposal pinned to another Geometry offers no spatial objects (read-only
   await expect(page.getByTestId("ai-apply-objects")).toHaveCount(0);
   await expect(page.getByTestId("ai-object").first()).toContainText("không dùng cùng bản mô hình");
   await page.getByTestId("ai-confirm-apply").click();
-  await expect(page.getByTestId("list-Spawn").getByRole("button")).toHaveCount(1);
+  await expect(listed(page, "spawn")).toHaveCount(1);
   await expect(page.getByRole("heading", { name: /Sơ tán do báo cháy tầng 2/ })).toBeVisible();
 });
 

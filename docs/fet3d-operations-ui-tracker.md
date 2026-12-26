@@ -129,6 +129,7 @@ Thay cho mô tả tab và thanh công cụ ngày 24/10 ở trên.
 
 - **Trang phiên bản**: tab Chơi thử, Gói Android, Thẩm định, Phát hành, Lịch sử. Tổ chức vào tab Chơi thử, quản trị vào Lịch sử. Tab Chơi thử hiện mặt bằng theo tầng lấy từ tệp `fet3d.map2d/1` đã kiểm mã SHA-256; thiếu tệp thì nêu lý do và không có nút chơi. Liên kết có `?draft=` mở tab Lịch sử để tạo phiên bản.
 - **Trình soạn (hạ tầng và kịch bản)**: nút 2D/3D ở cụm công cụ góc trái, nhớ lựa chọn trong trình duyệt. Chế độ 2D nhìn thẳng từ trên, cắt mô hình ở cao độ sàn + 1,2 m (`scene/plan-view.ts`), nên không cần tệp mặt bằng 2D của máy chủ. Hai chế độ dùng chung bản nháp, lựa chọn và lịch sử hoàn tác. Thiết bị gắn tường tự áp khi được kéo tới gần tường 0,4 m.
+- **Bố cục trình soạn**: không còn cột trái. Ô chọn tầng nằm cạnh nút 2D/3D, lớp hiển thị là nút cuối của cụm bên phải khung vẽ, danh sách đối tượng gộp vào "Đã bố trí" ở bảng phải (điện thoại: tab Đối tượng). Đối tượng mới chỉ thêm từ thanh dưới khung vẽ: chọn loại rồi bấm chỗ đặt, hoặc nhấn Enter hai lần để đặt vào giữa. Menu chính tự thu gọn trong trình soạn (`isModelEditor` ở `operations-shell.tsx`), không đổi lựa chọn đã lưu cho các trang khác.
 - **Kéo thả**: đối tượng giữ khoảng cách với con trỏ lúc bắt đầu kéo. Nhãn trạng thái lưu có bề rộng cố định, vì thanh trên xuống dòng sẽ đẩy khung nhìn giữa lúc kéo. Nút nhân bản, căn, xóa nằm cố định ở mép trái khung nhìn.
 
 ### Chữ dễ hiểu cho trang Phiên bản (25/10/2026)

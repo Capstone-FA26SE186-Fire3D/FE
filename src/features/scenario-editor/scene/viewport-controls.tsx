@@ -58,7 +58,7 @@ export function ViewportDisplay({ tool, view, visible, seeThrough, onToggle }: {
   </div>;
 }
 
-export function ViewportRail({ canFit, locked, modelVisible, hasModel, onZoomIn, onZoomOut, onFit, onToggleLock, onToggleModel }: {
+export function ViewportRail({ canFit, locked, modelVisible, hasModel, onZoomIn, onZoomOut, onFit, onToggleLock, onToggleModel, children }: {
   /** False when there is nothing to fit (no model loaded). */
   canFit: boolean;
   locked: boolean;
@@ -69,6 +69,7 @@ export function ViewportRail({ canFit, locked, modelVisible, hasModel, onZoomIn,
   onFit: () => void;
   onToggleLock: () => void;
   onToggleModel: () => void;
+  children?: ReactNode;
 }) {
   return <div className="se-float se-float-rail" role="group" aria-label="Điều khiển khung nhìn">
     <FloatButton label="Phóng to" disabled={locked} onClick={onZoomIn} testId="zoom-in"><ZoomIn {...ICON} /></FloatButton>
@@ -77,6 +78,7 @@ export function ViewportRail({ canFit, locked, modelVisible, hasModel, onZoomIn,
     <span className="se-float-sep se-float-sep-h" aria-hidden="true" />
     <FloatButton label={locked ? "Mở khóa khung nhìn" : "Khóa khung nhìn"} pressed={locked} onClick={onToggleLock} testId="lock-view">{locked ? <Lock {...ICON} /> : <LockOpen {...ICON} />}</FloatButton>
     <FloatButton label={modelVisible ? "Ẩn mô hình" : "Hiện mô hình"} pressed={!modelVisible} disabled={!hasModel} onClick={onToggleModel} testId="toggle-model">{modelVisible ? <Eye {...ICON} /> : <EyeOff {...ICON} />}</FloatButton>
+    {children}
   </div>;
 }
 

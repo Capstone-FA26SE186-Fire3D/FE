@@ -13,7 +13,7 @@ import { libraryRefChange, type Change } from "@/features/library/apply";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Breadcrumbs } from "@/components/ui/page-header";
-import { Drawer, Modal } from "@/components/ui/dialog";
+import { Modal } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -35,10 +35,9 @@ import { useEditorPreview } from "../../use-editor-preview";
 import { kindAvailability, type GeometryState } from "../../v1/availability";
 import { findRuntime, parseRubricCatalog, parseRuntimeCatalog } from "../../v1/catalog";
 import { CAPABILITY_REQUIRED_KINDS, type ObjectKind } from "../../v1/contract";
-import { exitsOf, floorLabel, floorNames as nameFloors } from "../../v1/floor-names";
+import { exitsOf, floorNames as nameFloors } from "../../v1/floor-names";
 import { parseGeometry, type GeometryInfo } from "../../v1/geometry";
 import { targetOf } from "../../v1/issues";
-import { objectName } from "../../v1/object-name";
 import { isWallNormal, mountedY, mountingOf, shapeOf, yawFacing } from "../../v1/equipment-mounting";
 import { hasEquipmentModel } from "../../scene/equipment-models";
 import { applyMatrix, glbToLocal, localToGlb, round3, isUnitQuaternion, yawToQuaternion } from "../../v1/matrix";
@@ -60,7 +59,7 @@ import { PlacementCapabilityDialog, V1ObjectForm } from "./v1-object-form";
 import { V1ScenarioForm } from "./v1-scenario-form";
 import { SelectionBar, ViewportDisplay, ViewportPill, ViewportRail } from "../../scene/viewport-controls";
 import { KIND_TONE, V1Actions, V1PlaceFloat, V1ToolFloat } from "./v1-toolbar";
-import { V1Tree } from "./v1-tree";
+import { FloorPicker, LayerPicker } from "./viewport-pickers";
 import { ObjectIcon, PlacedObjects } from "./placed-objects";
 import type { MarkerBadge } from "../../scene/editor-viewport";
 import { EditorPreviewAction } from "./editor-preview-action";
@@ -111,7 +110,6 @@ export function V1Workspace({ accessToken, buildingId, scenarioId, draftId, init
   }, []);
   // The editor mounts only after the draft loads (client side), so the phone layout can be read once here.
   const [mobileTab, setMobileTab] = useState<MobileTab>(() => (sampleUse && window.matchMedia("(max-width: 767px)").matches ? "props" : "model"));
-  const [treeOpen, setTreeOpen] = useState(false);
   const [conflictOpen, setConflictOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [placementIndex, setPlacementIndex] = useState<number | null>(null);
@@ -130,7 +128,6 @@ export function V1Workspace({ accessToken, buildingId, scenarioId, draftId, init
   const [applied, setApplied] = useState<AppliedSample[]>([]);
   const [libraryUi, setLibraryUi] = useState<LibraryUi>(sampleUse ? { ...initialLibraryUi, kind: sampleUse.kind, chosen: sampleUse.itemId, nonce: 1 } : initialLibraryUi);
   const isMobile = useMediaQuery("(max-width: 767px)");
-  const isDesktop = useMediaQuery("(min-width: 1100px)");
 
   const preview = useEditorPreview(accessToken, buildingId, revisionId);
   const scenario = useAsyncData(`scenario:${scenarioId}`, (signal) => scenarioEditorApi.getScenario(accessToken, scenarioId, signal), !infrastructure);
@@ -361,7 +358,7 @@ export function V1Workspace({ accessToken, buildingId, scenarioId, draftId, init
   });
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.target instanceof Element && event.target.closest("[role='dialog']")) return;
+      if (event.target instanceof Element && event.target.closest("[role='dialog'], [role='menu']")) return;
       const { onSave: save, state: current, actions: act } = handlers.current;
       const mod = event.ctrlKey || event.metaKey;
       const key = event.key.toLowerCase();
@@ -403,27 +400,27 @@ export function V1Workspace({ accessToken, buildingId, scenarioId, draftId, init
     else if (!runtimeVersion && newestRuntime) actions.setField(["runtimeVersion"], newestRuntime, "Chọn phiên bản ứng dụng", false);
   }, [infrastructure, geometry, pin, runtimeVersion, newestRuntime, actions]);
 
-  const lockedFooter = lockedId
+  const lockedNote = lockedId
     ? <section aria-labelledby="se-locked-title" data-testid="locked-infrastructure">
       <h3 id="se-locked-title"><Lock size={14} aria-hidden="true" /> Hạ tầng PCCC đã khoá <StatusBadge>{lockedObjects.length}</StatusBadge></h3>
       <p className="se-note">Lối thoát, điểm tập kết và thiết bị cố định dùng chung cho mọi tình huống của bản IFC này. Chỉ sửa được ở tab Hạ tầng PCCC của công trình.</p>
       {locked.error !== undefined && !locked.data && <p className="se-note" role="status">Chưa tải được danh sách hạ tầng. <Button type="button" variant="quiet" size="sm" onClick={locked.reload}>Thử lại</Button></p>}
-      <ul className="se-objects">
-        {lockedObjects.map((object) => <li key={object.index}><span className="se-object" aria-disabled="true">
-          <Lock size={16} aria-hidden="true" /><span>{objectName(object)}</span>
-          <small title={geometry?.floors.find((floor) => floor.id === object.floorId)?.name}>{floorNames.get(object.floorId) ?? ""}</small>
-        </span></li>)}
-      </ul>
     </section>
     : null;
 
-  const tree = <V1Tree oneFloor={view === "2d"} floors={geometry?.floors ?? []} floorNames={floorNames} geometryNote={reading.kind === "reprocess" ? "Cần xử lý lại IFC; chưa có dữ liệu tầng." : reading.kind === "invalid" ? reading.reason : null}
-    activeFloor={activeFloor} onFloor={setFloorChoice} objects={objects} selected={selectedIndex} issues={issues}
-    onSelect={(index) => { selectObject(index); setTreeOpen(false); if (isMobile) setMobileTab("props"); }}
-    onAdd={(kind) => { addAtCentre(kind); setTreeOpen(false); }} kindStatus={kindStatus} addDisabledReason={placeDisabledReason} kinds={kinds}
-    modelLayers={modelLayers} layerVisibility={layerVisibility} onLayer={(key, visible) => setLayerVisibility((current) => ({ ...current, [key]: visible }))}
-    modelVisible={modelVisible}
-    onImportEquipment={scope === "scenario-on-infrastructure" ? undefined : () => { setImportOpen(true); setTreeOpen(false); }} footer={lockedFooter} />;
+  const placedList = <>
+    <PlacedObjects objects={objects} locked={lockedObjects} selected={selectedObject} issues={issues} floors={geometry?.floors ?? []} floorNames={floorNames} kinds={kinds}
+      onSelect={(index) => { selectObject(index); if (isMobile) setMobileTab("props"); }}
+      onImport={scope === "scenario-on-infrastructure" ? undefined : () => setImportOpen(true)} />
+    {lockedNote}
+  </>;
+
+  /** Without a drawn model there is nothing to click on, so the object goes to the middle at once; so does a second press from the keyboard. */
+  const onPlaceKind = (kind: ObjectKind, byKeyboard: boolean) => {
+    const drawn = model !== null && modelStatus.phase !== "error" && modelStatus.phase !== "unsupported";
+    if (!drawn || (byKeyboard && state.tool === "place" && state.placeKind === kind)) addAtCentre(kind);
+    else dispatch({ type: "tool", tool: "place", placeKind: kind });
+  };
 
   const previewBanner = preview.phase === "reprocess"
     ? <ReprocessGuide buildingId={buildingId} revisionId={revisionId} />
@@ -458,7 +455,7 @@ export function V1Workspace({ accessToken, buildingId, scenarioId, draftId, init
         : <Button asChild variant="secondary" size="sm"><Link href={listHref} aria-label="Về danh sách kịch bản"><ChevronLeft size={16} aria-hidden="true" />Kịch bản</Link></Button>}
       <div className="se-title">
         <h1>{infrastructure ? "Hạ tầng PCCC" : readString(state.draft, "name") || scenario.data?.name || "Soạn kịch bản"}</h1>
-        <p>{infrastructure ? `Phiên bản ${meta.draftNumber}` : `Bản nháp #${meta.draftNumber}`} <StatusBadge tone="info" data-testid="schema-badge">{view === "2d" ? "Soạn trên mặt bằng 2D" : "Soạn trên mô hình 3D"}</StatusBadge>{activeFloorV1 ? <><span data-testid="active-floor" title={activeFloorV1.name}>Tầng đang soạn: {floorLabel(floorNames.get(activeFloorV1.id) ?? activeFloorV1.name, activeFloorV1.elevationMeters)}</span></> : null}</p>
+        <p>{infrastructure ? `Phiên bản ${meta.draftNumber}` : `Bản nháp #${meta.draftNumber}`} <StatusBadge tone="info" data-testid="schema-badge">{view === "2d" ? "Soạn trên mặt bằng 2D" : "Soạn trên mô hình 3D"}</StatusBadge></p>
       </div>
       <V1Actions status={status} saveBlockedReason={saveBlockedReason} onSave={() => void onSave()} onValidate={() => void onValidate()} validating={editor.validating} versionsHref={versionsHref}
         exit={infrastructure ? { href: infrastructure.backHref, label: "Xong, về danh sách", title: "Lưu trước, rồi gửi thẩm định ở danh sách phiên bản" } : undefined}>
@@ -481,26 +478,33 @@ export function V1Workspace({ accessToken, buildingId, scenarioId, draftId, init
     </nav>
 
     <div className="se-body" data-properties-hidden={!isMobile && collapsed}>
-      <aside className="se-panel se-left" aria-label="Tầng và đối tượng">{isDesktop || isMobile ? tree : null}</aside>
+      {isMobile && <aside className="se-panel se-left" aria-label="Đối tượng">{placedList}</aside>}
       <section className="se-center" aria-label={view === "2d" ? "Mặt bằng 2D" : "Khung nhìn 3D"}>
         <div className="se-stage">
         <EditorViewport ref={viewportRef} badges={badges} markers={sceneMarkers} selection={state.selection} tool={viewportTool} placeKind={state.placeKind} gizmoEnabled={gizmoEnabled}
           model={model} floors={sceneFloors} activeFloor={activeFloor} showModel={modelVisible} seeThrough={seeThrough} cameraLocked={viewLocked} layerVisibility={layerVisibility}
           onSelect={(ref) => selectObject(ref && ref.kind === "object" ? ref.index : null)} onPlace={(kind, point, normal) => placeAt(kind as ObjectKind, point, normal)}
           onTransform={onTransform} onModelPick={setPick} onModelStatus={setModelStatus} onUrlExpired={preview.refresh} view={view} />
-        <V1ToolFloat view={view} onView={chooseView} tool={state.tool} onTool={(tool) => dispatch({ type: "tool", tool })} gizmoEnabled={gizmoEnabled} onOpenTree={() => setTreeOpen(true)} hasTree={!isDesktop && !isMobile} />
-        <V1PlaceFloat tool={state.tool} placeKind={state.placeKind} onPlace={(kind) => dispatch({ type: "tool", tool: "place", placeKind: kind })} kindStatus={kindStatus} placeDisabledReason={placeDisabledReason} kinds={kinds} />
+        <div className="se-float-top">
+        <V1ToolFloat view={view} onView={chooseView} tool={state.tool} onTool={(tool) => dispatch({ type: "tool", tool })} gizmoEnabled={gizmoEnabled}/>
+        <FloorPicker floors={geometry?.floors ?? []} floorNames={floorNames} activeFloor={activeFloor} onFloor={setFloorChoice} oneFloor={view === "2d"}
+          emptyNote={reading.kind === "reprocess" ? "Cần xử lý lại IFC để có dữ liệu tầng" : reading.kind === "invalid" ? reading.reason : null} />
+        </div>
+        <V1PlaceFloat tool={state.tool} placeKind={state.placeKind} onPlace={onPlaceKind} kindStatus={kindStatus} placeDisabledReason={placeDisabledReason} kinds={kinds} />
         <ViewportPill canUndo={state.history.past.length > 0} canRedo={state.history.future.length > 0} undoLabel={lastPast?.label} redoLabel={nextFuture?.label}
           onUndo={() => dispatch({ type: "undo" })} onRedo={() => dispatch({ type: "redo" })} />
         <ViewportRail canFit={modelStatus.phase === "loaded"} hasModel={modelStatus.phase === "loaded"} locked={viewLocked} modelVisible={modelVisible}
           onZoomIn={() => viewportRef.current?.zoomBy(0.8)} onZoomOut={() => viewportRef.current?.zoomBy(1.25)} onFit={() => viewportRef.current?.resetCamera()}
-          onToggleLock={() => setViewLocked((value) => !value)} onToggleModel={() => setModelVisible((value) => !value)} />
+          onToggleLock={() => setViewLocked((value) => !value)} onToggleModel={() => setModelVisible((value) => !value)}>
+          <LayerPicker layers={modelLayers} visibility={layerVisibility} onLayer={(key, visible) => setLayerVisibility((current) => ({ ...current, [key]: visible }))} modelVisible={modelVisible} kinds={kinds} />
+        </ViewportRail>
         {selectedIndex !== null && selectedObject && <SelectionBar locked={viewLocked}
           onCopy={() => actions.duplicateObject(selectedIndex)} onFocus={() => viewportRef.current?.focusSelection()} onDelete={() => actions.removeObject(selectedIndex)} />}
         </div>
         <div className="se-viewport-foot">
           {modelInfo && <ViewportDisplay tool={viewportTool} view={view} visible={modelVisible} seeThrough={seeThrough}
             onToggle={() => { setSeeThrough(!modelVisible || !seeThrough); setModelVisible(true); }} />}
+          {geometry && activeFloor === null && <span role="status">Chọn một tầng để đặt đối tượng.</span>}
           {pick && <span className="se-pick" data-node={pick.name}>Đang chọn: {pickLabel(geometry, pick.name)}</span>}
         </div>
       </section>
@@ -516,7 +520,7 @@ export function V1Workspace({ accessToken, buildingId, scenarioId, draftId, init
           </TabsList>
           <div className="se-panel-scroll">
             <TabsContent value="object">
-              <PlacedObjects objects={objects} locked={lockedObjects} selected={selectedObject} kinds={kinds} onSelect={selectObject} />
+              {!isMobile && placedList}
               <V1ObjectForm onShow={modelStatus.phase === "loaded" ? showSelected : undefined} object={selectedObject} objects={objects} issues={issues} actions={actions} geometry={geometry} floorNames={floorNames} catalog={catalogView} runtimeVersion={runtimeVersion} pick={pick} onOpenScenario={() => setPanelTab("scenario")} scope={scope} onMount={mountObject} wallGap={wallGap} /></TabsContent>
             <TabsContent value="scenario"><V1ScenarioForm draft={state.draft} issues={issues} actions={actions} catalog={catalogView} rubricCatalog={rubricState} situation={scope === "scenario-on-infrastructure"} /></TabsContent>
             <TabsContent value="library"><V1LibraryPanel accessToken={accessToken} ui={libraryUi} onUi={setLibraryUi} draft={state.draft} scenarioName={scenario.data?.name} situation={scope === "scenario-on-infrastructure"} selectedObject={selectedObject} runtimeVersion={runtimeVersion} runtimes={runtimes} rubric={rubricView} applied={applied} canUndoLast={(label) => lastPast?.label === label} onUndo={() => dispatch({ type: "undo" })} onApply={onApplySample} /></TabsContent>
@@ -527,8 +531,6 @@ export function V1Workspace({ accessToken, buildingId, scenarioId, draftId, init
         </Tabs>
       </aside>
     </div>
-
-    <Drawer open={treeOpen && !isDesktop && !isMobile} onOpenChange={setTreeOpen} side="left" title="Tầng và đối tượng">{tree}</Drawer>
 
     {selectedObject && placementIndex === selectedIndex && <PlacementCapabilityDialog object={selectedObject}
       catalog={catalogView} runtimeVersion={runtimeVersion} scope={scope} actions={actions}

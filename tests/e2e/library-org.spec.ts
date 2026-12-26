@@ -6,6 +6,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { BUILDING_ID, SCENARIO_ID } from "../fixtures/scenario-editor/fixture-building";
 import { EDITOR_URL, installEditorMocks, newMock, type MockState } from "../fixtures/scenario-editor/mock-api";
 import { ARTIFACT_ID, GEOMETRY_HASH, SAMPLE_RUNTIME_CATALOG } from "../fixtures/scenario-editor/v1-fixtures";
+import { openItem } from "./editor-panel";
 import { installLibraryBackend, LibraryBackend, signIn, type Actor } from "./library-mock";
 import { planApply } from "../../src/features/library/apply";
 import type { LibraryVersion } from "../../src/features/library/types";
@@ -333,7 +334,7 @@ test.describe("apply to the draft in the v1 editor", () => {
     await expect(page.getByTestId("apply-open")).toBeDisabled();
     await expect(page.getByTestId("no-capability-notice")).toContainText("Khả năng của đối tượng vẫn chọn từ danh sách của ứng dụng");
 
-    await page.getByTestId("object-item-5").click(); // the Equipment object of the fixture (extinguisher, CO2)
+    await openItem(page, 5); // the Equipment object of the fixture (extinguisher, CO2)
     await tab(page, "Thư viện").click(); // the chosen sample and kind are kept across tabs
     await expect(page.getByTestId("apply-blocker")).toHaveCount(0);
     await expect(page.getByTestId("apply-group-equipment:label")).toHaveAttribute("data-status", "new");
@@ -358,7 +359,7 @@ test.describe("apply to the draft in the v1 editor", () => {
   test("equipment whose required capability the runtime does not publish: no capability is added, only a label", async ({ page }) => {
     const { mock } = await openEditor(page, { state: { ...fixtureState(), geometry: pin } });
     await tab(page, "Thư viện").click();
-    await page.getByTestId("object-item-5").click();
+    await openItem(page, 5);
     await choose(page, "Equipment", "MAT-NA");
     await expect(page.getByTestId("apply-group-equipment:capability")).toHaveCount(0);
     await expect(page.getByTestId("library-preview")).toContainText("chưa có: cover.nose");

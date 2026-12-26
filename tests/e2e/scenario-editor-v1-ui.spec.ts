@@ -7,6 +7,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { BUILDING_ID, DRAFT_ID, REVISION_ID, SCENARIO_ID } from "../fixtures/scenario-editor/fixture-building";
 import { EDITOR_URL, NEW_EDITOR_URL, installEditorMocks, newMock, sampleDraftState, watchConsole, type MockState } from "../fixtures/scenario-editor/mock-api";
 import { ARTIFACT_ID, GEOMETRY_HASH, NEW_DRAFT_ID, SAMPLE_RUNTIME_CATALOG, gid, v1Preview } from "../fixtures/scenario-editor/v1-fixtures";
+import { chooseFloor, listed, openItem, placeAtCentre } from "./editor-panel";
 
 /**
  * EVIDENCE LEVEL: mock. Every response is a Playwright route built from the BE contract (BE main @ 1eaf988: contracts/editor/v1,
@@ -59,7 +60,8 @@ test("2D uses the snapshot just created in the editor, preserves the scene and n
 
   await page.getByRole("button", { name: "Thu gọn bảng thuộc tính" }).click();
   await expect(page.locator("#editor-properties")).toBeHidden();
-  await item(page, 3).click();
+  const spawn = await page.evaluate(() => window.__fire3dEditorScene?.project("object", 0));
+  await page.mouse.click(spawn!.x, spawn!.y);
   await expect(page.locator("#editor-properties")).toBeVisible();
   await expect(page.getByTestId("playtest")).toHaveCount(0);
   await page.getByRole("button", { name: "Chơi thử 2D", exact: true }).click();
@@ -73,7 +75,7 @@ test("2D uses the snapshot just created in the editor, preserves the scene and n
   await page.getByRole("button", { name: "Chơi thử 2D v7" }).click();
   await expect(dialog.getByRole("alert")).toContainText("Không cần dựng lại Android");
   await page.keyboard.press("Escape");
-  await expect(page.getByTestId("object-form")).toHaveAttribute("data-kind", "Npc");
+  await expect(page.getByTestId("object-form")).toHaveAttribute("data-kind", "Spawn");
   await coord(page, "z").fill("2");
   await expect(page.getByRole("button", { name: "Lưu trước khi thử 2D" })).toBeDisabled();
   expect(writes).toEqual([`/api/scenario-drafts/${DRAFT_ID}/snapshot`]);
@@ -139,7 +141,7 @@ test("a lost snapshot response is retried with the same key; the created version
 
 test("a part can be detached and chosen again after the object moves to another floor", async ({ page }) => {
   await openV1(page, v1Mock(), { waitModel: false });
-  await item(page, 1).click();
+  await openItem(page, 1);
   const anchor = page.getByTestId("field-anchor");
   await expect(anchor).toHaveText("Cửa 1");
   await page.getByTestId("field-floor").selectOption("L2");
@@ -159,7 +161,7 @@ test("a part can be detached and chosen again after the object moves to another 
 test("a capability can be chosen with the keyboard right after placing, then saved and undone", async ({ page }) => {
   const mock = v1Mock();
   await openV1(page, mock);
-  await page.getByTestId("add-Hazard").click();
+  await placeAtCentre(page, "Hazard");
   const chooser = page.getByTestId("placement-capability");
   await expect(chooser.getByPlaceholder("Tìm khả năng…")).toBeFocused();
   await page.keyboard.type("nguon chay");
@@ -173,7 +175,7 @@ test("a capability can be chosen with the keyboard right after placing, then sav
   expect(saved.kind).toBe("Hazard");
   expect(saved.capability.id).toBe("fire.source");
   await page.reload();
-  await item(page, lastPut(mock).objects.length - 1).click();
+  await openItem(page, lastPut(mock).objects.length - 1);
   await expect(chooser).toHaveCount(0); // only a fresh placement asks
   await expect(page.getByTestId("field-capability")).toHaveAttribute("data-selected-value", "fire.source");
 });
@@ -207,17 +209,17 @@ test("opens a fet3d.editor/1 draft: six kinds, pinned Geometry, floor-local coor
   await expect(page.getByTestId("schema-badge")).toHaveText("Soạn trên mô hình 3D");
   await expect(page.getByRole("heading", { name: /Sơ tán tầng 1/ })).toBeVisible();
   await expect(status(page)).toHaveText("Đã lưu");
-  for (const kind of ["Spawn", "Hazard", "Goal", "Npc", "BlockedElement", "Equipment"]) await expect(page.getByTestId(`list-${kind}`).getByRole("button")).toHaveCount(1);
+  for (const group of ["spawn", "hazard", "goal", "npc", "blocked", "equipment"]) await expect(listed(page, group)).toHaveCount(1);
   expect(mock.puts).toHaveLength(0);
 
   // Goal: the anchor is an IFC GlobalId chosen from the semantic mapping of the object's own floor.
-  await item(page, 1).click();
+  await openItem(page, 1);
   await expect(page.getByTestId("object-form")).toHaveAttribute("data-kind", "Goal");
   await expect(page.getByTestId("field-anchor")).toHaveAttribute("data-selected-value", "1hOSvn6df7F8_7GcBWlRGQ");
   await expect(page.getByTestId("field-anchor")).toHaveText("Cửa 1");
 
   // NPC on L2 at local (1, 0, 1): GLB position = floor transform * local = (1, 3.5, 1); then local z = 2 gives the BE example (1, 3.5, 2).
-  await item(page, 3).click();
+  await openItem(page, 3);
   await expect(page.getByTestId("field-floor")).toHaveValue("L2");
   await expect(page.getByTestId("glb-position")).toContainText("1, 3.5, 1 m");
   await coord(page, "z").fill("2");
@@ -225,14 +227,16 @@ test("opens a fet3d.editor/1 draft: six kinds, pinned Geometry, floor-local coor
   await expect.poll(() => page.evaluate(() => window.__fire3dEditorScene?.markerPosition("object", 3))).toEqual([1, 3.5, 2]);
 
   // layers come from the semantic mapping (IFC type -> node names) and exist only because matching glTF nodes were found;
-  // they sit in a collapsed "Lớp hiển thị" box and show the Vietnamese name of the IFC type (IfcWall -> "Tường"), never the IFC name.
-  await page.getByText("Lớp hiển thị", { exact: true }).click();
+  // they sit in a "Lớp hiển thị" popover of the viewport and show the Vietnamese name of the IFC type (IfcWall -> "Tường"), never the IFC name.
+  await page.getByTestId("layers").click();
   const walls = page.getByRole("button", { name: "Tường", exact: true });
   await expect(walls).toHaveAttribute("title", "Ẩn lớp Tường");
   await expect(walls).toHaveAttribute("aria-pressed", "true");
   await walls.click();
   await expect(walls).toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByTestId("layers")).toHaveAttribute("aria-label", "Lớp hiển thị, 1 lớp đang ẩn");
   await walls.click();
+  await page.keyboard.press("Escape");
 
   // Geometry tab: pin matches the current artifact, floors from the server, IFC -> GLB check (display only).
   await tab(page, "Mô hình").click();
@@ -260,7 +264,7 @@ test("editor searches past 200 parts on the active floor and aligns both rows of
   semanticMapping.push({ ifcGlobalId: gid("other"), nodeId: "other-floor", floorId: "L2", semanticType: "IfcWall" });
   await page.route(`**/api/buildings/${BUILDING_ID}/editor-preview*`, route => route.fulfill({ json: v1Preview({ semanticMapping }) }));
   await page.goto(EDITOR_URL);
-  await item(page, 0).click();
+  await openItem(page, 0);
   for (const [left, right] of [["coord-x", "coord-y"], ["coord-z", "field-yaw"]]) {
     const a = await page.getByTestId(left).boundingBox();
     const b = await page.getByTestId(right).boundingBox();
@@ -285,7 +289,7 @@ test("editor searches past 200 parts on the active floor and aligns both rows of
 
 test("Escape leaves new equipment selected without guessing a capability, and manual search still works", async ({ page }) => {
   await openV1(page, v1Mock(), { waitModel: false });
-  await page.getByTestId("add-Equipment").click();
+  await placeAtCentre(page, "Equipment");
   const chooser = page.getByTestId("placement-capability");
   await expect(chooser.getByRole("option", { name: "equipment.extinguisher" })).toBeVisible();
   await page.keyboard.press("Escape");
@@ -317,7 +321,7 @@ test("new draft from the entry screen: stable Idempotency-Key across a retry, fi
   expect(mock.puts).toHaveLength(1);
   expect(mock.puts[0]).toMatchObject({ draftId: NEW_DRAFT_ID, ifMatch: '"1"' });
   expect(mock.puts[0].body).toEqual({ name: "Thoát hiểm tầng một", schemaVersion: "fet3d.editor/1", geometry: { artifactId: ARTIFACT_ID, sha256Hash: GEOMETRY_HASH } });
-  await expect(page.getByTestId("list-Spawn").getByRole("button")).toHaveCount(0);
+  await expect(listed(page, "spawn")).toHaveCount(0);
   await expect(status(page)).toHaveText("Đã lưu");
 });
 
@@ -411,27 +415,27 @@ test("places all six kinds, fills capability/parameter forms from the catalog, s
   await expect(status(page)).toHaveText("Chưa lưu");
 
   // the six kinds
-  await page.getByTestId("add-Spawn").click();
+  await placeAtCentre(page, "Spawn");
   await expect(page.getByTestId("object-form")).toHaveAttribute("data-kind", "Spawn");
-  await page.getByTestId("add-Goal").click();
+  await placeAtCentre(page, "Goal");
   await page.getByTestId("field-anchor").click();
   await page.getByRole("option", { name: "Cửa 1", exact: true }).click();
-  await page.getByTestId("add-Hazard").click();
+  await placeAtCentre(page, "Hazard");
   await expect(page.getByTestId("capability-field")).toContainText("Bắt buộc");
   await page.getByTestId("placement-capability").getByRole("option", { name: "Nguồn cháy" }).click();
   await page.getByTestId("param-intensity").fill("6.5");
   await page.getByTestId("param-activationSeconds").fill("30");
   await coord(page, "x").fill("6");
   await coord(page, "z").fill("4");
-  await page.getByTestId("add-Npc").click();
+  await placeAtCentre(page, "Npc");
   await page.getByTestId("placement-capability").getByRole("option", { name: "npc.evacuee" }).click();
   await page.getByTestId("param-behaviour").selectOption({ label: "Hoảng loạn" });
   await page.getByTestId("param-mobilityImpaired").selectOption("false");
-  await page.getByTestId("add-BlockedElement").click();
+  await placeAtCentre(page, "BlockedElement");
   await expect(page.getByTestId("anchor-field")).toContainText("Bắt buộc");
   await page.getByTestId("field-anchor").click();
   await page.getByRole("option", { name: "Cửa 2", exact: true }).click();
-  await page.getByTestId("add-Equipment").click();
+  await placeAtCentre(page, "Equipment");
   await page.getByTestId("placement-capability").getByRole("option", { name: "equipment.extinguisher" }).click();
   await page.getByTestId("param-agent").selectOption({ label: "CO2 (khí)" });
 
@@ -458,8 +462,8 @@ test("places all six kinds, fills capability/parameter forms from the catalog, s
   // Reopen: everything comes back from the server.
   await page.reload();
   await expect(page.getByTestId("model-info")).toBeVisible({ timeout: 20_000 });
-  for (const kind of ["Spawn", "Hazard", "Goal", "Npc", "BlockedElement", "Equipment"]) await expect(page.getByTestId(`list-${kind}`).getByRole("button")).toHaveCount(1);
-  await item(page, 2).click();
+  for (const group of ["spawn", "hazard", "goal", "npc", "blocked", "equipment"]) await expect(listed(page, group)).toHaveCount(1);
+  await openItem(page, 2);
   await expect(page.getByTestId("param-intensity")).toHaveValue("6.5");
   await expect(coord(page, "x")).toHaveValue("6");
   await tab(page, "Kiểm tra").click();
@@ -472,27 +476,28 @@ test("floors take the game's names from where the exits are: with the exit upsta
   state.objects[1] = { ...state.objects[1], placement: { ...state.objects[1].placement, floorId: "L2" } }; // the exit (Goal) moves to L2, 3.5 m
   const mock = v1Mock({ state });
   await openV1(page, mock);
-  const radios = page.getByRole("radiogroup", { name: "Chọn tầng" });
-  await expect(radios.getByRole("radio")).toHaveText(["Tất cả", "Hầm 10 m", "Tầng trệt3.5 m"]);
-  await expect(radios.getByRole("radio", { name: /Hầm 1/ })).toHaveAttribute("title", /BT-A_1000_EG_RDOK_0,000/);
-  await expect(page.getByTestId("active-floor")).toHaveText("Tầng đang soạn: Hầm 1 · 0 m");
+  await expect(page.getByTestId("active-floor")).toHaveText("Hầm 1");
+  await page.getByTestId("active-floor").click();
+  const storeys = page.getByRole("menuitemradio");
+  await expect(storeys).toHaveText(["Tất cả tầng", "Hầm 1Cao độ 0 m", "Tầng trệtCao độ 3.5 m"]);
+  await expect(storeys.nth(1)).toHaveAttribute("title", "BT-A_1000_EG_RDOK_0,000");
+  await page.keyboard.press("Escape");
   await expect(page.getByTestId("active-floor")).toHaveAttribute("title", "BT-A_1000_EG_RDOK_0,000");
-  await item(page, 1).click();
+  await openItem(page, 1);
   await expect(page.getByTestId("field-floor").locator("option")).toHaveText(["Hầm 1 · 0 m", "Tầng trệt · 3.5 m"]);
   await expect(page.getByTestId("field-floor").locator("option").nth(1)).toHaveAttribute("title", "BT-A_1010_OG01_RDOK_3,500");
-  await expect(page.getByTestId("v1-tree")).toContainText("Tầng trệt · ");
+  await expect(item(page, 1)).toContainText("Tầng trệt");
   await expect(page.locator("body")).not.toContainText("BT-A_");
 });
 
 test("canvas placement stores floor-local coordinates: the marker lands where the pointer hit, through the inverse of the floor transform", async ({ page }) => {
   const mock = v1Mock();
   const log = await openV1(page, mock);
-  const radios = page.getByRole("radiogroup", { name: "Chọn tầng" });
-  await radios.getByRole("radio", { name: /Tầng 1/ }).click(); // L2, 3.5 m: the first storey above the ground
+  await chooseFloor(page, /Tầng 1/); // L2, 3.5 m: the first storey above the ground
   await page.getByTestId("place-Spawn").click();
   const box = (await page.locator(".se-canvas-host").boundingBox())!;
   await page.mouse.click(box.x + box.width * 0.42, box.y + box.height * 0.62);
-  await expect(page.getByTestId("list-Spawn").getByRole("button")).toHaveCount(2);
+  await expect(listed(page, "spawn")).toHaveCount(2);
   await expect(page.getByTestId("tool-select")).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByTestId("field-floor")).toHaveValue("L2");
   const local = { x: Number(await coord(page, "x").inputValue()), y: Number(await coord(page, "y").inputValue()), z: Number(await coord(page, "z").inputValue()) };
@@ -501,7 +506,7 @@ test("canvas placement stores floor-local coordinates: the marker lands where th
   expect(world![1]).toBeCloseTo(local.y + 3.5, 3); // L2 transform translates +3.5 m on Y
   expect(world![2]).toBeCloseTo(local.z, 3);
   // With "Tất cả" no floor owns the position, so placing is refused with the reason instead of guessing a floor.
-  await radios.getByRole("radio", { name: "Tất cả" }).click();
+  await chooseFloor(page, "Tất cả");
   await expect(page.getByTestId("place-Goal")).toBeDisabled();
   await expect(page.getByTestId("place-Goal")).toHaveAttribute("title", /Chọn một tầng/);
   expect(log.relevant()).toEqual([]);
@@ -514,7 +519,7 @@ test("wall equipment: the form says how it is mounted, the viewport draws its re
   state.objects[5] = { ...state.objects[5], capability: { id: "extinguisher.hose_reel", version: "1.0.0" }, parameters: undefined, placement: { ...state.objects[5].placement, position: { x: 4, y: 1.2, z: -5 } } };
   const mock = v1Mock({ state });
   await openV1(page, mock);
-  await item(page, 5).click();
+  await openItem(page, 5);
   await expect(page.getByTestId("mounting-kind")).toHaveText("Gắn tường");
   await expect(page.getByTestId("mounting-size")).toHaveText("Rộng 0,9 × cao 0,9 × sâu 0,24 m");
   await expect(page.getByTestId("mounting-height")).toContainText("Để Y = 0");
@@ -544,7 +549,7 @@ test("grab and drag with the select tool: a floor object slides at its height, a
   state.objects[5] = { ...state.objects[5], capability: { id: "extinguisher.hose_reel", version: "1.0.0" }, parameters: undefined, placement: { ...state.objects[5].placement, position: { x: 4, y: 0, z: -5.7 }, rotation: { x: 0, y: 1, z: 0, w: 0 } } };
   const mock = v1Mock({ state });
   const log = await openV1(page, mock);
-  await page.getByRole("radiogroup", { name: "Chọn tầng" }).getByRole("radio", { name: /Tầng trệt/ }).click();
+  await chooseFloor(page, /Tầng trệt/);
   const screen = (kind: string, index: number) => page.evaluate(([k, i]) => window.__fire3dEditorScene?.project(k as string, i as number) ?? null, [kind, index] as const);
   const drag = async (from: { x: number; y: number }, to: { x: number; y: number }) => {
     await page.mouse.move(from.x, from.y);
@@ -597,7 +602,9 @@ test("2D plan: objects are taken, moved and placed from above, a wall item settl
   await expect(page.getByTestId("view-3d")).toHaveAttribute("aria-pressed", "true");
   await page.getByTestId("view-2d").click();
   await expect(page.getByTestId("view-2d")).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByRole("radio", { name: "Tất cả" })).toBeDisabled();
+  await page.getByTestId("active-floor").click();
+  await expect(page.getByRole("menuitemradio", { name: "Tất cả tầng" })).toBeDisabled();
+  await page.keyboard.press("Escape");
   await expect(page.locator(".se-badge")).toHaveCount(5); // the sixth object stands on another storey
 
   const at = async (x: number, z: number) => (await page.evaluate((p) => window.__fire3dEditorScene?.projectPoint(p), { x, y: 0, z }))!;
@@ -651,14 +658,16 @@ test("2D plan: objects are taken, moved and placed from above, a wall item settl
 
   await page.getByTestId("view-3d").click();
   await near("x", 3);
-  await expect(page.getByRole("radio", { name: "Tất cả" })).toBeEnabled();
+  await page.getByTestId("active-floor").click();
+  await expect(page.getByRole("menuitemradio", { name: "Tất cả tầng" })).toBeEnabled();
+  await page.keyboard.press("Escape");
   expect(log.relevant()).toEqual([]);
 });
 
 test("gizmo drag: a world-space drag is stored as floor-local coordinates (inverse of the floor transform), one drag = one undo step; rotate writes a unit quaternion", async ({ page }) => {
   const mock = v1Mock();
   await openV1(page, mock);
-  await item(page, 3).click(); // NPC on L2 at local (1, 0, 1)
+  await openItem(page, 3); // NPC on L2 at local (1, 0, 1)
   await page.getByTestId("tool-move").click();
   await expect.poll(() => page.evaluate(() => window.__fire3dEditorScene?.gizmoAttached())).toBe(true);
   expect(await page.evaluate(() => window.__fire3dEditorScene?.simulateDrag("object", 3, { x: 4, y: 3.75, z: 2 }))).toBe(true);
@@ -686,7 +695,7 @@ test("gizmo drag: a world-space drag is stored as floor-local coordinates (inver
 test("rotation: an untouched quaternion is saved bit for bit, typing degrees replaces it by a unit quaternion about the vertical axis", async ({ page }) => {
   const mock = v1Mock();
   await openV1(page, mock);
-  await item(page, 0).click();
+  await openItem(page, 0);
   await expect(page.getByTestId("field-yaw")).toHaveValue("90");
   await coord(page, "z").fill("9");
   await page.getByTestId("save").click();
@@ -707,7 +716,7 @@ test("rotation: an untouched quaternion is saved bit for bit, typing degrees rep
 test("round trip: saving after one edit sends the BE fixture back with only that change; every other object and field is identical", async ({ page }) => {
   const mock = v1Mock();
   await openV1(page, mock);
-  await item(page, 2).click();
+  await openItem(page, 2);
   await page.getByTestId("field-label").fill("Đám cháy");
   await page.getByTestId("save").click();
   await expect(status(page)).toHaveText("Đã lưu");
@@ -715,7 +724,7 @@ test("round trip: saving after one edit sends the BE fixture back with only that
   expected.objects[2] = { ...expected.objects[2], label: "Đám cháy" };
   expect(mock.puts[0].body).toEqual(expected);
   // an edit that is undone leaves nothing to save
-  await item(page, 3).click();
+  await openItem(page, 3);
   await page.getByTestId("field-label").fill("khác");
   await expect(status(page)).toHaveText("Chưa lưu");
   await page.getByTestId("undo").click();
@@ -729,10 +738,10 @@ test("ReprocessRequired Geometry: guidance with a link to the IFC tab, placement
   await expect(page.getByTestId("reprocess-guide").first()).toBeVisible();
   await expect(page.getByTestId("reprocess-link").first()).toHaveAttribute("href", `/workspace/buildings/${BUILDING_ID}?tab=ifc&revision=${REVISION_ID}`);
   await expect(page.getByTestId("place-Spawn")).toBeDisabled();
-  await expect(page.getByTestId("add-Goal")).toBeDisabled();
+  await expect(page.getByTestId("place-Goal")).toBeDisabled();
   await expect(page.getByTestId("model-info")).toHaveCount(0);
   await expect(page.getByTestId("floors-empty")).toBeVisible();
-  await item(page, 0).click();
+  await openItem(page, 0);
   await expect(page.getByTestId("glb-position")).toContainText("Chưa tính được vị trí trong mô hình");
   await tab(page, "Khả dụng").click();
   await expect(kinds(page).locator('[data-kind="Spawn"]')).toContainText("xử lý lại IFC");
@@ -745,8 +754,8 @@ test("Geometry valid but the stored object is not confirmed (preview NotReady wi
   const mock = v1Mock({ previewKind: "v1-no-url", state: emptyV1() });
   await openV1(page, mock, { waitModel: false });
   await expect(page.getByText("Mô hình 3D chưa sẵn sàng")).toBeVisible();
-  await expect(page.getByTestId("add-Spawn")).toBeEnabled();
-  await page.getByTestId("add-Spawn").click();
+  await expect(page.getByTestId("place-Spawn")).toBeEnabled();
+  await placeAtCentre(page, "Spawn");
   await expect(coord(page, "y")).toHaveValue("0");
   await expect(page.getByTestId("glb-position")).toContainText("0, 0, 0 m");
   await page.getByTestId("save").click();
@@ -757,12 +766,12 @@ test("Geometry valid but the stored object is not confirmed (preview NotReady wi
 test("empty catalog: capability kinds are locked with configuration guidance, nothing is seeded; kinds without capability still work", async ({ page }) => {
   const mock = v1Mock({ state: emptyV1(), catalog: [] });
   await openV1(page, mock);
-  await expect(page.getByTestId("add-Hazard")).toBeDisabled();
-  await expect(page.getByTestId("add-Npc")).toBeDisabled();
-  await expect(page.getByTestId("add-Equipment")).toBeDisabled();
   await expect(page.getByTestId("place-Hazard")).toBeDisabled();
-  await expect(page.getByTestId("add-Spawn")).toBeEnabled();
-  await expect(page.getByTestId("add-Goal")).toBeEnabled();
+  await expect(page.getByTestId("place-Npc")).toBeDisabled();
+  await expect(page.getByTestId("place-Equipment")).toBeDisabled();
+  await expect(page.getByTestId("place-Hazard")).toBeDisabled();
+  await expect(page.getByTestId("place-Spawn")).toBeEnabled();
+  await expect(page.getByTestId("place-Goal")).toBeEnabled();
   await tab(page, "Khả dụng").click();
   await expect(kinds(page).locator('[data-kind="Hazard"]')).toHaveAttribute("data-state", "no-capability");
   await expect(kinds(page).locator('[data-kind="Hazard"]')).toContainText("Chưa có phiên bản ứng dụng nào được công bố");
@@ -776,7 +785,7 @@ test("runtime without a capability for a kind: the object form names the runtime
   const onlyFire = [{ ...SAMPLE_RUNTIME_CATALOG[0], capabilities: ["fire.source"], capabilityContracts: { "fire.source": SAMPLE_RUNTIME_CATALOG[0].capabilityContracts["fire.source"] } }];
   const mock = v1Mock({ catalog: onlyFire });
   await openV1(page, mock);
-  await item(page, 3).click(); // the NPC of the fixture
+  await openItem(page, 3); // the NPC of the fixture
   await expect(page.getByTestId("no-capability")).toContainText("chưa hỗ trợ người trong tòa nhà");
   await expect(page.getByTestId("field-capability")).toHaveCount(0);
   await tab(page, "Khả dụng").click();
@@ -787,7 +796,7 @@ test("runtime without a capability for a kind: the object form names the runtime
 test("wrong parameter: advisory error in the form, validate-state sends the unsaved body and the server issue lands on the right object and field", async ({ page }) => {
   const mock = v1Mock();
   await openV1(page, mock);
-  await item(page, 2).click();
+  await openItem(page, 2);
   await page.getByTestId("param-intensity").fill("99");
   await expect(page.getByTestId("capability-field")).toContainText("Phải từ 0 đến 10.");
   await expect(status(page)).toHaveText("Chưa lưu");
@@ -796,7 +805,7 @@ test("wrong parameter: advisory error in the form, validate-state sends the unsa
     const index = objects.findIndex((object) => (object.parameters?.intensity ?? 0) > 10);
     return index < 0 ? [] : [{ code: "PARAMETER_OUT_OF_RANGE", path: `$.objects[${index}].parameters.intensity`, message: "Parameter is outside the capability contract range." }, { code: "FIELD_REQUIRED", path: "$.rubric.criteria[0]", message: "Criterion is incomplete (server)." }];
   };
-  await item(page, 0).click(); // select something else: the issue must bring the author back to the hazard
+  await openItem(page, 0); // select something else: the issue must bring the author back to the hazard
   await page.getByTestId("validate").click();
   await expect(page.getByTestId("server-report")).toContainText("Hệ thống báo 2 vấn đề");
   // the request body is the UNSAVED document: it contains the typed 99 and nothing was stored
@@ -850,7 +859,7 @@ test("a validate result belongs to the content that was sent: any later edit mar
 test("PUT refused with 422 EDITOR_SCHEMA_INVALID: content is kept, the server's issues attach to the object they name", async ({ page }) => {
   const mock = v1Mock();
   await openV1(page, mock);
-  await item(page, 4).click();
+  await openItem(page, 4);
   await page.getByTestId("field-label").fill("Cửa bị chặn");
   mock.putProblems = [{ status: 422, body: { code: "EDITOR_SCHEMA_INVALID", title: "Draft state does not satisfy fet3d.editor/1.", issues: [{ code: "STRING_FORMAT_INVALID", path: "$.objects[4].label", message: "Server: nhãn không hợp lệ." }] } }];
   await page.getByTestId("save").click();
@@ -870,7 +879,7 @@ test("PUT refused with 422 EDITOR_SCHEMA_INVALID: content is kept, the server's 
 test("other PUT answers: 400 EDITOR_JSON_MALFORMED, 422 EDITOR_SCHEMA_VERSION_UNSUPPORTED and 428 are reported by code and the content stays", async ({ page }) => {
   const mock = v1Mock();
   await openV1(page, mock);
-  await item(page, 0).click();
+  await openItem(page, 0);
   await page.getByTestId("field-label").fill("Phòng 101A");
   for (const [answer, text] of [
     [{ status: 400, body: { code: "EDITOR_JSON_MALFORMED", title: "Malformed" } }, "Hệ thống không đọc được nội dung đã gửi"],
@@ -915,7 +924,7 @@ test("412 keeps the typed content, compares field by field and merges only what 
 test("edits made while a save is in flight are not lost: the save sends what was typed before, the later edit stays dirty and goes out next", async ({ page }) => {
   const mock = v1Mock({ putDelayMs: 800 });
   await openV1(page, mock);
-  await item(page, 0).click();
+  await openItem(page, 0);
   await page.getByTestId("field-label").fill("Lần một");
   await page.getByTestId("save").click();
   await expect(status(page)).toHaveText("Đang lưu…");
@@ -971,30 +980,30 @@ test("the pinned Geometry differs from the revision's current artifact: banner, 
 test("a wall picked on the model can be used as the anchor of an object on the same floor (the pick is matched through the semantic mapping)", async ({ page }) => {
   const mock = v1Mock();
   await openV1(page, mock);
-  await page.getByRole("radiogroup", { name: "Chọn tầng" }).getByRole("radio", { name: /Tầng trệt/ }).click();
-  await item(page, 4).click(); // blocked element on L1, anchored to door_102
+  await chooseFloor(page, /Tầng trệt/);
+  await openItem(page, 4); // blocked element on L1, anchored to door_102
   const point = await page.evaluate(() => window.__fire3dEditorScene?.projectNode("Floor_0_WallN"));
   expect(point).toBeTruthy();
   await page.mouse.click(point!.x, point!.y); // empty click on the model: reports the node under the pointer
   await expect(page.locator(".se-pick")).toHaveAttribute("data-node", "Floor_0_WallN");
-  await item(page, 4).click();
+  await openItem(page, 4);
   await expect(page.getByTestId("use-picked-anchor")).toContainText("tường 1");
   await page.getByTestId("use-picked-anchor").click();
   await expect(page.getByTestId("field-anchor")).toHaveAttribute("data-selected-value", gid("4wallN"));
   await expect(page.getByTestId("field-anchor")).toHaveText("Tường 1");
   // a node of another floor is recognised but refused as an anchor for this floor
   const other = await page.evaluate(() => window.__fire3dEditorScene?.projectNode("Floor_1_WallN"));
-  await page.getByRole("radiogroup", { name: "Chọn tầng" }).getByRole("radio", { name: "Tất cả" }).click();
+  await chooseFloor(page, "Tất cả");
   await page.mouse.click(other!.x, other!.y);
   await expect(page.locator(".se-pick")).toHaveAttribute("data-node", "Floor_1_WallN");
-  await item(page, 4).click();
+  await openItem(page, 4);
   await expect(page.getByTestId("anchor-field")).toContainText("nằm ở tầng khác");
 });
 
 test("object ids are unique: a duplicate id is flagged on the second object and blocks saving", async ({ page }) => {
   const mock = v1Mock();
   await openV1(page, mock);
-  await item(page, 1).click();
+  await openItem(page, 1);
   await page.getByTestId("field-id").fill("spawn-1");
   await expect(page.getByTestId("object-form")).toContainText("Mã đối tượng phải duy nhất");
   await expect(page.getByTestId("save")).toBeDisabled();
@@ -1064,7 +1073,7 @@ test("legacy draft: banner, edits stay in the old shape and no v1 PUT ever reach
   await expect(page.getByTestId("scenario-editor")).toHaveAttribute("data-draft-mode", "v1");
   await tab(page, "Kịch bản").click();
   await expect(page.getByTestId("learner-instructions")).toHaveValue(String(original.learnerInstructions));
-  await expect(page.getByTestId("list-Spawn").getByRole("button")).toHaveCount(0);
+  await expect(listed(page, "spawn")).toHaveCount(0);
   expect(log.relevant()).toEqual([]);
 });
 
@@ -1102,7 +1111,7 @@ test("WebGL resources of the v1 editor are released on unmount (renderer.info.me
 test("unsaved v1 work is protected: Back/links ask first and saving clears the warning", async ({ page }) => {
   const mock = v1Mock();
   await openV1(page, mock);
-  await item(page, 0).click();
+  await openItem(page, 0);
   await page.getByTestId("field-label").fill("Chưa lưu");
   await page.getByRole("link", { name: "Hồ sơ tổ chức", exact: true }).click();
   await expect(page.getByTestId("leave-stay")).toBeVisible();
@@ -1130,9 +1139,9 @@ for (const theme of ["light", "dark"] as const) {
         await page.getByRole("navigation", { name: "Phần của trình soạn thảo" }).getByRole("button", { name: "Đối tượng" }).click();
         await noOverflow(page, width);
         await page.screenshot({ path: testInfo.outputPath(`v1-${width}-${theme}-objects.png`), fullPage: true });
-        await item(page, 2).click();
+        await openItem(page, 2);
       } else {
-        await item(page, 2).click();
+        await openItem(page, 2);
       }
       await props();
       await noOverflow(page, width);
@@ -1164,8 +1173,10 @@ test("the scene draws the real device with a pointing symbol, and the panel sums
   const placed = page.getByTestId("placed-objects");
   await expect(placed.getByTestId("placed-equipment")).toContainText("1");
   await expect(placed.getByTestId("placed-exit")).toBeDisabled(); // nothing to select yet
+  await expect(item(page, 5)).toBeHidden();
   await placed.getByTestId("placed-equipment").click();
-  await expect(placed.getByTestId("placed-equipment")).toHaveAttribute("aria-pressed", "true");
+  await expect(placed.getByTestId("placed-equipment")).toHaveAttribute("aria-expanded", "true");
+  await item(page, 5).click();
   await expect(item(page, 5)).toHaveAttribute("aria-pressed", "true");
 
   const selected = page.getByRole("region", { name: "Đang chọn" });
@@ -1176,11 +1187,11 @@ test("the scene draws the real device with a pointing symbol, and the panel sums
   const badge = page.locator('.se-badge[data-key="object:5"]');
   await expect(badge).toHaveAttribute("data-selected", "true");
   await expect(badge).toHaveCSS("visibility", "visible");
-  // The arrow of the symbol ends on the device: just above the middle of its top.
+  // The arrow of the symbol ends on the top of the device; the page rounds its place to a part of a pixel.
   const anchor = await page.evaluate(() => window.__fire3dEditorScene?.project("object", 5));
   const tip = await badge.boundingBox();
   expect(Math.abs((tip?.x ?? 0) - (anchor?.x ?? 0))).toBeLessThan(6);
-  expect(tip?.y ?? 0).toBeLessThan(anchor?.y ?? 0);
+  expect(tip?.y ?? 0).toBeLessThan((anchor?.y ?? 0) + 1);
   expect(log.relevant()).toEqual([]);
 });
 
@@ -1189,8 +1200,56 @@ test("a device whose model cannot be loaded keeps its plain symbol", async ({ pa
   state.objects[5] = { ...state.objects[5], capability: { id: "extinguisher.portable", version: "1.0.0" }, parameters: undefined };
   await page.route("**/models/equipment/*.glb", (route) => route.fulfill({ status: 404 }));
   await openV1(page, v1Mock({ state }));
-  await item(page, 5).click();
+  await openItem(page, 5);
   await expect(page.getByRole("region", { name: "Đang chọn" })).toBeVisible();
   expect(await page.evaluate(() => window.__fire3dEditorScene?.markerModel("object", 5))).toBe(false);
   expect(await page.evaluate(() => window.__fire3dEditorScene?.markerShape("object", 5))).not.toBe("");
+});
+
+test("the viewport takes most of the page: the menu starts folded only here, no left column, and hiding the properties widens it further", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const log = await openV1(page, v1Mock());
+  const width = async () => (await page.locator(".se-stage").boundingBox())!.width;
+  await expect(page.locator(".ops-shell")).toHaveAttribute("data-collapsed", "true");
+  await expect(page.locator(".se-left")).toHaveCount(0);
+  await expect.poll(width).toBeGreaterThan(940);
+  // Every tab is whole, and the AI button covers neither the properties nor the placing bar.
+  const panel = (await page.locator("#editor-properties").boundingBox())!;
+  for (const tabButton of await page.locator("#editor-properties [role='tab']").all()) {
+    const frame = (await tabButton.boundingBox())!;
+    expect(frame.x).toBeGreaterThanOrEqual(panel.x);
+    expect(frame.x + frame.width).toBeLessThanOrEqual(panel.x + panel.width);
+    expect(await tabButton.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+  }
+  const ai = (await page.locator(".ai-launcher").boundingBox())!;
+  const bar = (await page.locator(".se-float-place").boundingBox())!;
+  expect(ai.x + ai.width).toBeLessThanOrEqual(panel.x);
+  expect(ai.x).toBeGreaterThanOrEqual(bar.x + bar.width);
+
+  await page.getByRole("button", { name: "Thu gọn bảng thuộc tính" }).click();
+  await expect.poll(width).toBeGreaterThan(1290);
+  await page.getByRole("button", { name: "Mở rộng thanh bên" }).click();
+  await expect(page.locator(".ops-shell")).toHaveAttribute("data-collapsed", "false");
+  await page.getByRole("button", { name: "Thu gọn thanh bên" }).click();
+  await expect(page.locator(".ops-shell")).toHaveAttribute("data-collapsed", "true");
+
+  // The choice made for the other pages is untouched.
+  await page.getByRole("link", { name: "Hồ sơ tổ chức", exact: true }).click();
+  await expect(page).toHaveURL(/\/workspace\/profile$/);
+  await expect(page.locator(".ops-shell")).toHaveAttribute("data-collapsed", "false");
+  expect(log.relevant()).toEqual([]);
+});
+
+test("placing from the keyboard: Enter arms a kind and Enter again puts it at the centre; a mouse click only arms it", async ({ page }) => {
+  await openV1(page, v1Mock());
+  const button = page.getByTestId("place-Spawn");
+  await button.click();
+  await button.click();
+  await expect(button).toHaveAttribute("aria-pressed", "true");
+  await expect(listed(page, "spawn")).toHaveCount(1);
+  await page.keyboard.press("Enter");
+  await expect(listed(page, "spawn")).toHaveCount(2);
+  await expect(page.getByTestId("object-form")).toHaveAttribute("data-kind", "Spawn");
+  await page.getByTestId("undo").click();
+  await expect(listed(page, "spawn")).toHaveCount(1);
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { Ban, Flag, Flame, History, MapPinPlus, Move3d, MousePointer2, PanelLeft, Rotate3d, Save, ShieldCheck, UserRound, Wrench } from "lucide-react";
+import { Ban, Flag, Flame, History, MapPinPlus, Move3d, MousePointer2, Rotate3d, Save, ShieldCheck, UserRound, Wrench } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
@@ -26,6 +26,9 @@ const STATUS: Record<V1Status, { label: string; tone: Tone }> = {
 const KIND_ICON: Record<ObjectKind, typeof MapPinPlus> = { Spawn: MapPinPlus, Hazard: Flame, Goal: Flag, Npc: UserRound, BlockedElement: Ban, Equipment: Wrench };
 /** Figma v3 "thêm đối tượng" bar: each kind keeps its colour so the bar reads at a glance. */
 export const KIND_TONE: Record<ObjectKind, string> = { Spawn: "info", Hazard: "danger", Goal: "success", Npc: "info", BlockedElement: "neutral", Equipment: "ember" };
+
+/** Short names that fit under the symbols of the bar. */
+const KIND_SHORT: Record<ObjectKind, string> = { Spawn: "Xuất phát", Hazard: "Nguy cơ", Goal: "Điểm đến", Npc: "Người", BlockedElement: "Vật chặn", Equipment: "Thiết bị" };
 
 const TOOLS: Array<{ tool: V1Tool; label: string; icon: typeof MousePointer2; hint: string; gizmo?: boolean }> = [
   { tool: "select", label: "Chọn", hint: "Chọn hoặc kéo tự do trên mặt sàn", icon: MousePointer2 },
@@ -61,17 +64,14 @@ export function V1Actions({ status, saveBlockedReason, onSave, onValidate, valid
 }
 
 /** Floating tool group at the top of the viewport (select / move / rotate). */
-export function V1ToolFloat({ view, onView, tool, onTool, gizmoEnabled, onOpenTree, hasTree }: {
+export function V1ToolFloat({ view, onView, tool, onTool, gizmoEnabled }: {
   view: SceneView;
   onView: (view: SceneView) => void;
   tool: V1Tool;
   onTool: (tool: V1Tool) => void;
   gizmoEnabled: boolean;
-  onOpenTree: () => void;
-  hasTree: boolean;
 }) {
   return <div className="se-float se-float-tools" role="toolbar" aria-label="Công cụ chỉnh sửa">
-    {hasTree && <button type="button" className="se-float-btn se-tree-toggle" aria-label="Mở cây tầng và đối tượng" title="Cây tầng và đối tượng" onClick={onOpenTree}><PanelLeft size={18} strokeWidth={1.75} aria-hidden="true" /></button>}
     <div className="se-view-switch" role="group" aria-label="Kiểu xem">
       {(["2d", "3d"] as const).map((value) => <button key={value} type="button" className="se-float-tool" aria-pressed={view === value} data-testid={`view-${value}`}
         title={value === "2d" ? "Soạn trên mặt bằng, nhìn thẳng từ trên xuống" : "Soạn trên mô hình 3D"} onClick={() => onView(value)}><span className="se-view-name">{value.toUpperCase()}</span></button>)}
@@ -86,11 +86,11 @@ export function V1ToolFloat({ view, onView, tool, onTool, gizmoEnabled, onOpenTr
   </div>;
 }
 
-/** Floating "thêm đối tượng" bar at the bottom of the viewport: arm a kind, then click on the model to place it. */
+/** Floating "thêm đối tượng" bar at the bottom of the viewport: arm a kind, then click on the model to place it. From the keyboard, a second press places it at the centre of the view. */
 export function V1PlaceFloat({ tool, placeKind, onPlace, kindStatus, placeDisabledReason, kinds = OBJECT_KINDS }: {
   tool: V1Tool;
   placeKind: ObjectKind;
-  onPlace: (kind: ObjectKind) => void;
+  onPlace: (kind: ObjectKind, byKeyboard: boolean) => void;
   kindStatus: Record<ObjectKind, KindStatus>;
   /** Why placing is impossible at all (no valid Geometry, no floor selected), or null. */
   placeDisabledReason: string | null;
@@ -102,9 +102,9 @@ export function V1PlaceFloat({ tool, placeKind, onPlace, kindStatus, placeDisabl
       const blocked = placeDisabledReason !== null || placementBlocked(kindStatus[kind]);
       const active = tool === "place" && placeKind === kind;
       return <button key={kind} type="button" className="se-float-kind" data-tone={KIND_TONE[kind]} aria-pressed={active} disabled={blocked} data-testid={`place-${kind}`}
-        aria-label={`Đặt ${KIND_META[kind].lower}`} title={placeDisabledReason ?? (placementBlocked(kindStatus[kind]) ? `${KIND_META[kind].label}: xem tab “Khả dụng”` : `Đặt ${KIND_META[kind].lower} (bấm lên mô hình)`)}
-        onClick={() => onPlace(kind)}>
-        <Icon size={15} strokeWidth={1.9} aria-hidden="true" /><span>{KIND_META[kind].label}</span>
+        aria-label={`Đặt ${KIND_META[kind].lower}`} title={placeDisabledReason ?? (placementBlocked(kindStatus[kind]) ? `${KIND_META[kind].label}: xem tab “Khả dụng”` : `Đặt ${KIND_META[kind].lower} (bấm lên mô hình, hoặc nhấn Enter hai lần để đặt vào giữa)`)}
+        onClick={(event) => onPlace(kind, event.detail === 0)}>
+        <Icon size={17} strokeWidth={1.9} aria-hidden="true" /><span>{KIND_SHORT[kind]}</span>
       </button>;
     })}
   </div>;
