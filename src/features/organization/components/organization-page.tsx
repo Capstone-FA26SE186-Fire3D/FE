@@ -16,7 +16,7 @@ const steps = [
 ];
 export function OrganizationPage() {
   return <div className="site-shell"><div className={styles.header}><SiteHeader /></div><main>
-    <OrganizationHero><p className="kicker">FET3D / DÀNH CHO TỔ CHỨC</p><h1>Dành cho tổ chức</h1><p>Một công trình. Nhiều cơ hội tập dượt.<br />Chuẩn bị không gian và xây dựng những lượt tập huấn có bối cảnh cho đội ngũ của bạn.</p><Button asChild><Link href="#workflow">Xem quy trình <ArrowUpRight size={16} /></Link></Button></OrganizationHero>
+    <OrganizationHero><p className="kicker">FET3D / DÀNH CHO TỔ CHỨC</p><h1>Dành cho tổ chức</h1><p>Luyện từng tình huống trong phương án PC06 ngay trên mô hình 3D của tòa nhà bạn.<br />Hỗ trợ chuẩn bị, không thay buổi thực tập phương án.</p><Button asChild><Link href="#workflow">Xem quy trình <ArrowUpRight size={16} /></Link></Button></OrganizationHero>
     <section id="workflow" className={styles.workflow}><p className="kicker">TỪ MÔ HÌNH ĐẾN TRẢI NGHIỆM</p><h2>Mỗi lượt tập bắt đầu từ một quy trình rõ ràng.</h2><p className={styles.lead}>Đây là phần giới thiệu quy trình của FET3D. Các bước được thực hiện trong không gian tổ chức sau khi đăng nhập.</p><ol className={styles.steps}>{steps.map(([title, body]) => <li key={title}><h3>{title}</h3><p>{body}</p></li>)}</ol><aside className={styles.note}>Khu quản lý cần tài khoản tổ chức và quyền truy cập đúng tổ chức. Việc chọn lựa chọn trên trang chủ không cấp quyền quản lý. Ứng dụng Android hiện chưa có bản tải chính thức trên website này.</aside></section>
   </main><SiteFooter /></div>;
 }

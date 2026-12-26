@@ -19,7 +19,7 @@ export const buildingTypeLabel = (value: string | null | undefined): string => b
 const RISK_GROUPS: Record<string, { label: string; tone: "danger" | "warning" | "neutral"; note: string }> = {
   Group1: { label: "Nhóm 1", tone: "danger", note: "Cơ sở thuộc Nhóm 1 còn có phương án chữa cháy PC08 do cơ quan Công an lập." },
   Group2: { label: "Nhóm 2", tone: "warning", note: "Cơ sở thuộc Nhóm 2 còn có phương án chữa cháy PC08 do cơ quan Công an lập." },
-  BelowThreshold: { label: "Dưới ngưỡng", tone: "neutral", note: "Cơ sở dưới ngưỡng của Phụ lục II; vẫn nên có phương án thoát nạn." },
+  BelowThreshold: { label: "Không thuộc Nhóm 1, 2", tone: "neutral", note: "Cơ sở không thuộc Nhóm 1 hoặc Nhóm 2 của Phụ lục II, nhưng vẫn phải có phương án chữa cháy theo Mẫu PC06." },
 };
 
 export const riskGroupInfo = (value: string | null | undefined) => (value ? RISK_GROUPS[value] ?? null : null);
