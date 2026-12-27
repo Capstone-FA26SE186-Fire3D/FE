@@ -8,7 +8,7 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Combobox } from "@/components/ui/combobox";
 import { Field, Input } from "@/components/ui/field";
-import { buildingTypeLabel } from "../data/building-types";
+import { buildingTypeLabel, buildingTypeScopeHint } from "../data/building-types";
 import { useAuthSession } from "@/features/auth/auth-session";
 import { useAsyncData } from "@/api/use-async-data";
 import { buildingsApi } from "../api";
@@ -29,7 +29,7 @@ export function BuildingForm({ form, errors, onChange, autoFocus }: { form: Form
   const provinces = useAsyncData(`address-provinces:${token}`, (signal) => buildingsApi.provinces(token, signal), Boolean(token), { keepPrevious: false });
   const wards = useAsyncData(`address-wards:${token}:${form.provinceCode}`, (signal) => buildingsApi.wards(token, form.provinceCode, signal), Boolean(token && form.provinceCode), { keepPrevious: false });
   const typeOptions = useMemo(() => {
-    const active = (categories.data?.items ?? []).filter((item) => item.isActive && (item.code === "Apartment" || item.code === "School")).map((item) => ({ value: item.code, label: item.label, disabled: false }));
+    const active = (categories.data?.items ?? []).filter((item) => item.isActive).map((item) => ({ value: item.code, label: item.label, disabled: false }));
     if (form.buildingType && !active.some((item) => item.value === form.buildingType)) active.push({ value: form.buildingType, label: categories.data?.items.find((item) => item.code === form.buildingType)?.label ?? buildingTypeLabel(form.buildingType), disabled: true });
     return active;
   }, [categories.data, form.buildingType]);
@@ -41,8 +41,8 @@ export function BuildingForm({ form, errors, onChange, autoFocus }: { form: Form
   return <div className="ops-stack bd-form" data-testid="building-form">
     <Field label="Tên công trình" required error={errors.name}>{(p) => <Input {...p} required maxLength={200} value={form.name} autoFocus={autoFocus} placeholder="Trường Tiểu học Hòa Bình" onChange={(event) => onChange({ name: event.target.value })} />}</Field>
     <div className="ops-form-grid">
-      <Field label="Loại công trình" required error={errors.buildingType} hint={form.buildingType === "School" ? "Trường học: từ tiểu học trở lên." : undefined}>{(p) => <Combobox {...p} value={form.buildingType} options={typeOptions} disabled={!categories.data || categories.loading} loading={categories.loading} placeholder="Chọn loại công trình" searchPlaceholder="Tìm loại công trình…" aria-label="Loại công trình" onChange={(value) => onChange({ buildingType: value })} />}</Field>
-      <Field label="Số tầng" required error={errors.totalFloors}>{(p) => <Input {...p} required min="1" inputMode="numeric" type="number" value={form.totalFloors} onChange={(event) => onChange({ totalFloors: event.target.value })} />}</Field>
+      <Field label="Loại công trình" required error={errors.buildingType} hint={categories.data?.items.find((item) => item.code === form.buildingType)?.scopeNote || buildingTypeScopeHint(form.buildingType)}>{(p) => <Combobox {...p} value={form.buildingType} options={typeOptions} disabled={!categories.data || categories.loading} loading={categories.loading} placeholder="Chọn loại công trình" searchPlaceholder="Tìm loại công trình…" aria-label="Loại công trình" onChange={(value) => onChange({ buildingType: value })} />}</Field>
+      <Field label="Số tầng" required error={errors.totalFloors} hint="Tính tầng trên mặt đất và tầng nửa hầm; không tính tầng hầm và tầng áp mái.">{(p) => <Input {...p} required min="1" inputMode="numeric" type="number" value={form.totalFloors} onChange={(event) => onChange({ totalFloors: event.target.value })} />}</Field>
     </div>
     {categories.error !== undefined && <Alert tone="warning" title="Chưa tải được danh mục loại công trình" action={<Button type="button" variant="secondary" onClick={categories.reload}>Tải lại loại công trình</Button>}>Chưa thể chọn loại mới. Loại đã khai báo được giữ để tiếp tục lưu bản nháp.</Alert>}
     <div className="ops-form-grid">

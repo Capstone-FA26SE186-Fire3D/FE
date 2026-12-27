@@ -12,7 +12,7 @@ type PageCopy = { kicker: string; title: React.ReactNode; description: string };
 const content = {
   organizations: {
     kicker: "Dành cho tổ chức",
-    title: <>Biến việc tập huấn<br /><em>thành một năng lực.</em></>,
+    title: <>Luyện từng tình huống<br /><em>trên chính tòa nhà bạn.</em></>,
     description: "FET3D giúp tổ chức tạo những trải nghiệm mô phỏng có ngữ cảnh, để người học có thể tập dượt, xem lại và cùng nói về những quyết định quan trọng.",
   },
   about: {

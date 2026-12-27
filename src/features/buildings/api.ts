@@ -7,7 +7,9 @@ import type {
   AnnotationSnapshot,
   BimFactPage,
   Building,
+  BuildingCategory,
   BuildingCategoryCatalog,
+  CategoryRules,
   AddressCatalog,
   FacilityConfirmationView,
   BuildingAccess,
@@ -49,8 +51,16 @@ export const buildingsApi = {
   categories(accessToken: string, admin = false, signal?: AbortSignal) {
     return apiClient.request<BuildingCategoryCatalog>(admin ? "/api/admin/building-categories" : "/api/building-categories", { headers: headers(accessToken), signal });
   },
-  updateCategory(accessToken: string, code: string, input: { label: string; isActive: boolean; ruleKey: string }, etag: string) {
+  updateCategory(accessToken: string, code: string, input: { label: string; isActive: boolean; ruleKey: string | null }, etag: string) {
     return apiClient.request(`/api/admin/building-categories/${encodeURIComponent(code)}`, { headers: headers(accessToken), method: "PUT", json: input, ifMatch: etag });
+  },
+  /** New category with its first version, which waits for a Chuyên viên PCCC. The server makes the code. */
+  createCategory(accessToken: string, input: { label: string } & CategoryRules, idempotencyKey: string) {
+    return apiClient.request<BuildingCategory>("/api/admin/building-categories", { headers: headers(accessToken), method: "POST", json: input, idempotencyKey });
+  },
+  /** New version of the rules; the approved version stays in force until this one is approved and effective. */
+  createCategoryVersion(accessToken: string, code: string, rules: CategoryRules, etag: string, idempotencyKey: string) {
+    return apiClient.request<BuildingCategory>(`/api/admin/building-categories/${encodeURIComponent(code)}/versions`, { headers: headers(accessToken), method: "POST", json: rules, ifMatch: etag, idempotencyKey });
   },
   provinces(accessToken: string, signal?: AbortSignal) {
     return apiClient.request<AddressCatalog>("/api/address-catalog/provinces", { headers: headers(accessToken), signal });

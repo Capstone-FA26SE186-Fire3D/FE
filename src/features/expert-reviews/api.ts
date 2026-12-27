@@ -1,11 +1,12 @@
 import { apiClient } from "@/api/client";
 import { ApiError, type PageResponse } from "@/api/types/common";
+import type { CategoryRules } from "@/features/buildings/types";
 import type { EditorPreviewV1 } from "@/features/scenario-editor/api";
 import { draftEtag } from "@/features/scenario-editor/store/etag";
 
 const auth = (accessToken: string): HeadersInit => ({ Authorization: `Bearer ${accessToken}` });
 
-export type ExpertReviewKind = "Scenario" | "Infrastructure";
+export type ExpertReviewKind = "Scenario" | "Infrastructure" | "BuildingCategory";
 export type ExpertReviewStatus = "Submitted" | "Approved" | "Rejected";
 export type ExpertAction = "approve" | "reject";
 export const REASON_MAX = 2000;
@@ -13,7 +14,8 @@ export const REASON_MAX = 2000;
 /**
  * BE `ExpertReviewItem` (BE#211, BE#213, BE#242). Every item is assigned round-robin to one FireSafetyExpert; only that
  * expert decides it. `revision` is the ETag number; `revisionId` is the IFC revision. For kind Infrastructure, `reviewId`
- * is the infrastructure id and the scenario fields are null. Also the item shape of `GET /api/admin/reviews`.
+ * is the infrastructure id and the scenario fields are null. For kind BuildingCategory (BE#265) there is no organization,
+ * building or IFC revision, and `categoryLabel` names the category. Also the item shape of `GET /api/admin/reviews`.
  */
 export type ExpertReviewItem = {
   reviewId: string;
@@ -25,7 +27,7 @@ export type ExpertReviewItem = {
   status: ExpertReviewStatus | string;
   revision: number;
   scenarioVersionId: string | null;
-  revisionId: string;
+  revisionId: string | null;
   submittedBy: string;
   submittedByName: string | null;
   submittedAt: string;
@@ -33,25 +35,30 @@ export type ExpertReviewItem = {
   decidedByName: string | null;
   decidedAt: string | null;
   reason: string | null;
-  organizationId: string;
-  organizationName: string;
-  buildingId: string;
-  buildingName: string;
+  organizationId: string | null;
+  organizationName: string | null;
+  buildingId: string | null;
+  buildingName: string | null;
+  categoryLabel?: string | null;
   scenarioId: string | null;
   scenarioName: string | null;
   versionNumber: number;
   infrastructureId: string | null;
 };
 
-export type ExpertReviewPage = PageResponse<ExpertReviewItem>;
+/** `supportedKinds` lists what the server puts in this queue; an older server leaves it out (scenario and infrastructure). */
+export type ExpertReviewPage = PageResponse<ExpertReviewItem> & { supportedKinds?: string[] };
 /** `assignee` query of BE#242: `me` (the server's default, the items assigned to the caller) or `all`. */
 export type ExpertAssigneeFilter = "me" | "all";
 
 /** Display name of the holder; an assigned item whose name is missing still reads as an expert. */
 export const assigneeLabel = (item: Pick<ExpertReviewItem, "assigneeName">) => item.assigneeName?.trim() || "Chuyên viên PCCC";
 
+/** A proposed category version, the rules in force (null for a new category) and how many buildings would change group. */
+export type CategoryReviewContent = { label: string; proposed: CategoryRules; current: CategoryRules | null; affectedBuildings: number };
+
 /** Scenario: `content` is the frozen merged document (scenario objects + infrastructure items). Infrastructure: `{geometry, runtimeVersion, items}`. */
-export type ExpertReviewDetail = { review: ExpertReviewItem; content: unknown | null; rubric: unknown | null; learningObjectives: unknown | null; learnerInstructions: string | null };
+export type ExpertReviewDetail = { review: ExpertReviewItem; content: unknown | null; rubric: unknown | null; learningObjectives: unknown | null; learnerInstructions: string | null; buildingCategory?: CategoryReviewContent | null };
 export type LoadedExpertReview = { detail: ExpertReviewDetail; etag: string | null };
 export type ExpertReviewQuery = { kind?: ExpertReviewKind; status?: ExpertReviewStatus; assignee?: ExpertAssigneeFilter; page: number; pageSize: number };
 
@@ -106,12 +113,17 @@ export function describeDecisionError(error: unknown): DecisionFailure {
   return { kind: "retry", code, message: "Chưa ghi được kết quả. Lý do bạn nhập vẫn được giữ; bấm Thử lại an toàn." };
 }
 
-export const KIND_LABEL: Record<string, string> = { Scenario: "Tình huống", Infrastructure: "Hạ tầng PCCC" };
+export const KIND_LABEL: Record<string, string> = { Scenario: "Tình huống", Infrastructure: "Hạ tầng PCCC", BuildingCategory: "Loại công trình" };
 export const STATUS_LABEL: Record<string, { label: string; tone: "info" | "success" | "danger" | "neutral" }> = {
   Submitted: { label: "Chờ thẩm định", tone: "info" },
   Approved: { label: "Đạt thẩm định", tone: "success" },
   Rejected: { label: "Chưa đạt", tone: "danger" },
 };
 export const statusOf = (status: string) => STATUS_LABEL[status] ?? { label: "Không rõ", tone: "neutral" as const };
-/** What the row is called: the scenario name, or the infrastructure of a building. */
-export const reviewTitle = (item: ExpertReviewItem) => (item.kind === "Infrastructure" ? `Hạ tầng PCCC · ${item.buildingName}` : item.scenarioName ?? "Tình huống");
+/** What the row is called: the scenario name, the infrastructure of a building, or the building category. */
+export const reviewTitle = (item: ExpertReviewItem) => {
+  if (item.kind === "BuildingCategory") return item.categoryLabel ?? "Loại công trình chưa rõ tên";
+  return item.kind === "Infrastructure" ? `Hạ tầng PCCC · ${item.buildingName}` : item.scenarioName ?? "Tình huống";
+};
+/** Where it comes from. A category belongs to the whole system, not to an organization. */
+export const reviewPlace = (item: ExpertReviewItem) => [item.organizationName, item.buildingName].filter(Boolean).join(" · ") || "Danh mục chung";

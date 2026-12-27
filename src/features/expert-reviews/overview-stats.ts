@@ -78,6 +78,7 @@ export function formatDuration(ms: number): string {
 export function topOrganizations(items: readonly ExpertReviewItem[], limit = 5): Array<{ key: string; label: string; value: number }> {
   const counts = new Map<string, { label: string; value: number }>();
   for (const item of items) {
+    if (!item.organizationId || !item.organizationName) continue; // a building category has no organization
     const row = counts.get(item.organizationId) ?? { label: item.organizationName, value: 0 };
     row.value += 1;
     counts.set(item.organizationId, row);
