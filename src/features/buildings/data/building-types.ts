@@ -9,6 +9,17 @@ export const buildingTypes = [
   { value: "School", label: "Trường học" },
 ] as const;
 
+/**
+ * Scope note shown under the building type. The nursery limits are where a nursery alone would reach Group 2 of
+ * Phụ lục II (mục 2); using them as the cut-off is the team's own choice; no rule for a nursery inside an apartment building was found.
+ */
+const SCOPE_HINTS: Record<string, string> = {
+  Apartment: "Chung cư dùng để ở. Chưa hỗ trợ chung cư có trung tâm thương mại, siêu thị, chợ, hoặc nhà trẻ từ 50 cháu hay từ 500 m². Cửa hàng và nhà trẻ nhỏ ở tầng dưới không nằm trong bài luyện.",
+  School: "Trường học: từ tiểu học trở lên. Học viên phải từ đủ 13 tuổi; ở trường tiểu học, người luyện là giáo viên và nhân viên.",
+};
+
+export const buildingTypeScopeHint = (value: string | null | undefined): string | undefined => (value ? SCOPE_HINTS[value] : undefined);
+
 export type BuildingTypeValue = (typeof buildingTypes)[number]["value"];
 
 export const isSupportedBuildingType = (value: string): boolean => buildingTypes.some((type) => type.value === value);
