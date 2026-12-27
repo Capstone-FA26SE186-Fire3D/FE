@@ -35,6 +35,24 @@
 .rev-actionbar { position: sticky; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; padding: 12px 16px; border: 1px solid var(--line-strong); border-radius: 12px; background: color-mix(in srgb, var(--surface-raised) 92%, transparent); backdrop-filter: blur(8px); box-shadow: 0 -6px 18px color-mix(in srgb, var(--text) 8%, transparent); }
 .rev-actionbar .rev-foot-note { margin: 0; }
 
+/* Building category: one line per value to compare with the source document. */
+.rev-check { display: grid; margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.rev-check li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; padding: 4px 16px; }
+.rev-check li + li { border-top: 1px solid var(--line); }
+.rev-check li[data-changed] { background: var(--warning-soft); }
+.rev-check li > label, .rev-check li > div { display: grid; flex: 1 1 420px; grid-template-columns: minmax(0, 200px) minmax(0, 1fr); align-items: center; gap: 4px 14px; min-width: 0; min-height: 44px; padding: 8px 0; font-size: 14px; line-height: 1.5; }
+.rev-check li > label { grid-template-columns: 18px minmax(0, 200px) minmax(0, 1fr); cursor: pointer; }
+.rev-check-label { color: var(--muted); font-size: 13px; }
+.rev-check-value { min-width: 0; color: var(--text); overflow-wrap: anywhere; }
+.rev-check-value small { display: block; color: var(--muted); font-size: 12.5px; }
+.rev-check a { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; color: var(--ember); font-size: 13px; text-decoration: underline; }
+.rev-check-bad { color: var(--danger); font-size: 13px; }
+@media (max-width: 767px) {
+  .rev-check li > div { grid-template-columns: minmax(0, 1fr); }
+  .rev-check li > label { grid-template-columns: 18px minmax(0, 1fr); }
+  .rev-check li > label > .rev-check-value { grid-column: 2; }
+}
+
 /* Outlined destructive action (Figma "Từ chối"): beats the button's utility classes by specificity, no !important. */
 .rev-btn-danger.rev-btn-danger { border-color: var(--danger); background: transparent; color: var(--danger); }
 .rev-btn-danger.rev-btn-danger:hover { background: var(--danger-soft); border-color: var(--danger); }
@@ -73,6 +91,6 @@
   .rev-dl { grid-template-columns: minmax(0, 1fr); gap: 2px; }
   .rev-dl dd { margin-bottom: 8px; }
   .rev-gates li { grid-template-columns: minmax(0, 1fr); }
-  .rev-foot-note { display: none; }
+  .rev-foot-note:not(.rev-foot-note--keep) { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .rev-spin { animation: none; } }

@@ -21,7 +21,7 @@ import { ActionTile, SystemKpi } from "@/features/admin-overview/components/admi
 import "@/features/admin-reviews/components/reviews.css";
 import { useAuthSession } from "@/features/auth/auth-session";
 
-import { expertReviewsApi, KIND_LABEL, reviewTitle, type ExpertReviewItem, type ExpertReviewStatus } from "../api";
+import { expertReviewsApi, KIND_LABEL, reviewPlace, reviewTitle, type ExpertReviewItem, type ExpertReviewStatus } from "../api";
 import { decisionsByWeek, formatDuration, handlingBuckets, handlingMs, median, topOrganizations } from "../overview-stats";
 
 /** The list endpoint caps a page at 100; five pages cover every decision so far with room to spare. */
@@ -69,7 +69,8 @@ export function ExpertOverview() {
     const own = decided.data.items.filter((item) => item.decidedBy === user.id);
     const approved = own.filter((item) => item.status === "Approved").length;
     const times = own.map(handlingMs).filter((value): value is number => value !== null);
-    const byKind = ["Scenario", "Infrastructure"].map((kind) => ({ key: kind, label: KIND_LABEL[kind], value: own.filter((item) => item.kind === kind).length }));
+    const byKind = ["Scenario", "Infrastructure", "BuildingCategory"].map((kind) => ({ key: kind, label: KIND_LABEL[kind], value: own.filter((item) => item.kind === kind).length }))
+      .filter((row) => row.key !== "BuildingCategory" || row.value > 0);
     return {
       own,
       approved,
@@ -137,7 +138,7 @@ export function ExpertOverview() {
       </ChartCard>
       <ChartCard data-testid="expert-chart-kind" title="Theo loại nội dung" description="Mục bạn đã thẩm định: tình huống và hạ tầng PCCC" height={180}
         loading={loadingDecided} empty={!stats || stats.own.length === 0} emptyText="Bạn chưa thẩm định mục nào">
-        {stats && <Donut slices={stats.byKind.map((row, index) => ({ ...row, color: index === 0 ? "var(--ember)" : "var(--info)" }))} />}
+        {stats && <Donut slices={stats.byKind.map((row, index) => ({ ...row, color: ["var(--ember)", "var(--info)", "var(--success)"][index] }))} />}
       </ChartCard>
     </div>
 
@@ -151,7 +152,7 @@ export function ExpertOverview() {
         <ul className="ops-stack" style={{ listStyle: "none", margin: 0, padding: 0 }}>
           {oldest.map((item) => <li key={item.reviewId}>
             <Link href={routes.expertReview(item.reviewId)} className="ops-dt-link">{reviewTitle(item)}</Link>
-            <div className="rev-cell-muted" style={{ whiteSpace: "normal", overflowWrap: "anywhere" }}>{KIND_LABEL[item.kind] ?? "Nội dung"} · {item.organizationName} · gửi {formatDateTime(item.submittedAt)}</div>
+            <div className="rev-cell-muted" style={{ whiteSpace: "normal", overflowWrap: "anywhere" }}>{KIND_LABEL[item.kind] ?? "Nội dung"} · {reviewPlace(item)} · gửi {formatDateTime(item.submittedAt)}</div>
           </li>)}
         </ul>
       </ChartCard>

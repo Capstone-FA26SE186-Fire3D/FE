@@ -53,8 +53,28 @@ export type BuildingSummary = {
   riskMissingFields?: string[];
 };
 
-export type BuildingCategory = { code: string; label: string; isActive: boolean; ruleKey: string; version: number; etag: string };
-export type BuildingCategoryCatalog = { items: BuildingCategory[]; allowedRuleKeys: string[] };
+/** How a category turns a declaration into a risk group: storeys or floor area, or floor area alone. */
+export type CategoryCalculation = "FloorsOrArea" | "AreaOnly";
+export type CategoryThreshold = { floors: number | null; areaSquareMeters: number };
+export type CategoryRules = {
+  calculation: CategoryCalculation;
+  group1: CategoryThreshold;
+  group2: CategoryThreshold;
+  /** `effectiveDate` is `YYYY-MM-DD`. */
+  legal: { document: string; section: string; effectiveDate: string; sourceUrl: string };
+  scopeNote: string;
+};
+export type CategoryVersion = { versionId: string; number: number; status: "Submitted" | "Approved" | "Rejected"; rules: CategoryRules; submittedAt: string; decidedAt: string | null; decidedByName: string | null; reason: string | null };
+/**
+ * `ruleKey` is null for a category an admin added. The optional fields come from the reviewed catalog (BE#265):
+ * `scopeNote` from the organization list; `approved`, `latest` and `activationBlockers` from the admin list.
+ */
+export type BuildingCategory = {
+  code: string; label: string; isActive: boolean; ruleKey: string | null; version: number; etag: string;
+  scopeNote?: string | null; approved?: CategoryVersion | null; latest?: CategoryVersion | null; activationBlockers?: string[];
+};
+/** `supportsReview` is true once the server accepts new categories; without it the admin page only renames and hides. */
+export type BuildingCategoryCatalog = { items: BuildingCategory[]; allowedRuleKeys: string[]; supportsReview?: boolean };
 export type AddressCatalog = { items: { code: string; name: string; provinceCode?: string }[]; source: string; version: string };
 export type FacilityDeclaration = { buildingType: string | null; totalFloors: number; floorAreaSquareMeters: number | null };
 export type FacilityConfirmation = { id: string; actorId: string; confirmedAt: string; reason: string; sourceRevisionId: string; sourceAttemptId: string; declaration: FacilityDeclaration; ifcReading: Record<string, unknown>; isCurrent?: boolean };

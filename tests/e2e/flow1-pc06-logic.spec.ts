@@ -4,7 +4,7 @@ import { ApiError } from "../../src/api/types/common";
 import { normalizeRole, roleToApiName } from "../../src/features/auth/roles";
 import { dashboardRouteFor, postLoginRoute } from "../../src/features/auth/redirect";
 import { buildingFormToInput, emptyForm, formFromBuilding, validateBuildingForm } from "../../src/features/buildings/building-form-model";
-import { buildingTypeLabel, isSupportedBuildingType, riskGroupInfo } from "../../src/features/buildings/data/building-types";
+import { buildingTypeLabel, isBuildingTypeCode, riskGroupInfo } from "../../src/features/buildings/data/building-types";
 import { lastPlayedText, withPracticeLogNote, PRACTICE_LOG_NOTE } from "../../src/features/analytics/practice-log-model";
 import { classifyProcessError, classifyUploadError, failedChecks, limitResetText, missingGroups } from "../../src/features/buildings/ifc-upload";
 import { qaCriteria, qaGuide } from "../../src/features/buildings/qa-codes";
@@ -130,8 +130,8 @@ test.describe("building PC06 (BE#212)", () => {
   const valid = { ...emptyForm, name: "Chung cư Hòa Bình", buildingType: "Apartment", totalFloors: "9" };
 
   test("the API value is sent, the label is shown, and a legacy label is refused", () => {
-    expect(isSupportedBuildingType("Apartment")).toBe(true);
-    expect(isSupportedBuildingType("Chung cư")).toBe(false);
+    expect(isBuildingTypeCode("Apartment")).toBe(true);
+    expect(isBuildingTypeCode("Chung cư")).toBe(false);
     expect(buildingTypeLabel("School")).toBe("Trường học");
     expect(buildingTypeLabel(null)).toBe("");
     expect(validateBuildingForm({ ...valid, buildingType: "Chung cư" }).buildingType).toBeTruthy();

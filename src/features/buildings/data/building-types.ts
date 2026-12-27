@@ -1,5 +1,6 @@
 /**
- * The only building types in scope (supervisor direction, 23/11/2026; BE#212): apartment buildings and schools from
+ * The built-in building types and their labels. The list an organization can choose from is the active items of the
+ * server catalog; these two are the only ones in scope today (supervisor direction, 23/11/2026; BE#212): apartment buildings and schools from
  * primary school up. Nurseries and kindergartens are out: small children cannot play the drill. The API stores the value
  * (`Apartment` | `School`, exact case); people read the label. A building saved before BE#212 with another type comes
  * back with `null` and must choose again when edited.
@@ -20,9 +21,8 @@ const SCOPE_HINTS: Record<string, string> = {
 
 export const buildingTypeScopeHint = (value: string | null | undefined): string | undefined => (value ? SCOPE_HINTS[value] : undefined);
 
-export type BuildingTypeValue = (typeof buildingTypes)[number]["value"];
-
-export const isSupportedBuildingType = (value: string): boolean => buildingTypes.some((type) => type.value === value);
+/** The API stores a category code (`Apartment`), never its label; the server decides whether the code is in use. */
+export const isBuildingTypeCode = (value: string): boolean => /^[A-Za-z][A-Za-z0-9]{0,63}$/.test(value);
 
 export const buildingTypeLabel = (value: string | null | undefined): string => buildingTypes.find((type) => type.value === value)?.label ?? "";
 

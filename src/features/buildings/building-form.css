@@ -45,6 +45,12 @@
 .bd-category-edit { display: grid; gap: 4px; min-width: 0; }
 .bd-category-active { display: flex; align-items: center; gap: 10px; min-height: 44px; width: fit-content; color: var(--text); font-size: 13px; cursor: pointer; }
 .bd-category-error { grid-column: 1 / -1; }
+.bd-category-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.bd-category-review { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; padding-top: 14px; border-top: 1px dashed var(--line); }
+.bd-category-review > div { display: grid; flex: 1 1 320px; gap: 4px; min-width: 0; }
+.bd-category-review p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; }
+.bd-category-review strong { color: var(--text); font-weight: 600; }
+.bd-category-review .bd-category-rejected, .bd-category-rejected strong { color: var(--danger); }
 @media (max-width: 1023px) {
   .bd-category { grid-template-columns: minmax(0, 1fr); padding: 18px 16px; }
   .bd-category > button { justify-self: start; }
