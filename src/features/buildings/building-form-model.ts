@@ -1,5 +1,5 @@
 import type { Building, BuildingInput } from "./types";
-import { isSupportedBuildingType } from "./data/building-types";
+import { isBuildingTypeCode } from "./data/building-types";
 
 // Pure model of the Building form (no React), so it can be tested without a browser.
 
@@ -55,7 +55,7 @@ export function validateBuildingForm(form: FormState) {
   if (!name) errors.name = "Nhập tên công trình.";
   else if (name.length > 200) errors.name = "Tên công trình tối đa 200 ký tự.";
   if (!form.buildingType) errors.buildingType = "Chọn loại công trình.";
-  else if (!isSupportedBuildingType(form.buildingType)) errors.buildingType = "Hệ thống hiện chỉ hỗ trợ Chung cư và Trường học. Hãy chọn lại loại công trình.";
+  else if (!isBuildingTypeCode(form.buildingType)) errors.buildingType = "Hãy chọn lại loại công trình trong danh sách.";
   if (!Number.isInteger(floors) || floors < 1) errors.totalFloors = "Số tầng phải là số nguyên từ 1 trở lên.";
 
   if (form.floorArea.trim()) {

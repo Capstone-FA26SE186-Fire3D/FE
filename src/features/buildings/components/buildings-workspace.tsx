@@ -46,7 +46,6 @@ const statusOptions: Array<{ value: StatusFilter; label: string }> = [
   { value: "archived", label: "Đã lưu trữ" },
   { value: "all", label: "Tất cả" },
 ];
-const typeOptions = buildingTypes.map((type) => ({ value: type.value, label: type.label }));
 
 const loadError = "Không thể tải danh sách công trình. Hãy thử lại sau.";
 
@@ -131,6 +130,10 @@ export function BuildingsWorkspace({ organizationId: organizationIdProp }: { org
   const blocked = ready && user?.role === 1 && !user.organizationId;
   const enabled = Boolean(accessToken) && ready && !blocked && !needsOrganization;
   const categoryCatalog = useAsyncData(`building-categories:${accessToken}`, (signal) => buildingsApi.categories(accessToken as string, Boolean(isAdmin), signal), enabled, { keepPrevious: false });
+  // Types in use, plus the one in the URL, so an old link never shows an unnamed filter.
+  const typeOptions = categoryCatalog.data
+    ? categoryCatalog.data.items.filter((item) => item.isActive || item.code === typeFilter).map((item) => ({ value: item.code, label: item.label }))
+    : buildingTypes.map((type) => ({ value: type.value as string, label: type.label as string }));
   const categoryLabel = (code: string | null) => categoryCatalog.data?.items.find((item) => item.code === code)?.label ?? buildingTypeLabel(code);
   const { data, error, loading, reload } = useAsyncData(
     `buildings:${accessToken}:${scopedOrgId ?? "own"}:${page}:${status}:${urlSearch}`,

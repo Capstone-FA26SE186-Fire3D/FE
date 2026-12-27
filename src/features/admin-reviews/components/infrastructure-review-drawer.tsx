@@ -43,7 +43,7 @@ export function InfrastructureReviewDrawer({ open, reviewId, accessToken, summar
     size="xl"
     className="rev-drawer"
     title={title}
-    description={review?.organizationName}
+    description={review?.organizationName ?? undefined}
     eyebrow={eyebrow}
     footer={data ? <><p className="rev-note rev-foot-note">Chuyên viên PCCC thẩm định hạ tầng này. Quản trị FET3D chỉ theo dõi và gán lại mục đang chờ.</p><Button variant="secondary" onClick={onClose}>Đóng</Button></> : undefined}
     headerExtra={<Button size="icon" variant="ghost" onClick={detail.reload} disabled={detail.loading} aria-label="Làm mới chi tiết"><RefreshCw size={16} aria-hidden="true" className={detail.loading ? "rev-spin" : undefined} /></Button>}

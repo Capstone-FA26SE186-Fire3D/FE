@@ -116,7 +116,7 @@ export function ReviewsModule() {
     return options;
   }, [organizations.data, organizationId]);
   const needle = stripAccents(search.trim());
-  const visible = useMemo(() => (needle ? items.filter((item) => stripAccents(`${item.scenarioName ?? ""} ${item.organizationName} ${item.buildingName}`).includes(needle)) : items), [items, needle]);
+  const visible = useMemo(() => (needle ? items.filter((item) => stripAccents(`${item.scenarioName ?? ""} ${item.organizationName ?? ""} ${item.buildingName ?? ""}`).includes(needle)) : items), [items, needle]);
 
   if (!ready) return <LoadingBlock label="Đang kiểm tra phiên đăng nhập…" />;
   if (user?.role !== 0) return <Alert tone="danger" title="Không có quyền truy cập">Chỉ quản trị FET3D xem được danh sách thẩm định.</Alert>;
