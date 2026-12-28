@@ -7,6 +7,7 @@ import { SupportCode } from "@/components/ui/support-code";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 
+import { editorDebugEnabled } from "../../editor-debug";
 import type { PreviewState } from "../../use-editor-preview";
 import type { GeometryPin } from "../../v1/contract";
 import type { GeometryReading } from "../../v1/geometry";
@@ -15,10 +16,7 @@ import { ReprocessGuide } from "../geometry-status";
 import { NumberField } from "../fields";
 
 
-/**
- * Geometry the draft is pinned to and the floors/transform the editor works with. The IFC → GLB `coordinateTransform` is
- * shown and can be checked with a point, but it is never applied to scenario objects: objects are floor-local.
- */
+/** The pinned model and its floors. The optional IFC probe never affects floor-local objects. */
 export function V1GeometryPanel({ floorNames, reading, preview, pin, buildingId, revisionId, onRepin, modelSummary }: {
   /** Display name per floor id (Tầng trệt, Tầng 1, Hầm 1). */
   floorNames: ReadonlyMap<string, string>;
@@ -30,10 +28,9 @@ export function V1GeometryPanel({ floorNames, reading, preview, pin, buildingId,
   onRepin: (pin: GeometryPin) => void;
   modelSummary: string | null;
 }) {
-  const [ifc, setIfc] = useState<{ x?: number; y?: number; z?: number }>({});
+  const [debug] = useState(editorDebugEnabled);
   const info = reading.kind === "valid" ? reading.info : null;
   const matches = info && pin ? info.artifactId === pin.artifactId && info.sha256Hash === pin.sha256Hash : null;
-  const glb = info && ifc.x !== undefined && ifc.y !== undefined && ifc.z !== undefined ? ifcToGlb(info.coordinateTransform, { x: ifc.x, y: ifc.y, z: ifc.z }) : null;
 
   return <div className="se-form" data-testid="geometry-panel">
     <div className="se-form-head"><div><h3>Mô hình 3D</h3><p>Bản nháp được gắn với một mô hình 3D đã đạt kiểm tra của bản IFC; đối tượng dùng tọa độ của từng tầng.</p></div></div>
@@ -68,14 +65,20 @@ export function V1GeometryPanel({ floorNames, reading, preview, pin, buildingId,
         <p className="ops-field-hint">{info.semantic.length} cấu kiện có thể dùng làm neo.</p>
       </fieldset>
 
-      <fieldset className="ops-fieldset">
-        <legend>Kiểm tra tọa độ IFC → GLB</legend>
-        <p className="ops-field-hint">Biến đổi này đã gồm đổi đơn vị và gốc tọa độ. Chỉ để đối chiếu; không áp dụng lên đối tượng.</p>
-        <div className="se-coord-grid">
-          {(["x", "y", "z"] as const).map((axis) => <NumberField key={axis} label={`IFC ${axis.toUpperCase()}`} data-testid={`ifc-${axis}`} value={ifc[axis]} onCommit={(value) => setIfc((current) => ({ ...current, [axis]: value }))} />)}
-        </div>
-        <p className="ops-field-hint" data-testid="ifc-result">{glb ? `GLB: ${round3(glb.x)}, ${round3(glb.y)}, ${round3(glb.z)} m` : "Nhập đủ ba tọa độ IFC để xem điểm tương ứng trong GLB."}</p>
-      </fieldset>
+      {debug && <CoordinateProbe transform={info.coordinateTransform} />}
     </>}
   </div>;
+}
+
+function CoordinateProbe({ transform }: { transform: number[] }) {
+  const [ifc, setIfc] = useState<{ x?: number; y?: number; z?: number }>({});
+  const glb = ifc.x !== undefined && ifc.y !== undefined && ifc.z !== undefined ? ifcToGlb(transform, { x: ifc.x, y: ifc.y, z: ifc.z }) : null;
+  return <fieldset className="ops-fieldset">
+    <legend>Kiểm tra tọa độ IFC → GLB</legend>
+    <p className="ops-field-hint">Phép đổi đã tính đơn vị và gốc tọa độ. Kết quả chỉ dùng để đối chiếu.</p>
+    <div className="se-coord-grid">
+      {(["x", "y", "z"] as const).map((axis) => <NumberField key={axis} label={`IFC ${axis.toUpperCase()}`} data-testid={`ifc-${axis}`} value={ifc[axis]} onCommit={(value) => setIfc((current) => ({ ...current, [axis]: value }))} />)}
+    </div>
+    <p className="ops-field-hint" data-testid="ifc-result">{glb ? `GLB: ${round3(glb.x)}, ${round3(glb.y)}, ${round3(glb.z)} m` : "Nhập đủ ba tọa độ IFC để xem điểm tương ứng trong GLB."}</p>
+  </fieldset>;
 }

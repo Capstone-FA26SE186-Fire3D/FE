@@ -1,6 +1,6 @@
 "use client";
 
-import { Blend, Copy, Crosshair, Eye, EyeOff, Lock, LockOpen, Maximize2, Redo2, Trash2, Undo2, ZoomIn, ZoomOut } from "lucide-react";
+import { Blend, Copy, Crosshair, Eye, EyeOff, Hand, Lock, LockOpen, Maximize2, Redo2, Trash2, Undo2, ZoomIn, ZoomOut } from "lucide-react";
 import type { ReactNode } from "react";
 import type { SceneTool, SceneView } from "./scene-controller";
 
@@ -27,20 +27,24 @@ export function ViewportPill({ canUndo, canRedo, undoLabel, redoLabel, onUndo, o
 }
 
 const toolHint: Record<SceneTool, string> = {
-  select: "Chọn đối tượng để xem thuộc tính.",
+  select: "Kéo nền để xoay, kéo chuột phải để dịch cảnh.",
+  pan: "W/S tiến, lùi · A/D trái, phải · E/Q lên, xuống · Esc thoát.",
   move: "Chọn đối tượng rồi kéo mũi tên theo trục.",
   rotate: "Chọn đối tượng rồi kéo vòng tròn để xoay.",
   place: "Bấm vào bề mặt để đặt đối tượng.",
 };
 
 const planHint: Record<SceneTool, string> = {
+  pan: "Kéo để di chuyển mặt bằng.",
   select: "Kéo đối tượng để đặt lại chỗ. Kéo nền để di chuyển mặt bằng.",
   move: "Chọn đối tượng rồi kéo mũi tên theo trục.",
   rotate: "Chọn đối tượng rồi kéo vòng tròn để xoay.",
   place: "Bấm vào mặt bằng để đặt đối tượng.",
 };
 
-export function ViewportDisplay({ tool, view, visible, seeThrough, onToggle }: {
+export function ViewportDisplay({ tool, view, visible, seeThrough, onToggle, locked, onPan }: {
+  locked: boolean;
+  onPan: () => void;
   tool: SceneTool;
   view: SceneView;
   visible: boolean;
@@ -48,11 +52,15 @@ export function ViewportDisplay({ tool, view, visible, seeThrough, onToggle }: {
   onToggle: () => void;
 }) {
   return <div className="se-display" data-testid="model-info">
+    {view === "3d" && <button type="button" className="se-float-tool" aria-pressed={tool === "pan"} disabled={locked}
+      data-testid="tool-pan" title="Kéo bằng chuột trái hoặc một ngón tay để dịch khung nhìn" onClick={onPan}>
+      <Hand {...ICON} />Kéo cảnh
+    </button>}
     {view === "3d" && <button type="button" className="se-float-tool" aria-pressed={visible && seeThrough}
       title="Làm mờ công trình để nhìn rõ vị trí các đối tượng" onClick={onToggle}>
       <Blend {...ICON} />Trong suốt
     </button>}
-    <span role="status">{!visible ? "Đang ẩn mô hình IFC." : view === "2d" ? planHint[tool] : seeThrough && tool === "place"
+    <span role="status">{locked ? "Khung nhìn đang khóa." : !visible ? "Đang ẩn mô hình IFC." : view === "2d" ? planHint[tool] : seeThrough && tool === "place"
       ? "Bề mặt trong suốt vẫn nhận thao tác. Ẩn lớp che khuất để đặt bên trong."
       : toolHint[tool]}</span>
   </div>;
