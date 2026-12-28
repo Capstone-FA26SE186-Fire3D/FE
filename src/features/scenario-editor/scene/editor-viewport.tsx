@@ -142,7 +142,7 @@ export default function EditorViewport({ ref, badges = [], markers, selection, t
     }, themeRef.current);
     controllerRef.current = controller;
     const p = latest.current;
-    controller.setInputs({ markers: p.markers, selection: p.selection, tool: p.gizmoEnabled || p.tool === "select" || p.tool === "place" ? p.tool : "select", placeKind: p.placeKind, allowGrab: p.gizmoEnabled || p.view === "2d" });
+    controller.setInputs({ markers: p.markers, selection: p.selection, tool: !p.gizmoEnabled && (p.tool === "move" || p.tool === "rotate") ? "select" : p.tool, placeKind: p.placeKind, allowGrab: p.gizmoEnabled || p.view === "2d" });
     return () => {
       controller.dispose();
       if (controllerRef.current === controller) controllerRef.current = null;
@@ -152,7 +152,7 @@ export default function EditorViewport({ ref, badges = [], markers, selection, t
   useEffect(() => { controllerRef.current?.setTheme(resolved); }, [resolved, remount]);
 
   useEffect(() => {
-    const effective = gizmoEnabled || tool === "select" || tool === "place" ? tool : "select";
+    const effective = !gizmoEnabled && (tool === "move" || tool === "rotate") ? "select" : tool;
     controllerRef.current?.setInputs({ markers, selection, tool: effective, placeKind, allowGrab: gizmoEnabled || view === "2d" });
   }, [markers, selection, tool, placeKind, gizmoEnabled, view, remount]);
 
@@ -210,7 +210,7 @@ export default function EditorViewport({ ref, badges = [], markers, selection, t
   }, [modelKey, remount]);
 
   return <div className="se-viewport" data-model-state={status.phase}>
-    <div ref={hostRef} className="se-canvas-host" role="application" aria-label={view === "2d" ? "Mặt bằng 2D. Kéo nền để di chuyển, cuộn để thu phóng; danh sách đối tượng bên cạnh là cách chọn bằng bàn phím." : "Khung nhìn 3D. Dùng chuột hoặc cảm ứng để xoay, kéo để di chuyển, cuộn để thu phóng; danh sách đối tượng bên cạnh là cách chọn bằng bàn phím."} />
+    <div ref={hostRef} className="se-canvas-host" data-pan={tool === "pan" || undefined} role="application" aria-label={view === "2d" ? "Mặt bằng 2D. Kéo nền để di chuyển, cuộn để thu phóng; danh sách đối tượng bên cạnh là cách chọn bằng bàn phím." : "Khung nhìn 3D. Chọn Kéo cảnh hoặc kéo chuột phải để dịch khung nhìn. Cuộn để thu phóng. W/S tiến lùi, A/D sang ngang, Q/E xuống lên."} />
     <div ref={badgeLayer} className="se-badges" data-view={view} aria-hidden="true">
       {badges.map((badge) => <span key={badge.key} data-key={badge.key} className="se-badge" data-selected={badge.selected || undefined} data-tone={badge.tone} data-locked={badge.locked || undefined}><i>{badge.icon}</i></span>)}
     </div>

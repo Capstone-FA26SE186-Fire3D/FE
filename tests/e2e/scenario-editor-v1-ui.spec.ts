@@ -254,6 +254,50 @@ test("opens a fet3d.editor/1 draft: six kinds, pinned Geometry, floor-local coor
   expect(log.relevant()).toEqual([]);
 });
 
+test("organization model details show floors without the debug coordinate probe", async ({ page }) => {
+  await installEditorMocks(page, v1Mock(), { debug: false });
+  await page.goto(EDITOR_URL);
+  await tab(page, "Mô hình").click();
+  await expect(page.getByTestId("floor-list")).toContainText("Tầng trệt");
+  await expect(page.getByTestId("geometry-panel")).not.toContainText("Kiểm tra tọa độ IFC");
+  for (const id of ["ifc-x", "ifc-y", "ifc-z", "ifc-result"]) await expect(page.getByTestId(id)).toHaveCount(0);
+});
+
+test("pan and camera keys move the view without editing the draft and respect the camera lock", async ({ page }) => {
+  await openV1(page, v1Mock());
+  const hand = page.getByTestId("tool-pan");
+  const canvas = page.locator(".se-canvas-host canvas");
+  const project = () => page.evaluate(() => window.__fire3dEditorScene!.projectPoint({ x: 0, y: 0, z: 0 }));
+  const marker = () => page.evaluate(() => window.__fire3dEditorScene!.markerPosition("object", 0));
+  const original = await marker();
+  await hand.click();
+  await expect(canvas).toBeFocused();
+  const start = await project();
+  await page.keyboard.press("w");
+  await expect.poll(project).not.toEqual(start);
+  const before = await project();
+  const box = (await canvas.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 50, box.y + box.height / 2 + 30, { steps: 5 });
+  await page.mouse.up();
+  const after = await project();
+  // A projected point can lie closer than the orbit target, so compare direction, not absolute pixels.
+  expect(after.x - before.x).toBeGreaterThan(10);
+  expect(after.y - before.y).toBeGreaterThan(5);
+  expect((after.x - before.x) / (after.y - before.y)).toBeCloseTo(50 / 30, 1);
+  await page.keyboard.press("Escape");
+  await expect(hand).toHaveAttribute("aria-pressed", "false");
+  await page.getByTestId("lock-view").click();
+  await expect(hand).toBeDisabled();
+  await canvas.press("e");
+  expect(await project()).toEqual(after);
+  expect(await marker()).toEqual(original);
+  await expect(page.getByTestId("undo")).toBeDisabled();
+  await page.getByTestId("view-2d").click();
+  await expect(hand).toHaveCount(0);
+});
+
 test("editor searches past 200 parts on the active floor and aligns both rows of coordinates", async ({ page }) => {
   await page.setViewportSize({ width: 1200, height: 800 });
   await installEditorMocks(page, v1Mock(), { theme: "dark" });

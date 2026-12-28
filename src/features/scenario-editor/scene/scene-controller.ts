@@ -5,6 +5,8 @@ import { TransformControls } from "three/examples/jsm/controls/TransformControls
 
 import { disposeObject3D } from "@/features/ifc-scan/dispose";
 
+import { editorDebugEnabled } from "../editor-debug";
+import { setDragMode, stepCamera } from "./camera-navigation";
 import { interpretCoordinateTransform, type TransformInfo } from "./coordinate";
 import type { AnchorRequest } from "../v1/equipment-anchor";
 import { pickedPart, resolveAnchorPose } from "./anchor-placement";
@@ -52,7 +54,7 @@ export type MarkerShape = { mount: "wall" | "ceiling" | "stand"; width: number; 
 /** A wall found near a point: where it is, which way it faces (out of the wall, horizontal) and how far away. */
 export type WallHit = { point: Point3; normal: Point3; distance: number };
 
-export type SceneTool = "select" | "move" | "rotate" | "place";
+export type SceneTool = "select" | "move" | "rotate" | "place" | "pan";
 
 /** "2d" looks straight down at one storey, "3d" is the free view. Both show and change the same objects. */
 export type SceneView = "2d" | "3d";
@@ -188,6 +190,7 @@ export class EditorSceneController {
     this.orbit.minZoom = PLAN_ZOOM.min; // zoom is used by the 2D plan only
     this.orbit.maxZoom = PLAN_ZOOM.max;
     this.orbit.listenToKeyEvents(canvas);
+    canvas.addEventListener("keydown", this.onCameraKey);
     this.orbit.addEventListener("change", this.onCameraChange);
 
     this.transform = new TransformControls(this.camera, canvas);
@@ -255,6 +258,7 @@ export class EditorSceneController {
     document.removeEventListener("visibilitychange", this.onVisibility);
     this.orbit.removeEventListener("change", this.onCameraChange);
     this.orbit.stopListenToKeyEvents();
+    canvas.removeEventListener("keydown", this.onCameraKey);
     this.orbit.dispose();
     this.transform.detach();
     this.transform.dispose();
@@ -520,8 +524,7 @@ export class EditorSceneController {
     this.transform.camera = this.eye;
     this.orbit.enableRotate = !flat;
     this.orbit.zoomToCursor = flat;
-    this.orbit.mouseButtons.LEFT = flat ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
-    this.orbit.touches.ONE = flat ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE;
+    setDragMode(this.orbit, flat || this.inputs.tool === "pan");
     if (flat) this.fitPlan();
     else if (this.savedView) {
       this.orbit.target.copy(this.savedView.target);
@@ -787,6 +790,12 @@ export class EditorSceneController {
   }
 
   setInputs(inputs: SceneInputs) {
+    if (this.inputs.tool !== inputs.tool) {
+      const pan = inputs.tool === "pan";
+      setDragMode(this.orbit, this.flat || pan);
+      this.pointerStart = null;
+      if (pan) this.renderer.domElement.focus({ preventScroll: true });
+    }
     this.inputs = inputs;
     this.applyInputs();
     this.requestRender();
@@ -851,6 +860,11 @@ export class EditorSceneController {
   }
 
   private markerScale = 1;
+
+  private readonly onCameraKey = (event: KeyboardEvent) => {
+    if (this.flat || this.cameraLocked || this.dragging || this.grab || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
+    if (stepCamera(this.orbit, event.key)) event.preventDefault();
+  };
 
   private readonly onCameraChange = () => {
     this.updateMarkerScale();
@@ -1024,7 +1038,7 @@ export class EditorSceneController {
   // ───────── picking ─────────
 
   private readonly onPointerDown = (event: PointerEvent) => {
-    if (event.button !== 0 || this.dragging) return;
+    if (event.button !== 0 || this.dragging || this.inputs.tool === "pan") return;
     this.pointerStart = { x: event.clientX, y: event.clientY, id: event.pointerId };
   };
 
@@ -1147,11 +1161,7 @@ export class EditorSceneController {
   private debug = false;
 
   private exposeDebug() {
-    try {
-      this.debug = window.localStorage.getItem("fire3d-editor-debug") === "1";
-    } catch {
-      this.debug = false;
-    }
+    this.debug = editorDebugEnabled();
     if (!this.debug) return;
     // Must be fetched while the context is alive: getExtension returns null on a lost context.
     const loseExt = this.renderer.getContext().getExtension("WEBGL_lose_context");
