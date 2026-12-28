@@ -35,6 +35,7 @@ export type ViewportHandle = {
   viewCentre: () => { x: number; y: number; z: number };
   /** The closest wall within `reach` metres of a GLB point, or null (also while no model is shown). */
   nearestWall: (point: Point3, reach?: number) => WallHit | null;
+  anchorPose: EditorSceneController["anchorPose"];
   zoomBy: (factor: number) => void;
 };
 
@@ -108,6 +109,7 @@ export default function EditorViewport({ ref, badges = [], markers, selection, t
     focusSelection: () => controllerRef.current?.focusSelection(),
     viewCentre: () => controllerRef.current?.viewCentre() ?? { x: 0, y: 0, z: 0 },
     nearestWall: (point, reach) => controllerRef.current?.nearestWall(point, reach) ?? null,
+    anchorPose: request => controllerRef.current?.anchorPose(request) ?? null,
     zoomBy: (factor) => controllerRef.current?.zoomBy(factor),
   }), []);
 
