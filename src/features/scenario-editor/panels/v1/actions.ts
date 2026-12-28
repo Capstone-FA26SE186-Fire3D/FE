@@ -68,8 +68,14 @@ export function createV1Actions(edit: Edit, select: (selection: V1Selection) => 
     setParameterMany(indices: readonly number[], name: string, value: Json) {
       edit((draft, id, selection, now) => setFieldsCommand(draft, id, parameterCopyWrites(indices, name, value), { label: "Áp dụng tham số cho nhiều đối tượng", at: now, selection }));
     },
-    setAnchor(index: number, anchorId: string | undefined) {
-      edit((draft, id, selection, now) => setPathCommand(draft, id, ["objects", index, "anchorId"], anchorId, { label: anchorId ? "Chọn cấu kiện neo" : "Bỏ cấu kiện neo", at: now, selection }));
+    setAnchor(index: number, anchorId: string | undefined, pose?: { position: Vec3; rotation: Quat }) {
+      edit((draft, id, selection, now) => setFieldsCommand(draft, id, [
+        { path: ["objects", index, "anchorId"], value: anchorId },
+        ...(anchorId && pose ? [
+          { path: ["objects", index, "placement", "position"] as Path, value: { ...pose.position } },
+          { path: ["objects", index, "placement", "rotation"] as Path, value: { ...roundQuaternion(pose.rotation) } },
+        ] : []),
+      ], { label: anchorId ? "Chọn cấu kiện neo" : "Bỏ cấu kiện neo", at: now, selection }));
     },
     pinGeometry(pin: GeometryPin) {
       edit((draft, id, selection, now) => pinGeometryCommand(draft, id, pin, now, selection));

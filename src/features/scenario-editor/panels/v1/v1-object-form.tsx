@@ -18,6 +18,7 @@ import { capabilityAllowed, type EditorScope } from "../../v1/scope";
 import { capabilitiesForKind, findCapability, findRuntime, rangeMessage, type CapabilityOption, type ParameterField, type RuntimeOption } from "../../v1/catalog";
 import { CAPABILITY_REQUIRED_KINDS, KIND_META, type ObjectKind } from "../../v1/contract";
 import { floorLabel } from "../../v1/floor-names";
+import { anchorTarget } from "../../v1/equipment-anchor";
 import { anchorsForFloor, floorOf, type GeometryInfo } from "../../v1/geometry";
 import { messageAt, objectIssues } from "../../v1/issues";
 import { emptyParameterPeers, objectName } from "../../v1/object-name";
@@ -135,6 +136,7 @@ export function V1ObjectForm({ object, floorNames, objects = [], issues, actions
 
 function AnchorField({ object, kind, geometry, error, actions, pick }: { object: ObjectView; kind: ObjectKind; geometry: GeometryInfo | null; error: string | undefined; actions: V1Actions; pick: { name: string } | null }) {
   const required = kind === "BlockedElement";
+  const target = anchorTarget(object, geometry, object.anchorId);
   const candidates = useMemo(() => anchorsForFloor(geometry, object.floorId), [geometry, object.floorId]);
   // "Cửa 3" instead of the IFC type and GlobalId: numbered per kind of part on this floor, in the list's order.
   const options = useMemo(() => {
@@ -171,6 +173,9 @@ function AnchorField({ object, kind, geometry, error, actions, pick }: { object:
             groupLabel={options.length > MAX_ANCHOR_OPTIONS ? "Cùng tầng · Gõ để tìm thêm" : "Cùng tầng"}
             onChange={(value) => actions.setAnchor(object.index, value || undefined)} />}
         </Field>
+        {target && <div><Button type="button" variant="secondary" size="sm" data-testid="reset-anchor-position" onClick={() => actions.setAnchor(object.index, object.anchorId)}>
+          {target.part === "door" ? "Đặt lại cạnh cửa" : "Đặt lại sát tường"}
+        </Button></div>}
         {picked && picked.ifcGlobalId !== object.anchorId && <div><Button type="button" variant="secondary" size="sm" data-testid="use-picked-anchor" onClick={() => actions.setAnchor(object.index, picked.ifcGlobalId)}>Gắn vào {options.find(option => option.value === picked.ifcGlobalId)?.label.toLowerCase()} vừa bấm trên mô hình</Button></div>}
         {pickedElsewhere && <p className="ops-field-hint">{ifcTypeLabel(pickedElsewhere.semanticType)} vừa bấm trên mô hình nằm ở tầng khác, nên không gắn được cho đối tượng ở tầng này.</p>}
       </>}
@@ -192,7 +197,7 @@ function MountingField({ object, mounting, wallGap, onMount }: { object: ObjectV
     <dl className="ops-stack" style={{ margin: 0, gap: 4 }}>
       <div><dt className="ops-field-hint" style={{ margin: 0 }}>Kiểu lắp</dt><dd style={{ margin: 0 }} data-testid="mounting-kind">{MOUNT_LABEL[mounting.mount]}</dd></div>
       {size && <div><dt className="ops-field-hint" style={{ margin: 0 }}>Kích thước (khoảng)</dt><dd style={{ margin: 0 }} data-testid="mounting-size">{size}</dd></div>}
-      <div><dt className="ops-field-hint" style={{ margin: 0 }}>Chiều cao</dt><dd style={{ margin: 0 }} data-testid="mounting-height">{anchored ? "Đối tượng đang neo vào một cấu kiện của mô hình: vị trí và hướng lấy theo cấu kiện đó." : heightText(mounting)}</dd></div>
+      <div><dt className="ops-field-hint" style={{ margin: 0 }}>Chiều cao</dt><dd style={{ margin: 0 }} data-testid="mounting-height">{heightText(mounting)}</dd></div>
     </dl>
     {wall && <p className="ops-field-hint" style={{ margin: 0 }}>{WALL_HINT} Hộp mờ trong khung nhìn là kích thước thật của thiết bị.</p>}
     {problem && <Alert tone="warning"><span data-testid="mounting-height-problem">{problem}</span></Alert>}

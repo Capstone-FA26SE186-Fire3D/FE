@@ -6,6 +6,8 @@ import { TransformControls } from "three/examples/jsm/controls/TransformControls
 import { disposeObject3D } from "@/features/ifc-scan/dispose";
 
 import { interpretCoordinateTransform, type TransformInfo } from "./coordinate";
+import type { AnchorRequest } from "../v1/equipment-anchor";
+import { pickedPart, resolveAnchorPose } from "./anchor-placement";
 import { equipmentSign, EquipmentModels, hasEquipmentModel } from "./equipment-models";
 import { fitModelDistance, ModelOpacity } from "./model-view";
 import { PALETTES, type ScenePalette } from "./palette";
@@ -156,6 +158,7 @@ export class EditorSceneController {
   private dragging = false;
   private pointerStart: { x: number; y: number; id: number } | null = null;
   private layerNodes = new Map<string, THREE.Object3D[]>();
+  private partNames = new Set<string>();
   private readonly listeners: Array<() => void> = [];
 
   constructor(private readonly host: HTMLElement, private readonly callbacks: SceneCallbacks, theme: "light" | "dark") {
@@ -289,6 +292,7 @@ export class EditorSceneController {
     });
     disposeObject3D(this.modelGroup);
     this.layerNodes.clear();
+    this.partNames.clear();
   }
 
   // ───────── rendering (on demand) ─────────
@@ -434,6 +438,7 @@ export class EditorSceneController {
 
     const layers = parseLayers(source.semanticMapping).filter((layer) => layer.nodeNames.some((name) => named.has(name)));
     this.layerNodes = new Map(layers.map((layer) => [layer.key, layer.nodeNames.flatMap((name) => named.get(name) ?? [])]));
+    this.partNames = new Set(layers.flatMap(layer => layer.nodeNames));
     this.floors = source.floors;
     const elevations = source.floors.map((floor) => floor.elevation).filter((value): value is number => value !== null);
     const floorsOutsideModel = elevations.length > 0 && elevations.every((value) => value < this.bounds.min.y - 1 || value > this.bounds.max.y + 1);
@@ -1130,8 +1135,11 @@ export class EditorSceneController {
   }
 
   private nameOf(object: THREE.Object3D): string {
-    for (let node: THREE.Object3D | null = object; node; node = node.parent) if (node.name) return node.name;
-    return "(không tên)";
+    return pickedPart(object, this.partNames);
+  }
+
+  anchorPose(request: AnchorRequest) {
+    return resolveAnchorPose(this.modelGroup, request);
   }
 
   // ───────── debug / test hook ─────────
