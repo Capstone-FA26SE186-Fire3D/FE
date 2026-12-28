@@ -116,10 +116,6 @@ export function V1Workspace({ accessToken, buildingId, scenarioId, draftId, init
   const [seeThrough, setSeeThrough] = useState(false);
   const [viewLocked, setViewLocked] = useState(false);
   const [view, setView] = useState<SceneView>(() => (window.localStorage.getItem(VIEW_KEY) === "2d" ? "2d" : "3d"));
-  const chooseView = (next: SceneView) => {
-    window.localStorage.setItem(VIEW_KEY, next);
-    setView(next);
-  };
   const [layerVisibility, setLayerVisibility] = useState<Record<string, boolean>>({});
   const [modelStatus, setModelStatus] = useState<ModelStatus>({ phase: "none" });
   const [pick, setPick] = useState<{ name: string; point: Point3 } | null>(null);
@@ -387,7 +383,10 @@ export function V1Workspace({ accessToken, buildingId, scenarioId, draftId, init
         act.removeObject(current.selection.index);
         return;
       }
-      if (key === "escape") { dispatch({ type: "tool", tool: "select" }); dispatch({ type: "select", selection: null }); }
+      if (key === "escape") {
+        dispatch({ type: "tool", tool: "select" });
+        if (current.tool !== "pan") dispatch({ type: "select", selection: null });
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -459,6 +458,11 @@ export function V1Workspace({ accessToken, buildingId, scenarioId, draftId, init
     : null;
 
   const viewportTool = state.tool;
+  const chooseView = (next: SceneView) => {
+    if (next === "2d" && state.tool === "pan") dispatch({ type: "tool", tool: "select" });
+    window.localStorage.setItem(VIEW_KEY, next);
+    setView(next);
+  };
 
   return <div className="se-root" data-mobile-tab={mobileTab} data-testid="scenario-editor" data-draft-mode="v1">
     <Breadcrumbs items={infrastructure
@@ -510,7 +514,10 @@ export function V1Workspace({ accessToken, buildingId, scenarioId, draftId, init
           onUndo={() => dispatch({ type: "undo" })} onRedo={() => dispatch({ type: "redo" })} />
         <ViewportRail canFit={modelStatus.phase === "loaded"} hasModel={modelStatus.phase === "loaded"} locked={viewLocked} modelVisible={modelVisible}
           onZoomIn={() => viewportRef.current?.zoomBy(0.8)} onZoomOut={() => viewportRef.current?.zoomBy(1.25)} onFit={() => viewportRef.current?.resetCamera()}
-          onToggleLock={() => setViewLocked((value) => !value)} onToggleModel={() => setModelVisible((value) => !value)}>
+          onToggleLock={() => {
+            if (state.tool === "pan") dispatch({ type: "tool", tool: "select" });
+            setViewLocked((value) => !value);
+          }} onToggleModel={() => setModelVisible((value) => !value)}>
           <LayerPicker layers={modelLayers} visibility={layerVisibility} onLayer={(key, visible) => setLayerVisibility((current) => ({ ...current, [key]: visible }))} modelVisible={modelVisible} kinds={kinds} />
         </ViewportRail>
         {selectedIndex !== null && selectedObject && <SelectionBar locked={viewLocked}
@@ -518,6 +525,7 @@ export function V1Workspace({ accessToken, buildingId, scenarioId, draftId, init
         </div>
         <div className="se-viewport-foot">
           {modelInfo && <ViewportDisplay tool={viewportTool} view={view} visible={modelVisible} seeThrough={seeThrough}
+            locked={viewLocked} onPan={() => dispatch({ type: "tool", tool: state.tool === "pan" ? "select" : "pan" })}
             onToggle={() => { setSeeThrough(!modelVisible || !seeThrough); setModelVisible(true); }} />}
           {geometry && activeFloor === null && <span role="status">Chọn một tầng để đặt đối tượng.</span>}
           {pick && <span className="se-pick" data-node={pick.name}>Bộ phận vừa bấm: {pickLabel(geometry, pick.name)}</span>}

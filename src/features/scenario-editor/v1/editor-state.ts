@@ -8,7 +8,7 @@ import type { ObjectKind } from "./contract";
  * Pure state of the v1 editor. `draft` is the exact document that would be PUT (no preparation step: unknown fields and
  * unedited objects keep their identity), `baseline` the document last known to be on the server.
  */
-export type V1Tool = "select" | "move" | "rotate" | "place";
+export type V1Tool = "select" | "move" | "rotate" | "place" | "pan";
 export type V1SavePhase = "idle" | "saving" | "conflict" | "error";
 
 export type V1EditorState = {
