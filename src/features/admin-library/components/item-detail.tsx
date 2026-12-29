@@ -31,18 +31,20 @@ type NewSeed = { form: VersionForm | null; from: string | null };
  * `&version=` is set, the version editor in the same popup behind a back button. URL: `?item=<id>&version=<id|new>`.
  * The item is read with its ETag (the item revision), which PATCH carries as If-Match; versions carry their own ETag.
  */
-export function ItemDetail({ accessToken, itemId, versionParam, onVersion, onClose, onListChanged }: {
+export function ItemDetail({ accessToken, itemId, versionParam, onVersion, onClose, onListChanged, initialForm, onPublished }: {
   accessToken: string;
   itemId: string;
   versionParam: string;
   onVersion: (versionId: string | null) => void;
   onClose: () => void;
   onListChanged: () => void;
+  initialForm?: VersionForm;
+  onPublished?: (version: LibraryVersion) => void;
 }) {
   const toast = useToast();
   const [rev, setRev] = useState(0);
   const [versionRev, setVersionRev] = useState(0);
-  const [seed, setSeed] = useState<NewSeed>({ form: null, from: null });
+  const [seed, setSeed] = useState<NewSeed>({ form: initialForm ?? null, from: null });
   const [toggle, setToggle] = useState(false);
   const [toggleBusy, setToggleBusy] = useState(false);
   const [toggleError, setToggleError] = useState<LibraryErrorView | null>(null);
@@ -125,7 +127,10 @@ export function ItemDetail({ accessToken, itemId, versionParam, onVersion, onClo
         })()}
         {wantsVersion && !loaded && versionQuery.error === undefined && <SkeletonRows rows={5} label="Đang tải phiên bản…" />}
         {/* Keyed by ETag: a cached copy shown on reopen is replaced by the server's newer state (e.g. Published). */}
-        {loaded && loaded.data.itemId === item.id && <VersionEditor key={`${loaded.data.id}:${loaded.etag}:${versionRev}`} accessToken={accessToken} item={item} version={loaded} seed={null} onCreated={(created) => onVersion(created.id)} onChanged={reloadItem} onServerVersion={setEdited} onFork={startNew} onClose={() => onVersion(null)} />}
+        {loaded && loaded.data.itemId === item.id && <VersionEditor key={`${loaded.data.id}:${loaded.etag}:${versionRev}`} accessToken={accessToken} item={item} version={loaded} seed={null} onCreated={(created) => onVersion(created.id)} onChanged={reloadItem} onServerVersion={(next) => {
+            setEdited(next);
+            if (next.data.status === "Published") onPublished?.(next.data);
+          }} onFork={startNew} onClose={() => onVersion(null)} />}
         {loaded && loaded.data.itemId !== item.id && <Alert tone="danger" title="Phiên bản không thuộc mục này">Mở lại từ danh sách phiên bản của mục.</Alert>}
         {reloadNote}
       </div>,
