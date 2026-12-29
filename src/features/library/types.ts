@@ -56,6 +56,7 @@ export type LibraryVersion = {
 };
 
 export type LibraryItem = {
+  buildingCategoryCode?: string | null;
   id: string;
   kind: LibraryKind;
   code: string;

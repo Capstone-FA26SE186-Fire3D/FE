@@ -22,7 +22,7 @@ export type Call = { method: string; path: string; search: string; headers: Reco
 type Reply = { status: number; json?: unknown; headers?: Record<string, string>; delayMs?: number; /** Run the real handler first (the command IS applied) and answer with this reply: a lost response. */ applyFirst?: boolean };
 type Issue = { code: string; path: string; message: string };
 
-type Item = { id: string; kind: Kind; code: string; isActive: boolean; revision: number; createdAt: string; updatedAt: string };
+type Item = { buildingCategoryCode?: string; id: string; kind: Kind; code: string; isActive: boolean; revision: number; createdAt: string; updatedAt: string };
 export type Version = { id: string; itemId: string; versionNumber: number; name: string; payload: Json; requiredCapabilities: string[]; payloadHash: string; status: "Draft" | "Published"; publishedAt: string | null; revision: number; createdAt: string; updatedAt: string };
 
 const uuid = (prefix: string, n: number) => `${prefix}-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -107,7 +107,7 @@ export class LibraryBackend {
     const latest = published[published.length - 1];
     const shown = this.versionsOf(item.id).filter((entry) => admin || entry.status === "Published").reverse();
     return {
-      id: item.id, kind: item.kind, code: item.code, isActive: item.isActive, revision: item.revision, createdAt: item.createdAt, updatedAt: item.updatedAt,
+      buildingCategoryCode: item.buildingCategoryCode, id: item.id, kind: item.kind, code: item.code, isActive: item.isActive, revision: item.revision, createdAt: item.createdAt, updatedAt: item.updatedAt,
       latestPublished: latest ? this.versionJson(latest) : null,
       versions: shown.map((entry) => ({ id: entry.id, versionNumber: entry.versionNumber, name: entry.name, status: entry.status, revision: entry.revision, publishedAt: entry.publishedAt })),
     };
@@ -219,10 +219,11 @@ export class LibraryBackend {
     if (items && method === "POST") {
       const input = isObject(body) ? body : {};
       const code = typeof input.code === "string" ? input.code.trim().toUpperCase() : "";
-      return this.idempotent("CreateItem", headers, { kind: input.kind, code }, () => {
+      return this.idempotent("CreateItem", headers, { kind: input.kind, code, buildingCategoryCode: input.buildingCategoryCode }, () => {
         if (!["ScenarioTemplate", "RubricSample", "Equipment"].includes(input.kind as string) || !CODE.test(code)) return this.problem(400, "VALIDATION_ERROR", "Invalid kind or code.");
         if (this.items.some((entry) => entry.code === code)) return this.problem(409, "LIBRARY_CODE_EXISTS", "Library code already exists.");
         const created = this.seedItem(input.kind as Kind, code);
+        if (typeof input.buildingCategoryCode === "string") created.buildingCategoryCode = input.buildingCategoryCode;
         return { status: 201, json: this.itemJson(created, true) };
       }, false);
     }

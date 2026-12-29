@@ -37,7 +37,7 @@ const confirmDialog = (page: Page, question: string) => page.getByRole("dialog")
 
 /** Opens the item through the list (a direct goto can be filled before hydration, which then resets the inputs). */
 async function openItem(page: Page, code: string) {
-  await page.goto("/admin/library");
+  await page.goto("/admin/library?state=all");
   await rowOf(page, code).click();
   await expect(page).toHaveURL(/item=[0-9a-f-]{36}/);
   await expect(itemDialog(page)).toContainText(code);
@@ -492,7 +492,7 @@ test.describe("item activation", () => {
 
   test("the row menu reactivates with the row's revision as If-Match", async ({ page }) => {
     const backend = await setup(page, (b) => { b.seedItem("Equipment", "BINH-CU", { isActive: false }); });
-    await page.goto("/admin/library");
+    await page.goto("/admin/library?state=all");
     await table(page).getByRole("row").filter({ hasText: "BINH-CU" }).getByRole("button", { name: "Thao tác" }).click();
     await page.getByRole("menuitem", { name: "Dùng lại" }).click();
     await confirmDialog(page, "Dùng lại mục này?").getByRole("button", { name: "Dùng lại" }).click();

@@ -50,6 +50,7 @@ export function parseItem(raw: unknown): LibraryItem | null {
     id: raw.id,
     kind: raw.kind,
     code: str(raw.code),
+    ...(raw.buildingCategoryCode !== undefined ? { buildingCategoryCode: str(raw.buildingCategoryCode) || null } : {}),
     isActive: bool(raw.isActive, true),
     revision: num(raw.revision, 1),
     createdAt: str(raw.createdAt),
@@ -113,7 +114,7 @@ export const libraryAdminApi = {
   },
   getItem: (accessToken: string, id: string, signal?: AbortSignal) => itemWithEtag(apiClient.requestWithMeta<unknown>(`/api/admin/library/items/${encodeURIComponent(id)}`, { headers: auth(accessToken), signal })),
   /** 201 without an ETag header: the ETag of the new item is `"revision"` from the body. 409 `LIBRARY_CODE_EXISTS`. */
-  createItem: (accessToken: string, input: { kind: LibraryKind; code: string }, idempotencyKey: string) => itemWithEtag(apiClient.requestWithMeta<unknown>("/api/admin/library/items", { headers: auth(accessToken), method: "POST", json: input, idempotencyKey })),
+  createItem: (accessToken: string, input: { kind: LibraryKind; code: string; buildingCategoryCode?: string }, idempotencyKey: string) => itemWithEtag(apiClient.requestWithMeta<unknown>("/api/admin/library/items", { headers: auth(accessToken), method: "POST", json: input, idempotencyKey })),
   /** Only `isActive` can change. 412 stale, 428 without If-Match. */
   updateItem: (accessToken: string, id: string, input: { isActive: boolean }, etag: string, idempotencyKey: string) => itemWithEtag(apiClient.requestWithMeta<unknown>(`/api/admin/library/items/${encodeURIComponent(id)}`, { headers: auth(accessToken), method: "PATCH", json: input, ifMatch: etag, idempotencyKey })),
 

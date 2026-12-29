@@ -140,7 +140,7 @@ export function CategoryFormDialog({ item, accessToken, onClose, onSent }: { ite
         </Field>
         <Alert tone="info" title={item ? "Quy định đang dùng chưa thay đổi" : "Chưa dùng được ngay"}>{item
           ? "Bản mới chỉ thay bản đang dùng sau khi Chuyên viên PCCC duyệt và văn bản có hiệu lực."
-          : "Tổ chức chỉ chọn được loại này sau khi Chuyên viên PCCC duyệt và có tình huống mẫu trong giờ, ngoài giờ."}</Alert>
+          : "Bạn có thể soạn kịch bản trong Thư viện mẫu ngay khi gửi loại đi thẩm định. Trang danh mục sẽ cho biết khi nào có thể bật loại này."}</Alert>
         {failure && <Alert tone={failure.retry ? "warning" : "danger"} title="Chưa gửi được">{failure.message}<SupportCode code={failure.code} /></Alert>}
       </form>
     </Modal>
