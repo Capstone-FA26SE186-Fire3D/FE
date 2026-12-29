@@ -49,6 +49,14 @@
 .bd-category-review { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; padding-top: 14px; border-top: 1px dashed var(--line); }
 .bd-category-review > div { display: grid; flex: 1 1 320px; gap: 4px; min-width: 0; }
 .bd-category-review p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; }
+.bd-template-summary { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; padding-top: 14px; border-top: 1px solid var(--line); font-size: 14px; }
+.bd-template-summary > span:not([class]) { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); }
+.bd-template-summary b { color: var(--text); font-variant-numeric: tabular-nums; }
+.bd-template-summary > button { margin-left: auto; }
+@media (max-width: 600px) {
+  .bd-template-summary > strong { flex-basis: 100%; }
+  .bd-template-summary { gap: 10px 14px; }
+}
 .bd-category-review strong { color: var(--text); font-weight: 600; }
 .bd-category-review .bd-category-rejected, .bd-category-rejected strong { color: var(--danger); }
 @media (max-width: 1023px) {

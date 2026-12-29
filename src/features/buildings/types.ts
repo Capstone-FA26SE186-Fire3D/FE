@@ -69,12 +69,14 @@ export type CategoryVersion = { versionId: string; number: number; status: "Subm
  * `ruleKey` is null for a category an admin added. The optional fields come from the reviewed catalog (BE#265):
  * `scopeNote` from the organization list; `approved`, `latest` and `activationBlockers` from the admin list.
  */
+export type TemplateCounts = { inHours: number; offHours: number };
 export type BuildingCategory = {
+  templateCounts?: TemplateCounts;
   code: string; label: string; isActive: boolean; ruleKey: string | null; version: number; etag: string;
   scopeNote?: string | null; approved?: CategoryVersion | null; latest?: CategoryVersion | null; activationBlockers?: string[];
 };
 /** `supportsReview` is true once the server accepts new categories; without it the admin page only renames and hides. */
-export type BuildingCategoryCatalog = { items: BuildingCategory[]; allowedRuleKeys: string[]; supportsReview?: boolean };
+export type BuildingCategoryCatalog = { items: BuildingCategory[]; allowedRuleKeys: string[]; supportsReview?: boolean; supportsTemplateCategories?: boolean };
 export type AddressCatalog = { items: { code: string; name: string; provinceCode?: string }[]; source: string; version: string };
 export type FacilityDeclaration = { buildingType: string | null; totalFloors: number; floorAreaSquareMeters: number | null };
 export type FacilityConfirmation = { id: string; actorId: string; confirmedAt: string; reason: string; sourceRevisionId: string; sourceAttemptId: string; declaration: FacilityDeclaration; ifcReading: Record<string, unknown>; isCurrent?: boolean };

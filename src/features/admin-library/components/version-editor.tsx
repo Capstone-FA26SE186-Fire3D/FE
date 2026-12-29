@@ -169,7 +169,9 @@ export function VersionEditor({ accessToken, item, version, seed, onCreated, onC
 
   const conflictPublished = conflict?.latest.data.status === "Published";
   const title = isNew ? "Phiên bản mới" : `v${current!.data.versionNumber} · ${current!.data.name}`;
-  const publishReasons = [...(dirty ? ["Lưu bản nháp trước khi xuất bản."] : []), ...(checks.blocking.length > 0 ? ["Nội dung còn điểm chưa hợp lệ."] : [])];
+  const needsHours = kind === "ScenarioTemplate" && Boolean(item.buildingCategoryCode || item.code.startsWith("TPL-PC06-"))
+    && form.doc.workingHours !== "InHours" && form.doc.workingHours !== "OffHours";
+  const publishReasons = [...(needsHours ? ["Thiếu khung giờ."] : []),...(dirty ? ["Lưu bản nháp trước khi xuất bản."] : []), ...(checks.blocking.length > 0 ? ["Nội dung còn điểm chưa hợp lệ."] : [])];
 
   return <section className="ops-stack" aria-label={title} data-testid="version-editor">
     <Panel title={title} description={`${kindLabel[kind]} · mục ${item.code}`}
@@ -182,6 +184,7 @@ export function VersionEditor({ accessToken, item, version, seed, onCreated, onC
         <Button variant="quiet" onClick={onClose}>Đóng</Button>
       </>}
       bodyClassName="ops-stack">
+      {needsHours && !readOnly && <p className="ops-field-hint" role="status">Chọn trong giờ hoặc ngoài giờ ở phần Giả định của tình huống trước khi xuất bản.</p>}
       {readOnly && current && <Alert tone="info" title="Phiên bản đã xuất bản không sửa được" action={<Button size="sm" className="mt-3" onClick={() => onFork(null, current.data)} data-testid="new-from-published"><FilePlus2 size={16} aria-hidden="true" />Tạo phiên bản mới từ v{current.data.versionNumber}</Button>}>Muốn thay đổi nội dung, tạo một phiên bản nháp mới rồi xuất bản. Các kịch bản đã áp dụng mẫu này trước đó không bị đổi.</Alert>}
       {!item.isActive && <Alert tone="warning" title="Mục đang ngừng dùng">Tổ chức không thấy mục này trong danh sách chọn cho tới khi được dùng lại. Các phiên bản đã xuất bản vẫn đọc được theo mã phiên bản.</Alert>}
       {error && <Alert tone={error.kind === "stale" ? "warning" : "danger"} title={error.title}><ErrorBody view={error} /></Alert>}

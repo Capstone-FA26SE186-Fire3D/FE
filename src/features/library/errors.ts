@@ -81,6 +81,7 @@ export function translateIssue(issue: LibraryIssue): string {
 }
 
 const messages: Record<string, { kind: LibraryErrorKind; title: string; message: string }> = {
+  TEMPLATE_IN_USE: { kind: "conflict", title: "Mẫu đang được sử dụng", message: "Loại công trình đang dùng cần có mẫu thay thế cùng khung giờ. Hãy xuất bản mẫu thay thế trước khi thử lại." },
   LIBRARY_CODE_EXISTS: { kind: "conflict", title: "Mã đã được dùng", message: "Đã có mục thư viện khác dùng mã này. Chọn một mã khác." },
   LIBRARY_VERSION_PUBLISHED: { kind: "conflict", title: "Phiên bản này đã xuất bản", message: "Phiên bản đã xuất bản không sửa được. Tạo phiên bản mới từ nội dung của bạn để tiếp tục chỉnh sửa." },
   IDEMPOTENCY_KEY_CONFLICT: { kind: "conflict", title: "Mã thao tác bị dùng cho nội dung khác", message: "Đóng hộp thoại rồi thử lại để tạo một thao tác mới." },

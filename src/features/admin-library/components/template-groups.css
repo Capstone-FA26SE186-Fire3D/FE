@@ -1,0 +1,35 @@
+.tpl-controls, .tpl-group header, .tpl-group h2, .tpl-actions, .tpl-row, .tpl-row > button:first-child {
+  display: flex; align-items: center; gap: 12px; min-width: 0;
+}
+.tpl-controls, .tpl-group header, .tpl-actions, .tpl-group h2 { flex-wrap: wrap; }
+.tpl-controls, .tpl-group header { justify-content: space-between; }
+.tpl-controls .ops-fchips { margin: 0; }
+.tpl-controls > :first-child { flex: 1 1 260px; }
+.tpl-group { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 18px 22px 8px; min-width: 0; }
+.tpl-group h2 { font-size: 17px; font-weight: 650; overflow-wrap: anywhere; margin: 0; }
+.tpl-group h2 span, .tpl-group small, .tpl-empty { color: var(--muted); font-size: 13px; font-weight: 400; }
+.tpl-group .ops-subtabs-root { margin: 12px 0 14px; }
+.tpl-actions { gap: 8px; }
+.tpl-group h2 svg, .tpl-actions button:last-child { color: var(--ember); }
+.tpl-row { border-top: 1px solid var(--line); gap: 6px; }
+.tpl-row > button:first-child { flex: 1; text-align: left; font-size: 14px; min-height: 56px; padding: 10px 0; }
+.tpl-row > button:first-child > span:first-of-type { flex: 1; overflow-wrap: anywhere; }
+.tpl-row > button:first-child:hover { color: var(--ember); }
+.tpl-row svg { flex-shrink: 0; color: var(--muted); }
+.tpl-empty { margin: 12px 0; }
+@media (max-width: 600px) {
+  .tpl-group { padding: 14px 12px 6px; }
+  .tpl-row > button:first-child { flex-wrap: wrap; gap: 6px; }
+  .tpl-row > button:first-child > span:first-of-type { flex-basis: 80%; }
+  .tpl-row > button:first-child > svg:last-child { display: none; }
+  .tpl-group .ops-subtabs { max-width: 100%; overflow-x: auto; }
+}
+
+.tpl-hours { min-width: 0; border: 0; margin: 0; padding: 0; }
+.tpl-hours legend { font-size: 14px; font-weight: 600; margin-bottom: 8px; }
+.tpl-hours > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.tpl-hours label { display: flex; flex: 1 1 178px; align-items: center; gap: 8px; padding: 12px; font-size: 14px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
+.tpl-hours label:has(:checked) { border-color: var(--ember); background: color-mix(in srgb, var(--ember) 9%, transparent); }
+.tpl-hours label:has(:checked) svg { color: var(--ember); }
+.tpl-hours label:has(:focus-visible) { outline: 2px solid var(--ember); outline-offset: 2px; }
+.tpl-hours input { accent-color: var(--ember); }
