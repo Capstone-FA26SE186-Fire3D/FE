@@ -15,8 +15,9 @@ const context = { buildingId: "a", scenarioId: "one", draftId: "d", draftEtag: '
 const scope = memoryScope(context);
 
 test("history policy needs explicit supported limits and respects smaller server caps", () => {
-  assert.deepEqual(policy, { tokens: 1500, pairs: 3 });
-  assert.deepEqual(historyPolicy({ ...limits, maxHistoryTokens: 600, maxHistoryPairs: 1 }), { tokens: 600, pairs: 1 });
+  assert.deepEqual(policy, { tokens: 500, pairs: 1 });
+  assert.deepEqual(historyPolicy({ ...limits, maxHistoryTokens: 250, maxHistoryPairs: 1 }), { tokens: 250, pairs: 1 });
+  assert.deepEqual(historyPolicy({ ...limits, operation: "ScenarioDraft", maxHistoryTokens: 501 }), policy);
   for (const patch of [{ historyVersion: undefined }, { historyVersion: 2 }, { operation: "TraineeAnswer" },
     { maxHistoryTokens: "1" }, { maxHistoryTokens: -1 }, { maxHistoryPairs: 0 }, { maxHistoryPairs: 1.5 }]) {
     assert.equal(historyPolicy({ ...limits, ...patch }), undefined);
@@ -31,13 +32,25 @@ test("history carries only recent eligible request ids, never copied text, answe
     threads = appendMessage(threads, scenario, { ...reply, requestId, memoryScope: scope });
     threads = settleMessage(threads, scenario, { ...result, requestId });
   }
-  assert.deepEqual(historyFor(threads[scenario], scope, policy), { version: 1, requestIds: ["r3", "r4", "r5"], maxTokens: 1500 });
+  assert.deepEqual(historyFor(threads[scenario], scope, policy), { version: 1, requestIds: ["r5"], maxTokens: 500 });
   assert.equal(historyFor(threads[scenario], scope, undefined), undefined);
   for (const patch of [{ draftEtag: '"6"' }, { draftId: "other" }, { revisionId: "other" }, { infrastructureId: "other" },
     { scenarioId: "other" }, { buildingId: "other" }, { changes: { audience: "Evacuee" } }]) {
     assert.equal(historyFor(threads[scenario], memoryScope({ ...context, ...patch }), policy), undefined);
   }
   assert.equal(historyFor(threads[scenario], memoryScope(), policy), undefined);
+});
+
+test("one latest eligible pair survives a late result, another scope and a lower token budget", () => {
+  let threads = {};
+  for (const requestId of ["old", "latest", "other", "blocked"]) {
+    threads = appendMessage(threads, scenario, { ...reply, requestId, memoryScope: requestId === "other" ? "general" : scope });
+  }
+  for (const requestId of ["latest", "other", "blocked", "old"]) {
+    threads = settleMessage(threads, scenario, { ...result, requestId, resultWithheld: requestId === "blocked" });
+  }
+  const lower = historyPolicy({ ...limits, operation: "ScenarioDraft", maxHistoryTokens: 180 });
+  assert.deepEqual(historyFor(threads[scenario], scope, lower), { version: 1, requestIds: ["latest"], maxTokens: 180 });
 });
 
 test("failed, withheld, blocked, pending, opted out and unapproved turns are excluded", () => {

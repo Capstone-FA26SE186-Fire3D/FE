@@ -199,7 +199,7 @@ export function PackagesSection({ accessToken }: { accessToken: string }) {
               }}>Điền hạn mức gợi ý</Button>}
             </div>
             <p className="bill-muted">{packageUnit === "tokens"
-              ? `Chi phí AI ước tính nếu dùng hết mức gợi ý với MCP từ ${formatVnd(tokenCosts(suggestedTokens).typical)} đến ${formatVnd(tokenCosts(suggestedTokens).heavy)}. Xem giả định tại Chính sách hạn mức.`
+              ? `Chi phí AI ước tính nếu dùng hết mức gợi ý, gồm dự phòng, từ ${formatVnd(tokenCosts(suggestedTokens).typical)} đến ${formatVnd(tokenCosts(suggestedTokens).heavy)}. Xem giả định tại Chính sách hạn mức.`
               : tokenPolicyAvailable ? "Chọn chính sách token để dùng gợi ý." : "Cần có chính sách token trước khi áp dụng gợi ý."}</p>
           </div>}
           <Field label="Mô tả" className="ops-span-all" error={errors.description}>{(p) => <Textarea {...p} rows={3} value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} />}</Field>
