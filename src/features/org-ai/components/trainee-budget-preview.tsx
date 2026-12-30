@@ -52,7 +52,7 @@ export function TraineeBudgetPreview() {
         </dl> : <p>Nhập số nguyên dương hợp lệ, từ 1 đến 31 ngày và tối đa 100 triệu token mỗi người mỗi ngày.</p>}
         {budget === null && (source.trim() || (mode === "service" && platform.trim())) && <p>Nhập số tiền nguyên không âm và điền nguồn ngân sách để so sánh.</p>}
       </div>
-      <p className={styles.dim}>Ước tính trước khi giới hạn chi tiêu theo hai mức dùng MCP thường và nặng. Xem giả định tại Dịch vụ và thanh toán → Chính sách hạn mức.</p>
+      <p className={styles.dim}>Ước tính trước khi áp trần chi tiêu, gồm dự phòng cho hai mức sử dụng thường và nặng. Xem giả định tại Dịch vụ và thanh toán → Chính sách hạn mức.</p>
     </div>
   </details>;
 }

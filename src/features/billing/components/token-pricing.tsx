@@ -6,15 +6,16 @@ function CostAssumptions() {
   return <p className="bill-muted">
     Mô phỏng khi dùng hết token theo giá Gemini 3.6 Flash từ 01/01/2027, quy đổi 27.000 đ/USD.
     Mỗi triệu token đầu vào giá 1,5 USD, đầu ra 7,5 USD. Dự phòng thêm 20% chi phí mô hình.
-    Mức thường giả định 20% đầu ra và 10.000 đ phí công cụ ngoài mỗi triệu token.
-    Mức nặng là 40% và 40.000 đ. Token ngữ cảnh MCP đã nằm trong tổng.
+    Mức thường giả định 20% đầu ra và dự phòng 10.000 đ cho công cụ ngoài mỗi triệu token.
+    Mức nặng là 40% và 40.000 đ. Khoản dự phòng này chỉ dùng để lập ngân sách.
+    Ngữ cảnh và lịch sử thực gửi đã nằm trong token đầu vào. Đọc dữ liệu trực tiếp từ hệ thống không phát sinh phí MCP.
     Chưa tính thuế, chi phí cố định, thanh toán và chênh lệch giá của cổng AI.
   </p>;
 }
 
 export function TokenPricingGuide() {
   return <details className="bill-pricing">
-    <summary>Giá nạp token và lãi gộp ước tính khi dùng MCP</summary>
+    <summary>Giá nạp token và lãi gộp ước tính sau dự phòng</summary>
     <div className="bill-pricing-grid">
       {TOKEN_TOP_UPS.map(({ tokens, amount }) => {
         const cost = tokenCosts(tokens);
@@ -41,7 +42,7 @@ export function TokenTopUpSuggestions({ quantity, amount, onPick }: {
         onClick={() => onPick(tier.tokens, tier.amount)}>{formatNumber(tier.tokens)} token · {formatVnd(tier.amount)}</Button>)}
     </div>
     {margin && <p className="bill-muted" role="status">
-      Lãi gộp dự kiến khi dùng hết hạn mức với MCP · Thường {formatVnd(margin.typical)} · Nặng {formatVnd(margin.heavy)}
+      Lãi gộp dự kiến khi dùng hết hạn mức, đã tính dự phòng · Thường {formatVnd(margin.typical)} · Nặng {formatVnd(margin.heavy)}
       {margin.heavy < 0 && <strong className="bill-pricing-loss"> Có thể lỗ khi dùng nặng.</strong>}
     </p>}
     <details><summary>Giả định chi phí</summary><CostAssumptions /></details>
