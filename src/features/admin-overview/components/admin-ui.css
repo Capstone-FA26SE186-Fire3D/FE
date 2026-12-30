@@ -68,7 +68,7 @@
   .adm-okpis .ops-kpi { padding: 14px; }
   .adm-okpis .ops-kpi-value { font-size: 26px; }
 }
-@media (max-width: 400px) { .adm-okpis--3 { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 520px) { .adm-tiles, .adm-okpis, .adm-okpis--3 { grid-template-columns: minmax(0, 1fr); } }
 
 /* ───────── Filter chips (segmented tabs of a list) ───────── */
 .adm-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; padding: 0; list-style: none; }

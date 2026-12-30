@@ -8,7 +8,7 @@ import { usePortalContainer } from "@/features/theme/theme-scope";
 import { findTourTarget, TOUR_NEEDS_BUILDING_TEXT, tourSteps, type TourStep } from "./tour-steps";
 
 type Rect = { top: number; left: number; width: number; height: number };
-type Layout = { rect: Rect | null; viewport: { width: number; height: number }; mobile: boolean };
+type Layout = { rect: Rect | null; viewport: { width: number; height: number }; mobile: boolean; visible: TourStep[] };
 
 const RING_PAD = 6;
 const RING_RADIUS = 12;
@@ -44,10 +44,11 @@ export function TourSpotlight({ step, index, onNext, onSkip, onTargetLost }: {
   const titleId = useId();
   const textId = useId();
   const popoverRef = useRef<HTMLDivElement>(null);
-  const [layout, setLayout] = useState<Layout>({ rect: null, viewport: { width: 0, height: 0 }, mobile: false });
+  const [layout, setLayout] = useState<Layout>({ rect: null, viewport: { width: 0, height: 0 }, mobile: false, visible: [] });
   const [popoverHeight, setPopoverHeight] = useState(POPOVER_ESTIMATE);
   const stepKey = step?.key ?? null;
-  const total = tourSteps.length;
+  const steps = layout.visible.length ? layout.visible : tourSteps;
+  const total = steps.length;
 
   useEffect(() => {
     let frame = 0;
@@ -56,14 +57,15 @@ export function TourSpotlight({ step, index, onNext, onSkip, onTargetLost }: {
       frame = 0;
       const viewport = { width: window.innerWidth, height: window.innerHeight };
       const mobile = window.matchMedia("(max-width: 767px)").matches;
+      const visible = tourSteps.filter((item) => findTourTarget(item.key));
       const target = stepKey ? findTourTarget(stepKey) : null;
       if (stepKey && !target) {
-        setLayout({ rect: null, viewport, mobile });
+        setLayout({ rect: null, viewport, mobile, visible });
         if (!lostReported) { lostReported = true; onTargetLost(); }
         return;
       }
       const box = target?.getBoundingClientRect();
-      setLayout({ rect: box ? { top: box.top - RING_PAD, left: box.left - RING_PAD, width: box.width + RING_PAD * 2, height: box.height + RING_PAD * 2 } : null, viewport, mobile });
+      setLayout({ rect: box ? { top: box.top - RING_PAD, left: box.left - RING_PAD, width: box.width + RING_PAD * 2, height: box.height + RING_PAD * 2 } : null, viewport, mobile, visible });
     };
     const schedule = () => { if (!frame) frame = window.requestAnimationFrame(measure); };
 
@@ -95,7 +97,14 @@ export function TourSpotlight({ step, index, onNext, onSkip, onTargetLost }: {
 
   const { rect, viewport, mobile } = layout;
   const position = (() => {
-    if (mobile || !rect || viewport.width === 0) return undefined;
+    if (!rect || viewport.width === 0) return undefined;
+    if (mobile) {
+      const above = rect.top - GAP - GUTTER;
+      const below = viewport.height - rect.top - rect.height - GAP - GUTTER;
+      return above > below
+        ? { bottom: "auto", top: GUTTER, maxHeight: Math.max(96, above) }
+        : { maxHeight: Math.max(96, below) };
+    }
     const left = Math.max(GUTTER, Math.min(rect.left, viewport.width - POPOVER_WIDTH - GUTTER));
     const below = rect.top + rect.height + GAP;
     if (below + popoverHeight + GUTTER <= viewport.height || rect.top - GAP - popoverHeight < GUTTER) return { left, top: Math.min(below, Math.max(GUTTER, viewport.height - popoverHeight - GUTTER)) };
@@ -104,8 +113,9 @@ export function TourSpotlight({ step, index, onNext, onSkip, onTargetLost }: {
   const placement = mobile ? "dock" : rect && viewport.width > 0 ? "anchored" : "center";
 
   const maskPath = `M0 0H${viewport.width}V${viewport.height}H0Z` + (rect ? roundedRectPath(rect, RING_RADIUS) : "");
-  const stepNumber = Math.min(index + 1, total);
-  const last = step !== null && index === total - 1;
+  const positionInTour = step ? Math.max(0, steps.findIndex((item) => item.key === step.key)) : total - 1;
+  const stepNumber = Math.min(positionInTour + 1, total);
+  const last = step !== null && index === tourSteps.length - 1;
 
   const node = <div className="ops-tour" data-testid="tour-overlay" data-step={stepKey ?? "closing"}>
     <svg className="ops-tour-mask" width={viewport.width || "100%"} height={viewport.height || "100%"} aria-hidden="true">
@@ -132,7 +142,7 @@ export function TourSpotlight({ step, index, onNext, onSkip, onTargetLost }: {
       <h2 id={titleId} className="ops-tour-title">{step ? step.title : TOUR_NEEDS_BUILDING_TEXT}</h2>
       <p id={textId} className="ops-tour-text" aria-live="polite">{step ? step.text : "Các bước còn lại diễn ra trong trang công trình: tab Hành trình, tab IFC và nút tải IFC."}</p>
       <ol className="ops-tour-dots" aria-label={`Tiến độ hướng dẫn: bước ${stepNumber} trên ${total}`}>
-        {tourSteps.map((item, position) => <li key={item.key} data-state={position < index ? "done" : position === index ? "current" : "todo"} aria-current={position === index ? "step" : undefined} />)}
+        {steps.map((item, position) => <li key={item.key} data-state={position < positionInTour ? "done" : position === positionInTour ? "current" : "todo"} aria-current={position === positionInTour ? "step" : undefined} />)}
       </ol>
       <div className="ops-tour-actions">
         {step ? <>

@@ -140,7 +140,7 @@ function Catalog({ accessToken }: { accessToken: string }) {
       </div>
     </header>
     {reviewed && !automatic && <Alert tone="info" title="Thống kê tham khảo">
-      Máy chủ chưa tự liên kết mẫu với loại công trình. Số liệu dưới đây dựa trên mã mẫu và chưa dùng để bật loại.
+      Số lượng mẫu chỉ để tham khảo. Bạn vẫn có thể cho phép tổ chức chọn loại này khi tạo công trình mới.
     </Alert>}
     {reviewed && !automatic && legacy.error !== undefined && <Alert tone="warning" title="Không tải được số mẫu"
       action={<Button variant="secondary" onClick={legacy.reload}>Thử lại</Button>}>Bạn vẫn có thể xem danh mục.</Alert>}

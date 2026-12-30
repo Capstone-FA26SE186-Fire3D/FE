@@ -380,8 +380,12 @@ function BuildingDetailContent({ buildingId, defaultTab = "journey" }: { buildin
       </TabsList>
 
       <TabsContent value="journey">
-        <SkeletonReveal loading={!data} skeleton={<><Skeleton style={{ height: 120 }} /><SkeletonDetail rows={4} /></>} label="Đang tải hành trình…">
-          {data && <JourneyOverview accessToken={token} building={data} etag={building.data?.etag ?? null} revision={revision} pipeline={pipeline} issues={issues.data?.items} scenarios={scenarios.data?.items} scenarioCount={scenarios.data?.totalCount} service={service} isAdmin={isAdmin} onGoTo={selectTab} onSaved={building.reload} onUpload={() => setUploadOpen(true)} />}
+        {(revisions.error !== undefined || scenarios.error !== undefined) && <Alert tone="danger" title="Chưa tải được tiến độ" action={<Button size="sm" variant="secondary" onClick={() => {
+            if (revisions.error !== undefined) revisions.reload();
+            if (scenarios.error !== undefined) scenarios.reload();
+          }}>Thử lại</Button>}>Chưa xác định được bước tiếp theo của công trình.</Alert>}
+          <SkeletonReveal loading={!data || (revisions.loading && !revisionItems) || (scenarios.loading && !scenarios.data)} skeleton={<><Skeleton style={{ height: 120 }} /><SkeletonDetail rows={4} /></>} label="Đang tải hành trình…">
+          {data && revisions.error === undefined && scenarios.error === undefined && <JourneyOverview accessToken={token} building={data} etag={building.data?.etag ?? null} revision={revision} pipeline={pipeline} issues={issues.data?.items} scenarios={scenarios.data?.items} scenarioCount={scenarios.data?.totalCount} service={service} isAdmin={isAdmin} onGoTo={selectTab} onSaved={building.reload} onUpload={() => setUploadOpen(true)} />}
         </SkeletonReveal>
       </TabsContent>
 
@@ -390,13 +394,13 @@ function BuildingDetailContent({ buildingId, defaultTab = "journey" }: { buildin
           <div className="bd-revision-bar">
             <div className="ops-field bd-revision-field">
               <label htmlFor="revision-select">Bản IFC đang xem</label>
-              <Combobox id="revision-select" value={revisionId} options={revisionOptions} placeholder={revisions.loading && !revisionItems ? "Đang tải…" : "Chưa có bản IFC"} searchPlaceholder="Tìm bản IFC…" groupLabel="Bản IFC" disabled={!revisionItems?.length} onChange={selectRevision} aria-label="Bản IFC đang xem" />
+              <Combobox id="revision-select" value={revisionId} options={revisionOptions} placeholder={revisions.error !== undefined ? "Chưa tải được bản IFC" : revisions.loading && !revisionItems ? "Đang tải…" : "Chưa có bản IFC"} searchPlaceholder="Tìm bản IFC…" groupLabel="Bản IFC" disabled={!revisionItems?.length} onChange={selectRevision} aria-label="Bản IFC đang xem" />
             </div>
             {rev && <StatusBadge tone={rev.tone}>{rev.label}</StatusBadge>}
-            <Button onClick={() => setUploadOpen(true)} data-tour="upload-ifc" data-testid="ifc-upload-open"><Upload size={16} aria-hidden="true" />Tải IFC</Button>
+            <Button disabled={!revisionItems || revisions.error !== undefined} onClick={() => setUploadOpen(true)} data-tour="upload-ifc" data-testid="ifc-upload-open"><Upload size={16} aria-hidden="true" />Tải IFC</Button>
           </div>
           {revisions.error !== undefined && <Alert tone="danger" title="Không tải được danh sách bản IFC" action={<Button size="sm" variant="secondary" className="mt-3" onClick={revisions.reload}>Thử lại</Button>}>{describeApiError(revisions.error, "Hãy thử lại sau.")}</Alert>}
-          {revisions.data && !revision && <Alert tone="info" title="Chưa có bản IFC nào">Tải lên tệp IFC đầu tiên bằng nút “Tải IFC”. Sau khi tải xong, tiến trình xử lý, kết quả kiểm tra và bản xem trước 3D hiển thị ở đây.</Alert>}
+          {revisions.error === undefined && revisions.data?.totalCount === 0 && <Alert tone="info" title="Chưa có bản IFC nào">Tải lên tệp IFC đầu tiên bằng nút “Tải IFC”. Sau khi tải xong, tiến trình xử lý, kết quả kiểm tra và bản xem trước 3D hiển thị ở đây.</Alert>}
 
           {revision && accessToken && <SubTabs label="Mục IFC" value={ifcSub} onValueChange={selectIfcSub} items={ifcSubTabs.map((value) => ({ value, label: ifcSubLabels[value], "data-testid": `ifc-sub-${value}` }))}>
             <SubTabsContent value="progress">

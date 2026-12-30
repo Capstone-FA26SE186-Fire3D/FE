@@ -85,7 +85,7 @@ export function RuntimeAdmin() {
       breadcrumbs={[{ label: "Quản trị", href: routes.adminOverview }, { label: "Phiên bản runtime" }]}
       actions={<Button onClick={() => setRegistering(true)} data-testid="runtime-register"><Plus size={16} aria-hidden="true" />Đăng ký phiên bản</Button>} />
     {list.error !== undefined && <Alert tone="danger" className="mb-4" title="Không tải được danh sách phiên bản" action={<Button size="sm" variant="secondary" className="mt-3" onClick={list.reload}>Thử lại</Button>}>{describeRuntimeError(list.error).message}</Alert>}
-    <DataTable
+    {list.error === undefined && <DataTable
       caption="Danh sách phiên bản chương trình mô phỏng"
       data-testid="runtime-table"
       columns={columns}
@@ -95,7 +95,7 @@ export function RuntimeAdmin() {
       onRowClick={(entry) => setParams({ runtime: entry.id })}
       rowTone={(entry) => (entry.isActive ? undefined : "muted")}
       empty={<EmptyState icon={Cpu} title="Chưa có phiên bản nào" description="Đăng ký phiên bản bằng tệp xuất từ dự án Unity để trình soạn và ứng dụng dùng được." />}
-    />
+    />}
     <p className="ops-field-hint" style={{ margin: "10px 0 0" }}>Mới nhất ở trên. Bấm vào một hàng để xem khả năng của phiên bản. Phiên bản đã đăng ký không sửa được, chỉ bật hoặc tắt.</p>
 
     {opened && <RuntimeDetailModal entry={opened} onClose={() => setParams({ runtime: null })} />}

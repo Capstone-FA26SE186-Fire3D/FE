@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { withErrorReference } from "@/api/error-reference";
 import { ApiError } from "@/api";
 import type { AsyncData } from "@/api/use-async-data";
 import { Alert } from "@/components/ui/alert";
@@ -9,14 +10,19 @@ import { SkeletonChart, SkeletonKpis } from "@/components/ui/skeleton";
 import styles from "./analytics.module.css";
 
 export function reportErrorText(error: unknown): string {
+  return withErrorReference(error, reportErrorTextMessage(error));
+}
+
+function reportErrorTextMessage(error: unknown): string {
   if (error instanceof ApiError) {
-    if (error.status === 400) return "Khoảng thời gian không hợp lệ: tối đa 90 ngày.";
+    if (error.status >= 500) return "Dịch vụ báo cáo đang tạm gián đoạn. Hãy tải lại sau ít phút.";
+    if (error.status === 400) return "Không thể tải báo cáo với bộ lọc hiện tại.";
     if (error.status === 401) return "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.";
     if (error.status === 403) return "Phiên hiện tại không có quyền xem báo cáo này.";
-    if (error.status === 404) return "Không tìm thấy tổ chức hoặc tổ chức đã bị xóa.";
+    if (error.status === 404) return "Không tìm thấy dữ liệu báo cáo được yêu cầu.";
     if (error.status === 429) return error.retryAfterSeconds ? `Thao tác quá nhanh. Thử lại sau ${error.retryAfterSeconds} giây.` : "Thao tác quá nhanh. Hãy thử lại sau ít phút.";
   }
-  return "Không tải được báo cáo. Hãy kiểm tra kết nối rồi thử lại.";
+  return "Không tải được báo cáo. Hãy thử lại.";
 }
 
 /**

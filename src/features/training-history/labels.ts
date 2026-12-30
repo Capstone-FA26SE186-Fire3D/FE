@@ -15,8 +15,8 @@ const sessionStatuses: Record<string, StatusView> = {
   Launching: { label: "Đang khởi động", tone: "info", hint: "Phiên đã bắt đầu trên thiết bị nhưng chưa vào bài." },
   Running: { label: "Đang chơi", tone: "info", hint: "Lượt tập đang diễn ra, hoặc thiết bị chưa báo kết thúc." },
   AwaitingSync: { label: "Chờ đồng bộ", tone: "warning", hint: "Thiết bị đã báo kết thúc nhưng hệ thống còn thiếu dữ liệu. Kết quả sẽ có sau khi thiết bị đồng bộ xong." },
-  Completed: { label: "Đã hoàn thành", tone: "neutral", hint: "Hoàn thành lượt tập không có nghĩa là đạt." },
-  CompletedWithSupersededRelease: { label: "Hoàn thành, bản phát hành đã thay", tone: "neutral", hint: "Lượt tập hoàn thành trên một bản phát hành sau đó đã được thay thế." },
+  Completed: { label: "Đã kết thúc", tone: "neutral", hint: "Hoàn thành lượt tập không có nghĩa là đạt." },
+  CompletedWithSupersededRelease: { label: "Đã kết thúc, bản phát hành đã thay", tone: "neutral", hint: "Lượt tập hoàn thành trên một bản phát hành sau đó đã được thay thế." },
   ScenarioUnsurvivable: { label: "Kịch bản không khả thi", tone: "warning", hint: "Phiên này dừng vì kịch bản không thể hoàn thành. Đây không phải kết quả đánh giá." },
   Aborted: { label: "Đã hủy", tone: "warning", hint: "Lượt tập bị hủy nên không có kết quả hợp lệ." },
   Abandoned: { label: "Đã bỏ dở", tone: "warning", hint: "Lượt tập bị bỏ dở nên không có kết quả hợp lệ." },
@@ -33,7 +33,7 @@ export function sessionStatusView(status: string): StatusView {
 const outcomes: Record<string, StatusView> = {
   Passed: { label: "Đạt", tone: "success", hint: "Đáp ứng các yêu cầu của bài." },
   NotPassed: { label: "Chưa đạt", tone: "danger", hint: "Chưa đáp ứng các yêu cầu của bài. Bạn có thể làm lại." },
-  Incomplete: { label: "Chưa hoàn tất", tone: "warning", hint: "Lượt tập kết thúc trước khi hoàn thành nên không được chấm." },
+  Incomplete: { label: "Chưa hoàn thành bài", tone: "warning", hint: "Lượt tập kết thúc trước khi hoàn thành nên không được chấm." },
   NotAssessed: { label: "Không chấm điểm", tone: "neutral", hint: "Lượt tập này không được chấm đạt hoặc chưa đạt." },
 };
 

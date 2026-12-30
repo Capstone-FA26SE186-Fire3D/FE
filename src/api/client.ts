@@ -1,3 +1,4 @@
+import { reportHttpFailure } from "./error-reference";
 import { env } from "@/configs/env";
 
 import { parseErrorCode, parseErrorMessage, parseFieldErrors, parseRetryAfter } from "./errors";
@@ -65,19 +66,20 @@ export const apiClient = {
       headers.set("Content-Type", headers.get("Content-Type") ?? "application/json");
     }
 
+    const method = options.method ?? (hasJsonBody || options.body ? "POST" : "GET");
     const response = await fetch(buildUrl(path, options.query), {
       // Every answer is per account and changes with each command: never reuse a stored copy after a command.
       cache: "no-store",
       body: hasJsonBody ? JSON.stringify(options.json) : options.body,
       headers,
-      method: options.method ?? (hasJsonBody || options.body ? "POST" : "GET"),
+      method,
       signal: options.signal,
     });
     const payload = await readResponseBody(response);
 
     if (!response.ok) {
       const fallback = response.statusText || `Request failed with status ${response.status}.`;
-      throw new ApiError(
+      const error = new ApiError(
         parseErrorMessage(payload, fallback),
         response.status,
         isErrorPayload(payload) ? payload : undefined,
@@ -86,6 +88,8 @@ export const apiClient = {
         parseFieldErrors(payload),
         response.headers,
       );
+      reportHttpFailure(error, method, path);
+      throw error;
     }
 
     return { data: payload as T, headers: response.headers, status: response.status };

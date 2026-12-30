@@ -23,7 +23,7 @@ const content = {
   download: {
     kicker: "Ứng dụng FET3D",
     title: <>Tập thoát nạn<br /><em>trên điện thoại.</em></>,
-    description: "Ứng dụng FET3D cho Android mở các bài tập huấn thoát nạn 3D của công trình mà tổ chức của bạn đã chuẩn bị. Ứng dụng đang được thử nghiệm trên Google Play, nên chưa có trên cửa hàng cho mọi người.",
+    description: "Ứng dụng FET3D cho Android mở các bài tập huấn thoát nạn 3D của công trình mà tổ chức của bạn đã chuẩn bị. Bản thử nghiệm trên Google Play cần thư mời. Hãy mở thư bằng tài khoản Google được mời.",
   },
 } as const;
 

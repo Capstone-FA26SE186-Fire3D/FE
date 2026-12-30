@@ -136,6 +136,8 @@ kbd { display: inline-block; min-width: 18px; padding: 1px 5px; border: 1px soli
 .ops-dt-card-title { flex: 1; min-width: 0; color: var(--text); font-weight: 600; }
 .ops-dt-card-body { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 14px; margin: 0; font-size: 13px; }
 .ops-dt-card-body dt { color: var(--dim); font-size: 11px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; align-self: center; }
+.ops-dt-card-body > div:has(.rev-submitted) { grid-column: 1 / -1; }
+.rev-submitted { white-space: nowrap; }
 .ops-dt-card-body dd { margin: 0; color: var(--muted); min-width: 0; overflow-wrap: anywhere; }
 .ops-dt-selection { position: fixed; left: 50%; bottom: 20px; z-index: 50; display: flex; align-items: center; gap: 14px; max-width: calc(100vw - 32px); padding: 8px 8px 8px 18px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface-raised); color: var(--text); font-size: 13.5px; box-shadow: var(--shadow-pop); transform: translateX(-50%); }
 .ops-dt-selection-actions { display: flex; gap: 6px; }
@@ -150,7 +152,11 @@ kbd { display: inline-block; min-width: 18px; padding: 1px 5px; border: 1px soli
 
 /* ───────── Sub-tabs (pill) · chip tabs ───────── */
 .ops-subtabs-root { min-width: 0; max-width: 100%; }
-.ops-subtabs { display: inline-flex; max-width: 100%; gap: 2px; padding: 4px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg-soft); overflow-x: auto; scrollbar-width: none; }
+.ops-subtab-controls { display: flex; align-items: center; min-width: 0; max-width: 100%; gap: 4px; }
+.ops-subtab-scroll { flex: 0 0 40px; min-height: 44px; font-size: 23px; color: var(--text); cursor: pointer; border-radius: 8px; }
+.ops-subtab-scroll:disabled { opacity: .35; cursor: default; }
+.ops-subtab-scroll:not(:disabled):hover { background: var(--hover); }
+.ops-subtabs { min-width: 0; display: inline-flex; max-width: 100%; gap: 2px; padding: 4px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg-soft); overflow-x: auto; scrollbar-width: none; }
 .ops-subtabs::-webkit-scrollbar { display: none; }
 .ops-subtab { position: relative; display: inline-flex; flex: none; align-items: center; justify-content: center; min-height: 36px; padding: 0 16px; border: 0; border-radius: 999px; background: transparent; color: var(--dim); font: inherit; font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; transition: color 150ms ease; }
 .ops-subtabs[data-size="sm"] .ops-subtab { min-height: 30px; padding: 0 14px; font-size: 12px; }
@@ -363,7 +369,7 @@ kbd { display: inline-block; min-width: 18px; padding: 1px 5px; border: 1px soli
 .ops-tour-ring { position: fixed; box-sizing: border-box; border: 2px solid var(--ember); border-radius: 12px; box-shadow: 0 0 16px 2px color-mix(in srgb, var(--ember) 50%, transparent); pointer-events: none; transition: top 200ms cubic-bezier(.2,.8,.2,1), left 200ms cubic-bezier(.2,.8,.2,1), width 200ms cubic-bezier(.2,.8,.2,1), height 200ms cubic-bezier(.2,.8,.2,1); }
 .ops-tour-popover { position: fixed; display: grid; gap: 10px; width: 320px; max-width: calc(100vw - 32px); padding: 18px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface-raised); color: var(--text); box-shadow: 0 12px 32px rgba(0, 0, 0, .4); outline: 0; pointer-events: auto; }
 .ops-tour-popover[data-placement="center"] { left: 50%; top: 50%; translate: -50% -50%; }
-.ops-tour-popover[data-placement="dock"] { left: 16px; right: 16px; bottom: 16px; width: auto; max-width: none; }
+.ops-tour-popover[data-placement="dock"] { overflow: auto; overscroll-behavior: contain; max-height: calc(100dvh - 32px); left: 16px; right: 16px; bottom: 16px; width: auto; max-width: none; }
 .ops-tour-popover:focus-visible { outline: 2px solid var(--ember); outline-offset: 2px; }
 .ops-tour-chip { display: inline-flex; align-items: center; gap: 6px; width: fit-content; min-height: 24px; padding: 2px 10px; border-radius: 999px; background: var(--ember-soft); color: var(--ember); font-size: 12px; font-weight: 500; line-height: 1.4; }
 .ops-tour-chip::before { content: ""; width: 6px; height: 6px; border-radius: 999px; background: var(--ember); }

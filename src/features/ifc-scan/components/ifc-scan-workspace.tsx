@@ -1,5 +1,7 @@
 "use client";
 
+import { useCopyText } from "@/utils/use-copy-text";
+
 import {
   AlertTriangle, ArrowRight, Box, BoxSelect, BrickWall, CheckCircle2, Copy, DoorOpen, Eye, EyeOff, Focus, Layers3, Maximize2, Minimize2,
   MousePointerClick, Palette, RotateCcw, Scissors, ScanEye, Sparkles, Spline, SquareDashed, Upload, Waypoints, X,
@@ -115,7 +117,7 @@ export function IfcScanWorkspace({
   const [showEdges, setShowEdges] = useState(true);
   const [fullscreen, setFullscreen] = useState(false);
   const [dragging, setDragging] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const { copy: copyGlobalId, copied, failed: copyFailed } = useCopyText(details?.globalId);
   const viewerRef = useRef<IfcViewerHandle>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const kindCursor = useRef<Partial<Record<InventoryRowKind, number>>>({});
@@ -134,7 +136,6 @@ export function IfcScanWorkspace({
 
   const select = useCallback((expressID: number | null) => {
     setSelectedExpressID(expressID);
-    setCopied(false);
     setDetails(expressID === null || !model ? null : model.getDetails(expressID));
   }, [model]);
 
@@ -252,11 +253,6 @@ export function IfcScanWorkspace({
     else await stage.requestFullscreen?.().catch(() => setFullscreen((value) => !value));
   }
 
-  async function copyGlobalId() {
-    if (!details?.globalId) return;
-    await navigator.clipboard?.writeText(details.globalId).catch(() => undefined);
-    setCopied(true);
-  }
 
   const onToolbarAction = (id: string) => {
     switch (id) {
@@ -385,7 +381,7 @@ export function IfcScanWorkspace({
               {details.objectType && <div><dt>Kiểu</dt><dd>{details.objectType}</dd></div>}
               <div><dt>Tầng</dt><dd>{details.storeyName ?? "—"}</dd></div>
               <div><dt>Kích thước</dt><dd>{details.size ? details.size.map((value) => value.toLocaleString("vi-VN", { maximumFractionDigits: 2 })).join(" × ") + " m" : "Không có hình học"}</dd></div>
-              <div><dt>GlobalId</dt><dd className={styles.globalId}><code>{details.globalId ?? "—"}</code>{details.globalId && <button type="button" onClick={() => void copyGlobalId()} aria-label="Sao chép GlobalId"><Copy size={13} aria-hidden="true" />{copied ? "Đã chép" : ""}</button>}</dd></div>
+              <div><dt>GlobalId</dt><dd className={styles.globalId}><code>{details.globalId ?? "—"}</code>{details.globalId && <button type="button" onClick={() => void copyGlobalId()} aria-label="Sao chép GlobalId"><Copy size={13} aria-hidden="true" />{copied ? "Đã chép" : ""}</button>}{copyFailed && <span role="status">Không chép được. Hãy chọn mã và sao chép thủ công.</span>}</dd></div>
               <div><dt>Số thứ tự trong tệp</dt><dd>#{details.expressID}</dd></div>
             </dl>
             <div className={styles.propActions}>

@@ -1,7 +1,44 @@
 /* Building pages v2 (Figma 04b): header chips, revision bar, IFC sub-tabs, confirm card, preview, access, QR, upload modal. Tokens from .ops-theme. */
 .bd .ops-page-header { margin-bottom: 10px; }
 .bd-list-stack { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
-.ops-dt-card-body .bd-list-stack { align-items: flex-end; }
+/* The card view is selectable on desktop as well as the fallback on phones. */
+.bd-building-list .ops-dt-cards {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+  gap: 16px;
+  min-width: 0;
+}
+.bd-building-list .ops-dt-card {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  gap: 14px;
+}
+.bd-building-list .ops-dt-card-body {
+  grid-template-columns: minmax(0, 1fr) minmax(5.5rem, 32%);
+  gap: 12px;
+  align-content: start;
+}
+.bd-building-list .ops-dt-card-body > div { min-width: 0; }
+.bd-building-list .ops-dt-card-body dt { margin-bottom: 4px; }
+.bd-building-list .ops-dt-card-body :is(.ops-badge, .bd-next-action, .bd-list-preview) {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+/* Only the organization view has a final next-action field. */
+.org .bd-building-list .ops-dt-card-body { grid-template-rows: auto auto 1fr; }
+.org .bd-building-list .ops-dt-card-body > div:last-child {
+  grid-column: 1 / -1;
+  align-self: end;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.org .bd-building-list .ops-dt-card-body > div:last-child dt { margin-bottom: 0; }
+.org .bd-building-list .ops-dt-card-body > div:last-child:has(> dd:empty) { display: none; }
 .bd-list-preview {
   display: inline-flex;
   align-items: center;

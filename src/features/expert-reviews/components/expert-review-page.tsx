@@ -44,6 +44,7 @@ function ExpertReviewDetail({ reviewId, accessToken, userId }: { reviewId: strin
   const toast = useToast();
   const { keyFor, done } = useIdempotencyKey();
   const loaded = useAsyncData(`expert-review:${reviewId}`, (signal) => expertReviewsApi.detail(accessToken as string, reviewId, signal), Boolean(accessToken));
+  const [previewReady, setPreviewReady] = useState(false);
   const [action, setAction] = useState<ExpertAction | null>(null);
   const [reason, setReason] = useState("");
   const [reasonError, setReasonError] = useState<string | undefined>();
@@ -131,7 +132,7 @@ function ExpertReviewDetail({ reviewId, accessToken, userId }: { reviewId: strin
           ? category
             ? <CategoryReview content={category} checked={checked} onToggle={toggle} canCheck={canDecide} />
             : <Alert tone="danger" title="Không có nội dung để đối chiếu">Tải lại trang. Nếu vẫn thiếu, hãy báo quản trị FET3D; mục này chưa thẩm định được.</Alert>
-          : <ReviewModel accessToken={accessToken as string} detail={detail} />}
+          : <ReviewModel accessToken={accessToken as string} detail={detail} onPreviewReady={setPreviewReady} />}
         {!isInfrastructure && !isCategory && <ReviewContent detail={detail} />}
 
         {!pending && <section className="rev-decision" aria-label="Kết quả thẩm định">
@@ -164,6 +165,9 @@ function ExpertReviewDetail({ reviewId, accessToken, userId }: { reviewId: strin
         </Button>
       </>}>
       <div className="ops-stack">
+        {!isCategory && !previewReady && <Alert tone="warning" title="Chưa xem được mô hình 3D">
+          Hãy kiểm tra hồ sơ và vị trí thiết bị trước khi ghi kết quả. Nếu cần xem mô hình, chọn Hủy rồi tải lại bản xem trước.
+        </Alert>}
         <p className="rev-note">{action === "reject"
           ? `${Sender} sẽ đọc được lý do và phải tạo phiên bản mới để gửi lại. Kết quả này không đổi được.`
           : isCategory ? "Ngưỡng này sẽ dùng để xếp nhóm nguy cơ khi văn bản có hiệu lực. Kết quả này không đổi được." : isInfrastructure ? "Hạ tầng sẽ được khoá: mọi tình huống của bản IFC này dùng chung lối thoát, điểm tập kết và thiết bị của nó. Kết quả này không đổi được." : "Tình huống được ghi là đạt thẩm định. Kết quả này không đổi được."}</p>

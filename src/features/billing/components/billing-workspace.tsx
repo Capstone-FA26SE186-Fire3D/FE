@@ -116,7 +116,7 @@ export function BillingWorkspace() {
   const token = accessToken as string;
 
   const quotations = useAsyncData(`billing:quotes:${page}`, (signal) => billingApi.listQuotations(token, page, PAGE_SIZE, signal), enabled);
-  const entitlements = useAsyncData("billing:entitlements:all", (signal) => billingApi.listEntitlements(token, { pageSize: 100 }, signal), enabled);
+  const entitlements = useAsyncData("billing:entitlements:all", (signal) => billingApi.listServiceHistory(token, signal), enabled);
   const buildings = useAsyncData("billing:buildings", (signal) => buildingsApi.list(token, { isActive: true, page: 1, pageSize: 100 }, signal), enabled);
   const selected = useAsyncData(`billing:quotation:${selectedId}`, (signal) => billingApi.getQuotation(token, selectedId, signal), enabled && Boolean(selectedId), { keepPrevious: false });
 
@@ -133,11 +133,14 @@ export function BillingWorkspace() {
     for (const item of entitlements.data?.items ?? []) map.set(item.buildingId, [...(map.get(item.buildingId) ?? []), item]);
     return map;
   }, [entitlements.data]);
+  const serviceReady = !!entitlements.data && !entitlements.loading && entitlements.error === undefined && !!buildings.data && !buildings.loading && buildings.error === undefined;
   const serviceRows = useMemo<ServiceRow[]>(() => {
+    if (!serviceReady) return [];
     const ids = new Set<string>([...buildingItems.map((item) => item.id), ...entitlementsByBuilding.keys()]);
     return [...ids].map((buildingId) => ({ buildingId, name: nameOf[buildingId] ?? "Công trình không còn trong danh sách", summary: summarizeEntitlements(entitlementsByBuilding.get(buildingId) ?? []) }));
-  }, [buildingItems, entitlementsByBuilding, nameOf]);
+  }, [buildingItems, entitlementsByBuilding, nameOf, serviceReady]);
   const needle = urlSearch.trim().toLowerCase();
+  const selectedService = serviceRows.find((row) => row.buildingId === serviceBuilding);
   const shownServices = serviceRows.filter((row) => (!needle || row.name.toLowerCase().includes(needle)) && (!stateFilter || row.summary.state === stateFilter));
 
   const returnTo = useMemo(() => {
@@ -201,27 +204,28 @@ export function BillingWorkspace() {
       <div className="ops-subtabs-content">
         {tab === "services" && <div className="org-stack">
           {entitlements.error !== undefined && <Alert tone="danger" title="Không tải được dịch vụ" action={<Button size="sm" variant="secondary" className="mt-3" onClick={entitlements.reload}>Thử lại</Button>}>{billingErrorText(entitlements.error)}</Alert>}
+          {buildings.error !== undefined && <Alert tone="danger" title="Không tải được công trình" action={<Button size="sm" variant="secondary" onClick={buildings.reload}>Thử lại</Button>}>{billingErrorText(buildings.error)}</Alert>}
           <QuotaSummary accessToken={token} refreshKey={settled} onOpen={() => setParams({ tab: "ai" })} />
-          <DataTable
+          {entitlements.error === undefined && buildings.error === undefined && <DataTable
             caption="Dịch vụ theo công trình"
             data-testid="services-table"
             columns={serviceColumns}
             rows={shownServices}
             rowKey={(row) => row.buildingId}
-            loading={(entitlements.loading && !entitlements.data) || (buildings.loading && !buildings.data)}
+            loading={!serviceReady}
             onRowClick={(row) => setParams({ service: row.buildingId })}
             toolbar={<>
               <TableSearch value={searchText} onChange={setSearchText} label="Tìm công trình" placeholder="Tìm công trình" />
               <FilterChips label="Bộ lọc dịch vụ"><FilterChip label="Trạng thái" value={stateFilter} onChange={(value) => setParams({ state: value })} options={stateOptions} /></FilterChips>
             </>}
             empty={needle || stateFilter ? <EmptyState icon={ShieldAlert} title="Không có công trình khớp bộ lọc" description="Thử đổi từ khóa hoặc trạng thái." /> : <EmptyState icon={ShieldAlert} title="Chưa có công trình" description="Tạo công trình (tên và địa chỉ) rồi mua gói dịch vụ để kích hoạt." />}
-          />
+          />}
           <p className="bill-dim" style={{ margin: "-6px 0 0" }}>Bấm một hàng để mở chi tiết dịch vụ; Mua / Gia hạn / Nâng cấp mở hộp thoại báo giá. Học viên tối đa hiệu lực và suất đã dùng nằm trong chi tiết.</p>
 
           <section aria-labelledby="bill-recent-title" className="org-stack">
             <div className="bill-row"><h2 id="bill-recent-title" className="org-card-title" style={{ margin: 0 }}>Báo giá và thanh toán gần đây</h2><Button size="sm" variant="quiet" onClick={() => setParams({ tab: "quotes" })}>Xem tất cả</Button></div>
             {quotationsError}
-            <DataTable
+            {quotations.error === undefined && <DataTable
               caption="Báo giá gần đây"
               data-testid="recent-quotations"
               columns={quoteColumns}
@@ -230,13 +234,13 @@ export function BillingWorkspace() {
               loading={quotations.loading && !quotations.data}
               onRowClick={(item) => openQuotation(item.id)}
               empty={<EmptyState icon={FileText} title="Chưa có báo giá" description="Mua gói công trình hoặc nạp hạn mức AI để tạo báo giá đầu tiên. Giá, hạn mức và chính sách nâng cấp theo cấu hình của hệ thống." />}
-            />
+            />}
           </section>
         </div>}
 
         {tab === "quotes" && <div className="org-stack">
           {quotationsError}
-          <DataTable
+          {quotations.error === undefined && <DataTable
             caption="Danh sách báo giá"
             data-testid="quotations-table"
             columns={quoteColumns}
@@ -247,7 +251,7 @@ export function BillingWorkspace() {
             toolbar={<TableSearch value={searchText} onChange={setSearchText} label="Tìm mã đơn" placeholder="Tìm mã đơn hoặc công trình" />}
             empty={<EmptyState icon={FileText} title={needle ? "Không có báo giá khớp" : "Chưa có báo giá"} description={needle ? "Thử từ khóa khác." : "Chọn một hoặc nhiều công trình và gói 6/12 tháng để tạo báo giá đầu tiên."} />}
             pagination={totalCount > PAGE_SIZE ? { page, pageSize: PAGE_SIZE, totalCount, onPageChange: setPage } : undefined}
-          />
+          />}
           <p className="bill-dim" style={{ margin: "-6px 0 0" }}>Bấm một hàng để xem báo giá, chấp nhận, thanh toán và theo dõi kích hoạt trong ngăn bên phải.</p>
         </div>}
 
@@ -278,8 +282,8 @@ export function BillingWorkspace() {
     </Drawer>
 
     <Drawer open={Boolean(serviceBuilding)} onOpenChange={(open) => { if (!open) setParams({ service: null }); }} size="md" title={nameOf[serviceBuilding] ?? "Dịch vụ công trình"} description="Kỳ hiện tại và sắp tới, học viên tối đa hiệu lực và suất đã dùng." data-testid="service-drawer"
-      eyebrow={serviceBuilding ? <StateBadge state={serviceRows.find((row) => row.buildingId === serviceBuilding)?.summary.state ?? "none"} /> : undefined}
-      footer={canPurchase && serviceBuilding ? <><Button variant="quiet" onClick={() => { setParams({ service: null }); openCreate("service", [serviceBuilding]); }}>Mua / gia hạn</Button><Button onClick={() => { setParams({ service: null }); openCreate("upgrade", [serviceBuilding]); }}>Nâng cấp học viên</Button></> : undefined}>
+      eyebrow={selectedService ? <StateBadge state={selectedService.summary.state} /> : undefined}
+      footer={canPurchase && selectedService && serviceBuilding ? <><Button variant="quiet" onClick={() => { setParams({ service: null }); openCreate("service", [serviceBuilding]); }}>Mua / gia hạn</Button><Button onClick={() => { setParams({ service: null }); openCreate("upgrade", [serviceBuilding]); }}>Nâng cấp học viên</Button></> : undefined}>
       {serviceBuilding && <ServiceCapacity accessToken={token} buildingId={serviceBuilding} refreshKey={settled} />}
     </Drawer>
 

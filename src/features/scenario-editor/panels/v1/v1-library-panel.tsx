@@ -173,7 +173,7 @@ export function V1LibraryPanel({ accessToken, ui, onUi, draft, scenarioName, sel
       </div>
       <p className="ops-field-hint" style={{ margin: 0 }}>{kindHint[kind]}</p>
       {list.error !== undefined && (() => {
-        const view = describeLibraryError(list.error);
+        const view = describeLibraryError(list.error, "list");
         return <Alert tone="danger" title={view.kind === "denied" ? "Không có quyền xem thư viện" : "Không tải được thư viện"} action={view.kind === "denied" ? undefined : <Button size="sm" variant="secondary" className="mt-3" onClick={list.reload}>Thử lại</Button>}>{view.message}</Alert>;
       })()}
       {list.loading && !list.data && <SkeletonRows rows={4} label="Đang tải thư viện…" />}

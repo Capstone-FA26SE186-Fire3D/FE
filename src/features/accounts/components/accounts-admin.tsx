@@ -1,5 +1,6 @@
 "use client";
 
+import { errorReference } from "@/api/error-reference";
 import { MailWarning, Plus, RefreshCw, Search, ShieldAlert, UserCog, Users } from "lucide-react";
 import { useId, useState, type FormEvent } from "react";
 import { ApiError } from "@/api";
@@ -161,7 +162,7 @@ export function AccountsAdmin({ initialOrganizationId = "" }: { initialOrganizat
       }
       // Say what happened: a server error is not something the admin can fix by checking the form.
       const serverFault = cause instanceof ApiError && cause.status >= 500;
-      const trace = cause instanceof ApiError ? cause.payload?.traceId : undefined;
+      const trace = errorReference(cause);
       setFormTrace(serverFault && typeof trace === "string" ? trace : "");
       setFormError(serverFault
         ? "Máy chủ gặp lỗi khi tạo tài khoản. Lỗi này không do thông tin bạn nhập, và tài khoản chưa được tạo. Hãy thử lại sau; nếu vẫn lỗi, báo bộ phận kỹ thuật."
@@ -231,7 +232,7 @@ export function AccountsAdmin({ initialOrganizationId = "" }: { initialOrganizat
     <PageHeader
       eyebrow="Quản lý hệ thống"
       title="Tài khoản"
-      description="Tạo mới mở hộp thoại; bấm hàng để xem và khóa/kích hoạt trong ngăn bên phải."
+      description="Chọn tài khoản để xem chi tiết, khóa hoặc kích hoạt."
       breadcrumbs={[{ label: "Quản trị", href: routes.adminOverview }, { label: "Tài khoản" }]}
       actions={<><Button variant="quiet" onClick={list.reload} disabled={list.loading}><RefreshCw size={16} aria-hidden="true" />{list.loading ? "Đang tải…" : "Tải lại"}</Button><Button onClick={openCreate}><Plus size={16} aria-hidden="true" />Tạo tài khoản</Button></>}
     />

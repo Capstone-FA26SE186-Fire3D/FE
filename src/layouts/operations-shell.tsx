@@ -21,6 +21,7 @@ import { FirstPasswordChange } from "@/features/auth/components/first-password-c
 import { ThemeScope } from "@/features/theme/theme-scope";
 import { TopbarSlotContext } from "@/features/theme/topbar-slot";
 import { CommandPaletteButton, CommandPaletteProvider } from "@/features/command-palette/palette";
+import { AiLauncher } from "@/features/org-ai/floating/ai-bubble";
 import { HelpTrigger } from "@/features/tour/help-trigger";
 import { TourProvider } from "@/features/tour/tour-provider";
 import { SidebarMiniStepper } from "./sidebar-mini-stepper";
@@ -145,7 +146,7 @@ function Shell({ area, children }: { area: OperationsArea; children: ReactNode }
         <span className="ops-area-label">{current?.label ?? area.label}</span>
         <span className="ops-topbar-spacer" />
         <CommandPaletteButton />
-        {area.id === "organization" && <HelpTrigger />}
+        {area.id === "organization" && <><AiLauncher /><HelpTrigger /></>}
         <ThemeToggle />
         <Link href={user.role === 1 ? routes.workspaceAccount : routes.account} prefetch={false} className="ops-user" title={user.email}><span className="ops-avatar" aria-hidden="true">{initials(user.fullName || user.email)}</span><span className="ops-user-name">{user.fullName || user.email}</span></Link>
       </header>

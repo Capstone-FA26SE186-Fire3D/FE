@@ -48,10 +48,10 @@ function Hero() {
     <PixelScene variant="hose" className="learning-hero-scene" testId="hero-pixel-scene" />
     <div className="learning-hero-copy">
       <h2 id="ov-hero-title">Sẵn sàng cho buổi luyện tập tiếp theo</h2>
-      <p>Mở ứng dụng Android để vào công trình và luyện tập. Bạn cũng có thể đọc bài Học trước, nhưng không bắt buộc.</p>
+      <p>Mở ứng dụng Android để vào công trình và luyện tập. Bạn cũng có thể đọc bài học trước, nhưng không bắt buộc.</p>
       <div className="learning-hero-actions">
         <Link className={buttonVariants({ variant: "primary" })} href={routes.download}>Luyện tập trên ứng dụng</Link>
-        <Link className={buttonVariants({ variant: "ghost" })} href={routes.learn}>Đọc bài Học</Link>
+        <Link className={buttonVariants({ variant: "ghost" })} href={routes.learn}>Đọc bài học</Link>
       </div>
     </div>
   </section>;
@@ -71,7 +71,7 @@ function Intro() {
     <ol className="ov-steps">
       <li><span className="ov-step-no" aria-hidden="true">1</span><div><strong>Đọc bài học</strong><span>Bài viết, mẹo và video công khai.</span></div></li>
       <li><span className="ov-step-no" aria-hidden="true">2</span><div><strong>Luyện tập trên ứng dụng</strong><span>Quét mã công trình trên Android.</span></div></li>
-      <li><span className="ov-step-no" aria-hidden="true">3</span><div><strong>Xem kết quả</strong><span>Kết quả đánh giá tách khỏi hoàn thành phiên.</span></div></li>
+      <li><span className="ov-step-no" aria-hidden="true">3</span><div><strong>Xem kết quả</strong><span>Kết thúc buổi tập chưa đồng nghĩa với đạt yêu cầu. Xem điểm và tiêu chí trong mục Kết quả.</span></div></li>
     </ol>
     <div className="ov-intro-actions">
       <Button type="button" onClick={() => setTourOpen(true)} aria-haspopup="dialog">Xem hướng dẫn</Button>

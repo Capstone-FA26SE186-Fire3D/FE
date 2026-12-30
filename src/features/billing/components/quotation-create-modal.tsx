@@ -57,7 +57,7 @@ export function QuotationCreateModal({ open, onOpenChange, accessToken, mode, on
 
   const buildings = useAsyncData("billing:buildings", (signal) => buildingsApi.list(accessToken, { isActive: true, page: 1, pageSize: 100 }, signal), open && mode !== "topup");
   const packages = useAsyncData("billing:packages", (signal) => billingApi.listPackages(accessToken, signal), open && mode !== "topup");
-  const entitlements = useAsyncData("billing:entitlements:all", (signal) => billingApi.listEntitlements(accessToken, { pageSize: 100 }, signal), open && mode !== "topup");
+  const entitlements = useAsyncData("billing:entitlements:all", (signal) => billingApi.listServiceHistory(accessToken, signal), open && mode === "service");
 
   const [chosen, setChosen] = useState<{ ids: string[]; seeded: boolean }>({ ids: [], seeded: false });
   const [packageId, setPackageId] = useState("");
@@ -69,6 +69,7 @@ export function QuotationCreateModal({ open, onOpenChange, accessToken, mode, on
 
   const picked = useMemo(() => (chosen.seeded ? chosen.ids : lockedBuildingId ? [lockedBuildingId] : preselect), [chosen, lockedBuildingId, preselect]);
   const buildingItems = useMemo(() => (buildings.data?.items ?? []).filter((item) => !lockedBuildingId || item.id === lockedBuildingId), [buildings.data, lockedBuildingId]);
+  const historyReady = !!entitlements.data && !entitlements.loading && entitlements.error === undefined;
   const byBuilding = useMemo(() => {
     const map = new Map<string, Entitlement[]>();
     for (const item of entitlements.data?.items ?? []) map.set(item.buildingId, [...(map.get(item.buildingId) ?? []), item]);
@@ -130,7 +131,7 @@ export function QuotationCreateModal({ open, onOpenChange, accessToken, mode, on
   const topUpInvalid = topUpValue !== "" && (!/^\d+$/.test(topUpValue) || Number(topUpValue) < 1 || Number(topUpValue) > 2_147_483_647);
   const canSubmit = !submitting && (mode === "topup"
     ? !topUpInvalid
-    : picked.length > 0 && Boolean(packageId) && missing.length === 0 && noUpgrade.length === 0 && !checking);
+    : (mode !== "service" || historyReady) && !buildings.loading && buildings.error === undefined && !packages.loading && packages.error === undefined && picked.length > 0 && Boolean(packageId) && missing.length === 0 && noUpgrade.length === 0 && !checking);
 
   const reset = () => { setChosen({ ids: [], seeded: false }); setPackageId(""); setTopUpUnits(""); setError(null); };
 
@@ -175,6 +176,7 @@ export function QuotationCreateModal({ open, onOpenChange, accessToken, mode, on
       </fieldset> : <>
         <fieldset className="ops-fieldset"><legend>1. Công trình</legend>
           {buildings.loading && !buildings.data && <SkeletonRows rows={3} label="Đang tải công trình…" />}
+          {mode === "service" && entitlements.error !== undefined && <Alert tone="danger" title="Không tải được dịch vụ" action={<Button size="sm" variant="secondary" onClick={entitlements.reload}>Thử lại</Button>}>Chưa xác định được kỳ dịch vụ. Hãy tải lại trước khi tạo báo giá.</Alert>}
           {buildings.error !== undefined && <Alert tone="danger" title="Không tải được công trình" action={<Button size="sm" variant="secondary" className="mt-3" onClick={buildings.reload}>Thử lại</Button>}>{billingErrorText(buildings.error)}</Alert>}
           {buildings.data && buildingItems.length === 0 && <EmptyState icon={FileText} title="Chưa có công trình" description="Tạo công trình (tên và địa chỉ) trước khi mua dịch vụ." />}
           {buildingItems.length > 0 && <div className="bill-picker" role="group" aria-label="Chọn công trình">
@@ -182,7 +184,7 @@ export function QuotationCreateModal({ open, onOpenChange, accessToken, mode, on
               const state = addresses[building.id];
               const up = upgrades[building.id];
               const checked = picked.includes(building.id);
-              const action = hasPaidHistory(byBuilding.get(building.id) ?? []) ? "Gia hạn" : "Mua mới";
+              const action = !historyReady ? (entitlements.error !== undefined ? "Chưa xác định" : "Đang kiểm tra…") : hasPaidHistory(byBuilding.get(building.id) ?? []) ? "Gia hạn" : "Mua mới";
               return <label key={building.id} aria-disabled={!checked && picked.length >= MAX_LINES}>
                 <input type="checkbox" checked={checked} onChange={() => toggle(building.id)} disabled={lockedBuildingId ? true : !checked && picked.length >= MAX_LINES} />
                 <span><strong>{building.name}</strong> <span className="bill-dim">· {mode === "upgrade" ? "Nâng cấp" : action}</span>
@@ -205,7 +207,7 @@ export function QuotationCreateModal({ open, onOpenChange, accessToken, mode, on
           {packages.data && sellable.length === 0 && <EmptyState icon={FileText} title="Chưa có gói đang bán" description="Quản trị FET3D cần tạo và bật gói 6/12 tháng (đủ số học viên và hạn mức AI) trong khu Thương mại. Tổ chức không tự cấu hình giá hay hạn mức." />}
           {sellable.length > 0 && <PackagePicker packages={sellable} value={packageId} onChange={(id) => { setPackageId(id); setError(null); }} legend={mode === "upgrade" ? "Gói đích" : "Gói dịch vụ"}
             isOptionDisabled={mode === "upgrade" ? (item) => (item.learnerLimit != null && highestCurrent > 0 && item.learnerLimit <= highestCurrent ? `Không cao hơn mức hiện tại (${formatNumber(highestCurrent)} học viên).` : null) : undefined} />}
-          {mode === "service" && <p className="bill-muted">Công trình đã có lịch sử thanh toán sẽ được báo giá là gia hạn kỳ mới; chưa có thì là mua mới. Hệ thống kiểm lại khi tạo.</p>}
+          {mode === "service" && historyReady && <p className="bill-muted">Công trình đã có lịch sử thanh toán sẽ được báo giá là gia hạn kỳ mới; chưa có thì là mua mới. Hệ thống kiểm lại khi tạo.</p>}
         </fieldset>
       </>}
       {error && <Alert tone="danger" title="Chưa tạo được báo giá">{error.message}{error.details.length > 0 && <>{" "}{error.details.join(" ")}</>}</Alert>}
