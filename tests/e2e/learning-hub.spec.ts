@@ -126,9 +126,9 @@ test("no allowance left, an Assessment in progress or no policy blocks before an
   await restore(page, "trainee", () => undefined, ai);
   await page.goto("/learning-hub?view=questions");
   const panel = await openAssistant(page);
-  await expect(panel.getByTestId("trainee-ai-blocked")).toContainText("Đã hết lượt hỏi hôm nay");
+  await expect(panel.getByTestId("trainee-ai-blocked")).toContainText("Hạn mức AI hôm nay không đủ");
   await expect(panel.getByLabel("Câu hỏi", { exact: true })).toHaveCount(0);
-  await expect(page.getByTestId("trainee-ai")).toContainText("Đã hết lượt hỏi hôm nay");
+  await expect(page.getByTestId("trainee-ai")).toContainText("Hạn mức AI hôm nay không đủ");
 
   ai.quota = { ...ai.quota, canSubmit: false, blockedByAssessment: true };
   await page.reload();
@@ -137,6 +137,22 @@ test("no allowance left, an Assessment in progress or no policy blocks before an
   ai.quota = { ...ai.quota, policyActive: false, blockedByAssessment: false };
   await page.reload();
   await expect((await openAssistant(page)).getByTestId("trainee-ai-blocked")).toContainText("Trợ lý AI chưa được bật");
+  expect(ai.posts()).toHaveLength(0);
+});
+
+test("an exhausted shared budget offers lessons and does not spend personal tokens", async ({ page }) => {
+  const ai = new TraineeAiBackend();
+  ai.quota = { ...ai.quota, blockedByBudget: true, canSubmit: false };
+  await restore(page, "trainee", () => undefined, ai);
+  await page.goto("/learning-hub?view=questions");
+  const panel = await openAssistant(page);
+  await expect(panel.getByTestId("trainee-ai-blocked")).toContainText("Tạm hết ngân sách AI miễn phí");
+  await expect(panel.getByRole("link", { name: "Đọc bài học" })).toBeVisible();
+  await expect(panel.getByTestId("ai-chat-input")).toHaveCount(0);
+  await expect(page.getByTestId("trainee-ai-remaining")).toContainText("160 tokens");
+  ai.quota = { ...ai.quota, blockedByBudget: false, canSubmit: true };
+  await panel.getByRole("button", { name: "Kiểm tra lại hạn mức" }).click();
+  await expect(panel.getByTestId("ai-chat-input")).toBeVisible();
   expect(ai.posts()).toHaveLength(0);
 });
 
@@ -232,7 +248,7 @@ test("the quota is re-read on focus, at the reset time and when a request settle
   // Daily allowance used up: the bubble re-reads it right after the reset time without any user action.
   ai.quota = { ...ai.quota, remainingUnits: 0, canSubmit: false, resetsAt: new Date(Date.now() + 2_000).toISOString() };
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await expect(panel.getByTestId("trainee-ai-blocked")).toContainText("Đã hết lượt hỏi hôm nay");
+  await expect(panel.getByTestId("trainee-ai-blocked")).toContainText("Hạn mức AI hôm nay không đủ");
   ai.quota = { ...ai.quota, remainingUnits: 200, usedUnits: 0, canSubmit: true, resetsAt: "2026-10-19T17:00:00Z" };
   await expect(panel.getByTestId("trainee-ai-blocked")).toHaveCount(0, { timeout: 10_000 });
   await expect(page.getByTestId("trainee-ai-quota")).toContainText("Hôm nay còn 200 tokens");

@@ -78,17 +78,17 @@ function Manager({ accessToken }: { accessToken: string }) {
   return <div className={styles.stack} data-testid="trainee-ai">
     <div className={styles.kpis} data-testid="trainee-ai-kpis">
       <div className="ops-kpi">
-        <span className="ops-kpi-label">Lượt hỏi còn hôm nay</span>
+        <span className="ops-kpi-label">Hạn mức còn lại hôm nay</span>
         <div className="ops-kpi-row"><span className="ops-kpi-value" data-testid="trainee-ai-remaining">{quota.data ? (quota.data.policyActive ? formatQuota(quota.data.remainingUnits, unit) : "—") : quota.error !== undefined ? "—" : "…"}</span></div>
         <span className="ops-kpi-hint">{quota.data?.policyActive && quota.data.dailyUnits != null ? `Mỗi ngày ${formatQuota(quota.data.dailyUnits, unit)}` : quota.data && !quota.data.policyActive ? "Trợ lý AI chưa được bật" : "Hạn mức của riêng bạn"}</span>
       </div>
       <div className="ops-kpi">
         <span className="ops-kpi-label">Làm mới lúc</span>
         <div className="ops-kpi-row"><span className="ops-kpi-value">{quota.data?.policyActive ? formatDateTime(quota.data.resetsAt) : quota.error !== undefined ? "—" : quota.data ? "—" : "…"}</span></div>
-        <span className="ops-kpi-hint">{quota.data?.policyActive && quota.data.estimatedReserve != null ? `Mỗi câu hỏi dùng khoảng ${formatQuota(quota.data.estimatedReserve, unit)}` : "Lượt hỏi được làm mới mỗi ngày"}</span>
+        <span className="ops-kpi-hint">{quota.data?.policyActive && quota.data.estimatedReserve != null ? `Tạm giữ khi gửi ${formatQuota(quota.data.estimatedReserve, unit)}` : "Hạn mức được làm mới mỗi ngày"}</span>
       </div>
     </div>
-    {quota.error !== undefined && <Alert tone="danger" title="Chưa kiểm tra được lượt hỏi hôm nay" action={<Button type="button" size="sm" variant="secondary" className="mt-3" onClick={quota.reload}>Thử lại</Button>}>{aiErrorText(quota.error)}</Alert>}
+    {quota.error !== undefined && <Alert tone="danger" title="Chưa kiểm tra được hạn mức hôm nay" action={<Button type="button" size="sm" variant="secondary" className="mt-3" onClick={quota.reload}>Thử lại</Button>}>{aiErrorText(quota.error)}</Alert>}
     {block && <StateCard icon={quota.data?.blockedByAssessment ? Lock : Hourglass} tone="warning" role="status" kicker="Trợ lý AI" title={block.title}
       actions={<Link className={buttonVariants({ variant: "secondary" })} href={routes.learn}>Đọc bài học</Link>}>{block.text}</StateCard>}
 

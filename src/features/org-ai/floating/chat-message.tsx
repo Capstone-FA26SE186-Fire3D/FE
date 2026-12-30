@@ -17,6 +17,7 @@ import { AI_REQUEST_IDLE_BACKOFF, aiErrorText, aiRequestSignature, failureText, 
 import type { AiCitation, AiRequest } from "../types";
 import { citationHref } from "../components/request-view";
 import { traineeRequestHref } from "../trainee";
+import { requestUsage } from "../request-usage";
 import type { ChatMessage } from "./ai-bubble-context";
 
 const detailHref = (request: AiRequest, trainee?: boolean) => trainee ? traineeRequestHref(request.requestId) : `${routes.workspaceAi}?tab=${isSuccessfulDraft(request) ? "saved" : "history"}&request=${encodeURIComponent(request.requestId)}`;
@@ -119,7 +120,7 @@ export function AssistantMessage({ message, accessToken, onSettled, onApply, tra
   const copy = copyTextOf(request);
   const draft = isSuccessfulDraft(request);
   return <div className="ai-msg ai-msg--assistant" data-testid="ai-chat-answer" data-status={request.status} data-result-type={request.resultType ?? undefined}>
-    {request.status === "Failed" && <p className="ai-msg-text"><StatusBadge tone="danger">{statusLabel(request.status)}</StatusBadge> {failure ?? "Dịch vụ AI không trả được kết quả."} {trainee ? "Lượt hỏi đã tạm trừ được hoàn lại." : "Phần hạn mức đã tạm trừ được hoàn lại (xem lịch sử sử dụng)."}</p>}
+    {request.status === "Failed" && <p className="ai-msg-text"><StatusBadge tone="danger">{statusLabel(request.status)}</StatusBadge> {failure ?? "Dịch vụ AI không trả được kết quả."}</p>}
     {request.status === "NeedsReconcile" && <p className="ai-msg-text"><StatusBadge tone="warning">{statusLabel(request.status)}</StatusBadge> {failure ?? "Hệ thống chưa xác nhận được kết quả từ dịch vụ AI."} Không gửi lại câu hỏi này để tránh trừ trùng; quản trị FET3D sẽ đối soát.</p>}
     {hasResultType(request, "InsufficientEvidence") && <p className="ai-msg-text" data-testid="ai-chat-insufficient"><StatusBadge tone="warning">{statusLabel(request.status, request.resultType)}</StatusBadge> {request.result?.message?.trim() || "Các nguồn đã chọn chưa đủ thông tin để trả lời có trích dẫn. Hãy hỏi cụ thể hơn."}</p>}
     {hasResultType(request, "RejectedBySafetyGate") && <p className="ai-msg-text" data-testid="ai-chat-rejected"><StatusBadge tone="danger">{statusLabel(request.status, request.resultType)}</StatusBadge> {request.result?.message?.trim() || "Yêu cầu hoặc kết quả bị chặn bởi cổng an toàn nên không có nội dung để hiển thị."}</p>}
@@ -128,6 +129,7 @@ export function AssistantMessage({ message, accessToken, onSettled, onApply, tra
       : <p className="ai-msg-text">Máy chủ báo hoàn tất nhưng không kèm nội dung câu trả lời.</p>)}
     {draft && <DraftSummary request={request} />}
     {request.status === "Succeeded" && <CitationChips request={request} />}
+    <p className="ai-msg-usage" data-testid="ai-chat-usage">{requestUsage(request).summary}</p>
     <div className="ai-msg-actions">
       {copy && <CopyAction text={copy} />}
       {draft && onApply && readProposalState(request.result) && <button type="button" className="ai-action" onClick={() => onApply(request)} data-testid="ai-chat-apply"><FileEdit size={12} aria-hidden="true" />Dùng làm bản nháp</button>}
@@ -137,6 +139,22 @@ export function AssistantMessage({ message, accessToken, onSettled, onApply, tra
   </div>;
 }
 
-export function UserMessage({ message }: { message: Extract<ChatMessage, { role: "user" }> }) {
-  return <div className="ai-msg-row ai-msg-row--user"><p className="ai-msg ai-msg--user" data-testid="ai-chat-user"><span className="ops-sr-only">{message.operation === "ScenarioDraft" ? "Bạn yêu cầu đề xuất: " : "Bạn hỏi: "}</span>{message.text}</p></div>;
+export function UserMessage({ message, onOpenTemplate }: { message: Extract<ChatMessage, { role: "user" }>; onOpenTemplate?: () => void }) {
+  const items = message.templates;
+  const library = `${routes.workspaceLibrary}?kind=ScenarioTemplate`;
+  return <>
+    <div className="ai-msg-row ai-msg-row--user"><p className="ai-msg ai-msg--user" data-testid="ai-chat-user"><span className="ops-sr-only">{message.operation === "ScenarioDraft" ? "Bạn yêu cầu đề xuất: " : "Bạn hỏi: "}</span>{message.text}</p></div>
+    {items && <div className="ai-msg ai-msg--assistant" data-testid="ai-template-results">
+      {items === "loading" ? "Đang tìm trong thư viện…" : items === "error" ? "Chưa đọc được thư viện mẫu."
+        : !items.length ? "Chưa tìm thấy mẫu phù hợp trong thư viện." : <>
+          <strong>Kịch bản mẫu đã xuất bản</strong>
+          <ul className="ai-msg-list">{items.map((item) => <li key={item.id}>
+            <Link className="ai-action" prefetch={false} onClick={onOpenTemplate} href={`${library}&item=${encodeURIComponent(item.id)}`}>{item.name}</Link>
+            <div>{item.category} · {item.hours}</div>
+          </li>)}</ul>
+          <p className="ai-msg-note">Chưa đối chiếu hạ tầng. Mở mẫu để xem trước khi dùng.</p>
+        </>}
+      {items !== "loading" && <Link className="ai-action" prefetch={false} onClick={onOpenTemplate} href={library}>Mở thư viện mẫu</Link>}
+    </div>}
+  </>;
 }

@@ -16,9 +16,10 @@ import { isPostSlug } from "@/features/learn/slug";
 import { cn } from "@/utils/cn";
 
 import { traineeAiApi } from "../api";
+import { TOKEN_EXPLANATION } from "../request-usage";
 import { SubmitStatus } from "../components/submit-status";
 import { aiErrorText, fieldIssue } from "../labels";
-import { quotaResetDelay, TRAINEE_AI_HREF, traineeBlock } from "../trainee";
+import { quotaResetDelay, TRAINEE_AI_HREF, TRAINEE_BUDGET_BLOCK, traineeBlock } from "../trainee";
 import { urlId, type TraineeAiContext } from "../types";
 import { useAiBubble } from "./ai-bubble-context";
 import { AssistantMessage, UserMessage } from "./chat-message";
@@ -100,7 +101,10 @@ export function TraineeChatPanel({ variant, onClose, onToggleExpand, focusToken,
   // question is never sent silently without the article: the learner picks "Hỏi chung" first.
   const articleGone = articleUnresolved && (!slug || (article.error instanceof ApiError && article.error.status === 404));
 
-  const block = quota.data ? traineeBlock(quota.data) : null;
+  // The shared budget can run out between loading the panel, checking the quota and posting.
+  const budgetRefused = (phase.kind === "blocked" && phase.message?.reason === "budget")
+    || (phase.kind === "failed" && phase.error instanceof ApiError && phase.error.code === "AI_TRAINEE_BUDGET_EXHAUSTED");
+  const block = (quota.data ? traineeBlock(quota.data) : null) ?? (budgetRefused ? TRAINEE_BUDGET_BLOCK : null);
   const trimmed = text.trim();
   const maxChars = quota.data?.maxInputChars ?? null;
   const tooLong = maxChars !== null && trimmed.length > maxChars;
@@ -117,8 +121,8 @@ export function TraineeChatPanel({ variant, onClose, onToggleExpand, focusToken,
   const fieldError = tooLong ? `Dài hơn giới hạn ${maxChars} ký tự.` : phase.kind === "failed" ? fieldIssue(phase.error, "$.question") : undefined;
 
   const unit = quota.data?.quotaUnit ?? undefined;
-  const quotaText = quota.error !== undefined ? "Chưa kiểm tra được lượt hỏi hôm nay"
-    : !quota.data ? "Đang kiểm tra lượt hỏi hôm nay…"
+  const quotaText = quota.error !== undefined ? "Chưa kiểm tra được hạn mức hôm nay"
+    : !quota.data ? "Đang kiểm tra hạn mức hôm nay…"
     : !quota.data.policyActive ? "Trợ lý AI chưa được bật"
     : `Hôm nay còn ${formatQuota(quota.data.remainingUnits, unit)}${quota.data.dailyUnits != null ? ` / ${formatQuota(quota.data.dailyUnits, unit)}` : ""}`;
   const reserve = quota.data?.policyActive && quota.data.estimatedReserve != null ? formatQuota(quota.data.estimatedReserve, unit) : null;
@@ -164,8 +168,8 @@ export function TraineeChatPanel({ variant, onClose, onToggleExpand, focusToken,
         {messages.map((message) => (message.role === "user"
           ? <UserMessage key={message.id} message={message} />
           : <AssistantMessage key={message.id} message={message} accessToken={accessToken} onSettled={noteSettled} trainee />))}
-        {working && <div className="ai-msg ai-msg--assistant ai-msg--pending" data-testid="ai-chat-pending"><Spinner size={16} /><span>{phase.kind === "checking" ? "Đang kiểm tra lượt hỏi…" : "Đang gửi…"}</span></div>}
-        {(phase.kind === "failed" || phase.kind === "unknown" || (phase.kind === "blocked" && phase.message)) && <div className="ai-system">
+        {working && <div className="ai-msg ai-msg--assistant ai-msg--pending" data-testid="ai-chat-pending"><Spinner size={16} /><span>{phase.kind === "checking" ? "Đang kiểm tra hạn mức…" : "Đang gửi…"}</span></div>}
+        {!budgetRefused && (phase.kind === "failed" || phase.kind === "unknown" || (phase.kind === "blocked" && phase.message)) && <div className="ai-system">
           <SubmitStatus phase={phase} operation="TraineeAnswer" trainee onRetry={() => { if (phase.kind === "failed") { dismissPhase(); input.current?.focus(); } else retry(); }} onLook={lookRecent} onTrack={track} />
           <button type="button" className="ai-action" onClick={dismissPhase}>Bỏ qua</button>
         </div>}
@@ -183,6 +187,10 @@ export function TraineeChatPanel({ variant, onClose, onToggleExpand, focusToken,
         <div><strong>{block.title}</strong><p>{block.text}</p></div>
       </div>
       <Button asChild variant="secondary"><Link href={routes.learn}>Đọc bài học</Link></Button>
+      {block.reason === "budget" && <Button type="button" variant="quiet" onClick={() => {
+        if (budgetRefused) dismissPhase();
+        quota.reload();
+      }}>Kiểm tra lại hạn mức</Button>}
     </div> : <form className="ai-composer" onSubmit={onSubmit} aria-label="Hỏi Trợ lý AI">
       <div className={cn("ai-composer-box", fieldError && "is-invalid")}>
         <textarea ref={input} className="ai-composer-input" rows={1} value={text} onChange={(event) => setText(event.target.value)} onKeyDown={onKey} disabled={working}
@@ -191,9 +199,10 @@ export function TraineeChatPanel({ variant, onClose, onToggleExpand, focusToken,
       </div>
       {fieldError && <p className="ai-composer-error" role="alert">{fieldError}</p>}
       <p className="ai-composer-note" id="ai-composer-note">
-        <span>{reserve ? `Mỗi câu hỏi dùng khoảng ${reserve} · ` : ""}AI có thể sai, kiểm tra nguồn. Không thay hướng dẫn khẩn cấp.</span>
+        <span>{reserve ? `Tạm giữ khi gửi ${reserve} · ` : ""}AI có thể sai, kiểm tra nguồn. Không thay hướng dẫn khẩn cấp.</span>
         {maxChars !== null && <span data-testid="ai-char-count" data-over={tooLong}>{trimmed.length}/{maxChars}</span>}
       </p>
+      {reserve && unit === "tokens" && <details className="ai-token-help"><summary>Cách tính token</summary>{TOKEN_EXPLANATION}</details>}
     </form>}
   </div>;
 }

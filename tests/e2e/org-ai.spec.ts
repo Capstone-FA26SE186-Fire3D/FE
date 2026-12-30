@@ -164,8 +164,11 @@ test.describe("Organization AI page: outcomes in the drawer", () => {
     const reconcile = seedRequest(mock, { status: "NeedsReconcile", failureCode: "AI_OUTCOME_UNKNOWN", result: undefined, consumedUnits: undefined, completedAt: undefined });
     await open(page, mock, `/workspace/ai?request=${failed.requestId}`);
     await expect(page.getByText("Dịch vụ AI từ chối yêu cầu")).toBeVisible();
+    await expect(page.getByTestId("ai-usage")).toContainText("Đã tính0 tokens");
     await page.goto(`/workspace/ai?request=${reconcile.requestId}`);
     await expect(page.getByText("Chưa rõ kết quả, đang chờ đối soát")).toBeVisible();
+    await expect(page.getByTestId("ai-usage")).toContainText("Chưa chốt");
+    await expect(page.getByTestId("ai-usage")).not.toContainText("Trả lại từ phần tạm giữ");
     await expect(page.getByText("Không gửi lại câu hỏi này")).toBeVisible();
     // NeedsReconcile is not polled (it waits for an admin): only the initial read happened.
     await page.waitForTimeout(500);

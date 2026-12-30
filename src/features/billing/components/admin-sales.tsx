@@ -25,6 +25,7 @@ import { formatDateTime, formatNumber, formatVnd, isoToLocalInput, localInputToI
 import type { IssuePeriodInput, IssueQuotationInput, QuotaPolicy, Quotation, WithEtag } from "../types";
 import { CheckoutHistory, purposeLabel } from "./payment-states";
 import { QuotationCancel } from "./quotation-cancel";
+import { TokenTopUpSuggestions } from "./token-pricing";
 import { actionLabel, QuotationSnapshot, QuotationStatusBadge } from "./quotation-snapshot";
 import "../billing.css";
 
@@ -70,6 +71,15 @@ function IssueForm({ accessToken, quotation, etag, onIssued, onStale }: { access
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const [error, setError] = useState<{ message: string; details: string[] } | null>(null);
   const [saving, setSaving] = useState(false);
+
+  const policyUnit = (id: string) => policies.data?.items.find((policy) => policy.id === id)?.quotaUnit;
+  const topUpUnit = policyUnit(topUp.policyVersionId);
+  const changeTopUpPolicy = (id: string) => {
+    // Do not silently reuse a token price or quantity in a different unit.
+    const differentUnit = topUp.policyVersionId && topUpUnit !== policyUnit(id);
+    setTopUp({ ...topUp, policyVersionId: id, ...(differentUnit ? { quotaUnits: "", amount: "" } : {}) });
+    setErrors({ ...errors, topUpPolicy: undefined, topUpUnits: undefined, topUpAmount: undefined });
+  };
 
   const line = (id: string): LineForm => lines[id] ?? emptyLine;
   const setLine = (id: string, patch: Partial<LineForm>) => setLines((state) => ({ ...state, [id]: { ...(state[id] ?? emptyLine), ...patch } }));
@@ -174,12 +184,16 @@ function IssueForm({ accessToken, quotation, etag, onIssued, onStale }: { access
     {isTopUp ? <fieldset className="ops-fieldset"><legend>Nạp thêm hạn mức AI</legend>
       <p className="bill-muted">Tổ chức yêu cầu {quotation.topUp?.requestedQuotaUnits != null ? formatNumber(quotation.topUp.requestedQuotaUnits) : "không nêu số lượng"}. Nạp thêm không đổi dịch vụ công trình; chính sách phải phủ trọn khoảng hiệu lực.</p>
       <div className="ops-form-grid">
-        <Field label="Chính sách hạn mức" required error={errors.topUpPolicy}>{(p) => policyPick(p, "Chính sách hạn mức", topUp.policyVersionId, (value) => setTopUp({ ...topUp, policyVersionId: value }))}</Field>
+        <Field label="Chính sách hạn mức" required error={errors.topUpPolicy} hint="Đổi sang đơn vị khác sẽ xóa số lượng và số tiền đang nhập.">{(p) => policyPick(p, "Chính sách hạn mức", topUp.policyVersionId, changeTopUpPolicy)}</Field>
         <Field label="Số lượng hạn mức cấp" required error={errors.topUpUnits}>{(p) => <Input {...p} inputMode="numeric" value={topUp.quotaUnits} onChange={(event) => setTopUp({ ...topUp, quotaUnits: event.target.value })} />}</Field>
         <Field label="Số tiền (VND)" required error={errors.topUpAmount}>{(p) => <Input {...p} inputMode="numeric" value={topUp.amount} onChange={(event) => setTopUp({ ...topUp, amount: event.target.value })} />}</Field>
         <Field label="Hiệu lực từ" required error={errors.topUpStart} hint={`Sau hạn chấp nhận ít nhất ${START_MARGIN_MINUTES} phút.`}>{(p) => <Input {...p} type="datetime-local" value={topUp.startsAt} onChange={(event) => setTopUp({ ...topUp, startsAt: event.target.value })} />}</Field>
         <Field label="Hiệu lực đến" required error={errors.topUpEnd}>{(p) => <Input {...p} type="datetime-local" value={topUp.endsAt} onChange={(event) => setTopUp({ ...topUp, endsAt: event.target.value })} />}</Field>
       </div>
+      {topUpUnit === "tokens" && <TokenTopUpSuggestions quantity={topUp.quotaUnits} amount={topUp.amount} onPick={(tokens, price) => {
+        setTopUp({ ...topUp, quotaUnits: String(tokens), amount: String(price) });
+        setErrors({ ...errors, topUpUnits: undefined, topUpAmount: undefined });
+      }} />}
     </fieldset> : quotation.items.map((item) => {
       const form = line(item.id);
       const upgrade = item.purchaseAction === "Upgrade";

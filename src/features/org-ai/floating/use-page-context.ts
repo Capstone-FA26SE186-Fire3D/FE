@@ -4,7 +4,9 @@ import { usePathname } from "next/navigation";
 
 import { useAsyncData } from "@/api/use-async-data";
 import { buildingsApi } from "@/features/buildings/api";
+import { buildingTypeLabel } from "@/features/buildings/data/building-types";
 import { scenarioVersionsApi } from "@/features/scenarios/versions-api";
+import { parsePageContext } from "../conversation";
 
 /** What the user is looking at, read from the pathname: `/workspace/buildings/[id]` and `/workspace/buildings/[id]/scenarios/[scenarioId]`. */
 export type PageContext = {
@@ -12,18 +14,11 @@ export type PageContext = {
   scenarioId: string | null;
   buildingName: string | null;
   scenarioName: string | null;
+  buildingType: string;
+  categoryCode: string | null;
+  verified: boolean;
   loading: boolean;
 };
-
-const BUILDING_PATH = /^\/workspace\/buildings\/([^/]+)(?:\/scenarios\/([^/]+))?/;
-
-export function parsePageContext(pathname: string): { buildingId: string | null; scenarioId: string | null } {
-  const match = BUILDING_PATH.exec(pathname);
-  if (!match) return { buildingId: null, scenarioId: null };
-  const buildingId = decodeURIComponent(match[1]);
-  const scenarioId = match[2] ? decodeURIComponent(match[2]) : null;
-  return { buildingId, scenarioId };
-}
 
 /**
  * Names for the context strip ("Đang xem · Tòa nhà A › Thoát hiểm tầng 3"). The ids are the scope a request is sent with
@@ -39,6 +34,11 @@ export function usePageContext(accessToken: string, enabled: boolean): PageConte
     scenarioId,
     buildingName: buildingId ? building.data?.name ?? null : null,
     scenarioName: scenarioId ? scenario.data?.name ?? null : null,
-    loading: Boolean(buildingId) && building.loading && !building.data,
+    buildingType: buildingTypeLabel(building.data?.buildingType),
+    categoryCode: building.data?.buildingType ?? null,
+    verified: Boolean(buildingId && building.data?.id === buildingId && building.data.organizationId && !building.error &&
+      (!scenarioId || (scenario.data?.id === scenarioId && scenario.data.buildingId === buildingId &&
+        scenario.data.organizationId === building.data.organizationId && !scenario.error))),
+    loading: Boolean((buildingId && building.loading && !building.data) || (scenarioId && scenario.loading && !scenario.data)),
   };
 }

@@ -50,7 +50,7 @@ export function OrganizationAi() {
   return <div className="org">
     <PageHeader
       title="Trợ lý AI"
-      description="Chat nằm ở bong bóng nổi trên mọi trang. Trang này để xem lại lịch sử, bản đề xuất đã lưu và hạn mức AI. AI chỉ đề xuất; không tự sửa kịch bản, không phát hành, không phải chứng nhận an toàn."
+      description="Xem lại hội thoại, đề xuất đã lưu và hạn mức AI. Để tạo đề xuất mới, mở công trình rồi chọn Kịch bản. AI không tự sửa hoặc phát hành kịch bản."
       eyebrow="Huấn luyện" breadcrumbs={[{ label: "Trợ lý AI" }]}
       actions={<>
         <Button asChild variant="quiet"><Link href={BILLING_AI_HREF}><Gauge size={16} aria-hidden="true" />Hạn mức AI & nạp thêm</Link></Button>

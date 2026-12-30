@@ -1,22 +1,24 @@
 "use client";
 
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
 
 import { useAuthSession } from "@/features/auth/auth-session";
+import { buildingsApi } from "@/features/buildings/api";
+import { libraryApi } from "@/features/library/api";
+import { findTemplates, type TemplateSuggestion } from "../template-suggestions";
+import { asksForTemplates } from "./org-intent";
 
 import { orgAiApi, traineeAiApi } from "../api";
+import { appendMessage, conversationKey, forgetHistory, memoryScope, newConversation, settleMessage, type ChatMessage, type Threads } from "../conversation";
+import type { EditorContext, OrganizationContext } from "../organization-context";
 import { scenarioDraftBody, type DraftScope } from "../scenario-draft-body";
 import { traineeBlock, type TraineeTarget } from "../trainee";
-import type { AiAudience, AiOperation, AnswerInput, TraineeAiContext, TraineeAnswerInput } from "../types";
+import type { AiAudience, AiHistory, AiOperation, AiRequest, AnswerInput, TraineeAiContext, TraineeAnswerInput } from "../types";
 import { useAiSubmit, type SubmitAdapter, type SubmitPhase } from "../use-ai-submit";
 
-/**
- * One line of the floating conversation. A user line is the text that was sent; an assistant line only names the request
- * the server created for it (`GET /api/ai/requests/{id}` is the source of truth, polled by the message itself).
- */
-export type ChatMessage =
-  | { id: string; role: "user"; operation: AiOperation; text: string; at: number }
-  | { id: string; role: "assistant"; operation: AiOperation; requestId: string; at: number };
+export type { ChatMessage } from "../conversation";
+const EMPTY_THREAD: ChatMessage[] = [];
 
 export type AiBubbleApi = {
   /** Who is asking: an organization (Answer / ScenarioDraft) or a Trainee (TraineeAnswer only, own daily allowance). */
@@ -33,15 +35,21 @@ export type AiBubbleApi = {
   mode: AiOperation;
   setMode: (value: AiOperation) => void;
   messages: ChatMessage[];
+  threadKey: string;
   /** Set while a submit is in progress or ended without a tracked request (blocked, failed, unknown). */
   phase: SubmitPhase;
   working: boolean;
   /** Sends a question (Answer). Nothing is sent when the limits say no. */
-  ask: (question: string) => void;
+  ask: (question: string, context?: OrganizationContext, history?: AiHistory, remember?: boolean) => void;
+  lookupTemplates: (question: string, category: string | null) => void;
   /** Sends a scenario-draft prompt for a Building. */
-  draft: (prompt: string, buildingId: string) => void;
-  /** The situation editor names the fire infrastructure of the open situation (null when it closes); `draft` sends it along. */
-  setDraftScope: (scope: DraftScope | null) => void;
+  draft: (prompt: string, buildingId: string, scope: DraftScope | null, context?: OrganizationContext, history?: AiHistory) => void;
+  remember: boolean;
+  setRemember: (enabled: boolean) => void;
+  draftScope: EditorContext | null;
+  setDraftScope: (scope: EditorContext | null) => void;
+  useSaved: boolean;
+  setUseSaved: (value: boolean) => void;
   /** Trainee: sends a question with at most one context (an article, a Training or one of their results). */
   askTrainee: (question: string, context?: TraineeAiContext) => void;
   /** Trainee: what the next question is about; set by a page link, cleared by "Hỏi chung". */
@@ -58,7 +66,7 @@ export type AiBubbleApi = {
   dismissPhase: () => void;
   /** Bumped each time a request settled; the panel reloads quota and limits on it. */
   settledCount: number;
-  noteSettled: () => void;
+  noteSettled: (request: AiRequest) => void;
   clear: () => void;
   /** Non-null right after the panel was opened (or the drawer collapsed): the composer takes focus once, then `consumeFocus`. */
   focusToken: number | null;
@@ -78,6 +86,19 @@ const nextId = () => `m${Date.now().toString(36)}-${(seq += 1)}`;
  * replay, unknown-outcome recovery.
  */
 export function AiBubbleProvider({ children, audience = "organization" }: { children: ReactNode; audience?: AiAudience }) {
+  const { user } = useAuthSession();
+  const account = JSON.stringify([user?.id, user?.organizationId, user?.role]);
+  return audience === "trainee"
+    ? <ChatSession key={account} audience={audience} threadKey="trainee">{children}</ChatSession>
+    : <OrganizationSession key={account}>{children}</OrganizationSession>;
+}
+
+function OrganizationSession({ children }: { children: ReactNode }) {
+  const key = conversationKey(usePathname(), useSearchParams().get("tab"));
+  return <ChatSession audience="organization" threadKey={key}>{children}</ChatSession>;
+}
+
+function ChatSession({ children, audience, threadKey }: { children: ReactNode; audience: AiAudience; threadKey: string }) {
   const { accessToken, user } = useAuthSession();
   const token = accessToken ?? "";
   const trainee = audience === "trainee";
@@ -88,13 +109,29 @@ export function AiBubbleProvider({ children, audience = "organization" }: { chil
   const [mode, setMode] = useState<AiOperation>(trainee ? "TraineeAnswer" : "Answer");
   const [traineeTarget, setTraineeTarget] = useState<TraineeTarget | null>(null);
   const [composerDraft, setComposerDraft] = useState<string | null>(null);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [threads, setThreads] = useState<Threads>({});
+  const messages = threads[threadKey] ?? EMPTY_THREAD;
+  const [preferences, setPreferences] = useState<Record<string, boolean>>({});
+  const remember = preferences[threadKey] ?? !trainee;
+  const setRemember = useCallback((enabled: boolean) => {
+    setPreferences((current) => ({ ...current, [threadKey]: enabled }));
+    if (!enabled) setThreads((current) => forgetHistory(current, threadKey));
+  }, [threadKey]);
+  const [phaseKey, setPhaseKey] = useState(threadKey);
   const [settledCount, setSettledCount] = useState(0);
-  // The operation of the line being sent: the tracked callback runs after an await, when `mode` may already have changed.
-  const sending = useRef<AiOperation>(trainee ? "TraineeAnswer" : "Answer");
+  // Capture the destination before preflight. The POST may return after a route change.
+  const sending = useRef<{ key: string; operation: AiOperation; memoryScope?: string }>({ key: threadKey, operation: mode });
+  const startMessage = useCallback((operation: AiOperation, text: string, scope?: string) => {
+    sending.current = { key: threadKey, operation, memoryScope: scope };
+    setPhaseKey(threadKey);
+    const message: ChatMessage = { id: nextId(), role: "user", operation, text, at: Date.now() };
+    setThreads((current) => appendMessage(current, threadKey, message));
+  }, [threadKey]);
 
   const onTracked = useCallback((requestId: string) => {
-    setMessages((current) => (current.some((item) => item.role === "assistant" && item.requestId === requestId) ? current : [...current, { id: nextId(), role: "assistant", operation: sending.current, requestId, at: Date.now() }]));
+    const { key, operation, memoryScope } = sending.current;
+    const message: ChatMessage = { id: nextId(), role: "assistant", operation, requestId, memoryScope, at: Date.now() };
+    setThreads((current) => appendMessage(current, key, message));
   }, []);
   // A Trainee is gated by their own daily allowance and finds lost requests in their own list.
   const adapter: SubmitAdapter | undefined = useMemo(() => (trainee ? {
@@ -104,38 +141,56 @@ export function AiBubbleProvider({ children, audience = "organization" }: { chil
     },
     recent: async () => (await traineeAiApi.listRequests(token, { page: 1, pageSize: 5 })).items,
   } : undefined), [token, trainee]);
-  const { phase, submit, retry, lookRecent, track, reset, working } = useAiSubmit(token, mode, onTracked, adapter);
+  const { phase, submit, retry, lookRecent, track, reset, working } = useAiSubmit(token, onTracked, adapter);
 
-  const ask = useCallback((question: string) => {
+  const ask = useCallback((question: string, context?: OrganizationContext, history?: AiHistory, rememberTurn?: boolean) => {
     const text = question.trim();
     if (!text || !token) return;
-    sending.current = "Answer";
-    const body: AnswerInput = { question: text };
-    setMessages((current) => [...current, { id: nextId(), role: "user", operation: "Answer", text, at: Date.now() }]);
+    startMessage("Answer", text, rememberTurn ? memoryScope(context) : undefined);
+    const body: AnswerInput = { question: text, ...(context ? { context } : {}) };
+    if (history) body.history = history;
     void submit({ operation: "Answer", ...body }, (key, signal) => orgAiApi.submitAnswer(token, body, key, signal));
-  }, [submit, token]);
+  }, [submit, token, startMessage]);
 
-  // A ref, not state: it only matters at the moment a draft is sent, and the editor sets it without re-rendering the bubble.
-  const draftScope = useRef<DraftScope | null>(null);
-  const setDraftScope = useCallback((scope: DraftScope | null) => { draftScope.current = scope; }, []);
+  const [draftScope, setDraftScope] = useState<EditorContext | null>(null);
+  const lookupTemplates = useCallback(async (question: string, category: string | null) => {
+    if (!enabled || trainee || !asksForTemplates(question)) return;
+    const id = nextId();
+    const line: ChatMessage = { id, role: "user", operation: "Answer", text: question, at: Date.now(), templates: "loading" };
+    setThreads((current) => appendMessage(current, threadKey, line));
+    let templates: TemplateSuggestion[] | "error";
+    try {
+      const catalog = await buildingsApi.categories(token);
+      templates = await findTemplates(question, category, catalog, (page) =>
+        libraryApi.listItems(token, { kind: "ScenarioTemplate", page, pageSize: 50 }));
+    } catch {
+      templates = "error";
+    }
+    setThreads((current) => {
+      const thread = current[threadKey];
+      if (!thread?.some((item) => item.id === id)) return current;
+      return { ...current, [threadKey]: thread.map((item) => item.id === id ? { ...line, templates } : item) };
+    });
+  }, [enabled, trainee, token, threadKey]);
+  const [useSaved, setUseSaved] = useState(true);
 
-  const draft = useCallback((prompt: string, buildingId: string) => {
+  const draft = useCallback((prompt: string, buildingId: string, scope: DraftScope | null, context?: OrganizationContext, history?: AiHistory) => {
     const text = prompt.trim();
     if (!text || !buildingId || !token) return;
-    sending.current = "ScenarioDraft";
-    const body = scenarioDraftBody(buildingId, text, draftScope.current);
-    setMessages((current) => [...current, { id: nextId(), role: "user", operation: "ScenarioDraft", text, at: Date.now() }]);
+    startMessage("ScenarioDraft", text);
+    const body = scenarioDraftBody(buildingId, text, scope);
+    if (context) body.context = context;
+    if (history) body.history = history;
     void submit({ operation: "ScenarioDraft", ...body }, (key, signal) => orgAiApi.submitScenarioDraft(token, body, key, signal));
-  }, [submit, token]);
+  }, [submit, token, startMessage]);
 
   const askTrainee = useCallback((question: string, context?: TraineeAiContext) => {
     const text = question.trim();
     if (!text || !token) return;
-    sending.current = "TraineeAnswer";
+    startMessage("TraineeAnswer", text);
     const body: TraineeAnswerInput = { question: text, ...(context ? { context } : {}) };
-    setMessages((current) => [...current, { id: nextId(), role: "user", operation: "TraineeAnswer", text, at: Date.now() }]);
     void submit({ operation: "TraineeAnswer", ...body }, (key, signal) => traineeAiApi.submit(token, body, key, signal));
-  }, [submit, token]);
+  }, [submit, token, startMessage]);
 
   // Focus is requested here (not in the view) so a re-mount of the view on navigation never steals focus into the composer.
   const [focusToken, setFocusToken] = useState<number | null>(null);
@@ -152,14 +207,22 @@ export function AiBubbleProvider({ children, audience = "organization" }: { chil
   const closePanel = useCallback(() => { setOpen(false); setExpandedState(false); setFocusToken(null); }, []);
   const togglePanel = useCallback(() => setOpen((value) => { if (value) setExpandedState(false); else setFocusToken(Date.now()); return !value; }), []);
   const setExpanded = useCallback((value: boolean) => { setExpandedState(value); if (value) setOpen(true); else setFocusToken(Date.now()); }, []);
-  const noteSettled = useCallback(() => setSettledCount((value) => value + 1), []);
-  const clear = useCallback(() => { reset(); setMessages([]); }, [reset]);
-  const changeMode = useCallback((value: AiOperation) => { setMode(value); reset(); }, [reset]);
+  const noteSettled = useCallback((request: AiRequest) => {
+    setSettledCount((value) => value + 1);
+    if (!trainee) setThreads((current) => settleMessage(current, threadKey, request));
+  }, [threadKey, trainee]);
+  const clear = useCallback(() => {
+    if (working) return;
+    if (phaseKey === threadKey) reset();
+    setThreads((current) => newConversation(current, threadKey));
+  }, [reset, working, phaseKey, threadKey]);
+  const changeMode = useCallback((value: AiOperation) => { setMode(value); if (phaseKey === threadKey) reset(); }, [reset, phaseKey, threadKey]);
 
   const value = useMemo<AiBubbleApi>(() => ({
-    audience, enabled, accessToken: token, open, expanded, openPanel, closePanel, togglePanel, setExpanded, mode, setMode: changeMode, messages, phase, working,
-    ask, draft, setDraftScope, askTrainee, traineeTarget, setTraineeTarget, openWith, composerDraft, consumeDraft, retry: () => void retry(), lookRecent: () => void lookRecent(), track, dismissPhase: reset, settledCount, noteSettled, clear, focusToken, requestFocus, consumeFocus,
-  }), [audience, enabled, token, open, expanded, openPanel, closePanel, togglePanel, setExpanded, mode, changeMode, messages, phase, working, ask, draft, setDraftScope, askTrainee, traineeTarget, openWith, composerDraft, consumeDraft, retry, lookRecent, track, reset, settledCount, noteSettled, clear, focusToken, requestFocus, consumeFocus]);
+    lookupTemplates,
+    audience, enabled, accessToken: token, open, expanded, openPanel, closePanel, togglePanel, setExpanded, mode, setMode: changeMode, messages, threadKey, remember, setRemember, phase: phaseKey === threadKey ? phase : { kind: "idle" }, working,
+    ask, draft, draftScope, setDraftScope, useSaved, setUseSaved, askTrainee, traineeTarget, setTraineeTarget, openWith, composerDraft, consumeDraft, retry: () => void retry(), lookRecent: () => void lookRecent(), track, dismissPhase: reset, settledCount, noteSettled, clear, focusToken, requestFocus, consumeFocus,
+  }), [lookupTemplates, audience, enabled, token, open, expanded, openPanel, closePanel, togglePanel, setExpanded, mode, changeMode, messages, threadKey, remember, setRemember, phaseKey, phase, working, ask, draft, draftScope, useSaved, askTrainee, traineeTarget, openWith, composerDraft, consumeDraft, retry, lookRecent, track, reset, settledCount, noteSettled, clear, focusToken, requestFocus, consumeFocus]);
 
   return <AiBubbleContext.Provider value={value}>{children}</AiBubbleContext.Provider>;
 }

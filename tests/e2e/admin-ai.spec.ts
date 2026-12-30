@@ -21,6 +21,19 @@ async function open(page: Page, mock: AiMock, url: string, user: typeof owner | 
 const noOverflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
 
 test.describe("Admin AI: requests and reconcile", () => {
+  test("model input and output are shown separately from a zero customer charge", async ({ page }) => {
+    const mock = newAiMock();
+    const row = seedRequest(mock, { resultType: "InsufficientEvidence", result: { status: "InsufficientEvidence" },
+      consumedUnits: 0, technicalUsage: { inputTokens: 31, outputTokens: 6 }, modelVersion: "fixture-1" });
+    await open(page, mock, `/admin/ai?request=${row.requestId}`);
+    const meta = page.getByTestId("ai-admin-meta");
+    await expect(meta).toContainText("fixture-1");
+    await expect(meta).toContainText("Token đầu vào31");
+    await expect(meta).toContainText("Token đầu ra6");
+    await expect(page.getByTestId("ai-usage")).toContainText("Đã tính0 tokens");
+    await expect(page.getByTestId("ai-usage")).toContainText("Trả lại từ phần tạm giữ50 tokens");
+  });
+
   test("lists requests of every organization, filters by status and organization in the URL, opens the admin detail", async ({ page }) => {
     const mock = newAiMock();
     seedRequest(mock, { status: "Succeeded", organizationId: "org-1" });
@@ -118,7 +131,32 @@ test.describe("Admin AI: requests and reconcile", () => {
 });
 
 test.describe("Admin AI: policies", () => {
-  test("lists policies; creating has no defaults, validates like the controller and sends the exact values once", async ({ page }) => {
+  test("trainee cost preview is local and scales by active days", async ({ page }) => {
+    const mock = newAiMock();
+    await open(page, mock, "/admin/ai?tab=policies");
+    const preview = page.getByTestId("trainee-budget");
+    await preview.locator("summary").click();
+    await preview.getByLabel("Học viên dùng AI mỗi ngày").fill("1000");
+    await preview.getByLabel("Token trung bình mỗi người mỗi ngày").fill("8000");
+    const days = preview.getByLabel("Số ngày sử dụng trong tháng");
+    await days.fill("30");
+    await expect(preview.getByTestId("trainee-costs")).toContainText("39.926.400");
+    await days.fill("1");
+    await expect(preview.getByTestId("trainee-costs")).toContainText("1.330.880");
+    await preview.getByLabel(/Doanh thu dịch vụ phân bổ/).fill("10000000");
+    await expect(preview.getByTestId("trainee-costs")).toContainText("Vượt quỹ 830.880");
+    await preview.getByLabel(/Quỹ toàn hệ thống/).fill("100000");
+    await expect(preview.getByTestId("trainee-costs")).toContainText("Vượt quỹ 1.230.880");
+    await preview.getByLabel("Nguồn ngân sách").selectOption("test");
+    await preview.getByLabel(/Ngân sách thử nghiệm/).fill("1500000");
+    await expect(preview.getByTestId("trainee-costs")).toContainText("Còn 169.120");
+    await expect(preview.getByTestId("trainee-costs")).not.toContainText("39.926.400");
+    await days.fill("32");
+    await expect(preview.getByTestId("trainee-costs")).toContainText("từ 1 đến 31 ngày");
+    expect(calls(mock, "POST", "/api/admin/ai/policies")).toHaveLength(0);
+  });
+
+  test("new policies use tokens, with no preset amounts, and submit the exact values once", async ({ page }) => {
     const mock = newAiMock();
     await open(page, mock, "/admin/ai?tab=policies");
     await expect(policyRows(page)).toHaveCount(1);
@@ -126,7 +164,9 @@ test.describe("Admin AI: policies", () => {
     await expect(policyRows(page)).toContainText("tokens");
     await page.getByTestId("policy-new").click();
     const form = page.getByRole("form", { name: "Tạo chính sách AI" });
-    for (const label of ["Đơn vị hạn mức", "Tạm trừ mỗi câu hỏi", "Số ký tự đầu vào tối đa", "Số nguồn tối đa", "Hiệu lực từ", "Hiệu lực đến"]) await expect(form.getByLabel(label)).toHaveValue("");
+    await expect(form.getByLabel("Đơn vị hạn mức")).toHaveValue("Token");
+    await expect(form.getByLabel("Đơn vị hạn mức")).not.toBeEditable();
+    for (const label of ["Token tạm giữ mỗi yêu cầu", "Số ký tự đầu vào tối đa", "Số nguồn tối đa", "Hiệu lực từ", "Hiệu lực đến"]) await expect(form.getByLabel(label)).toHaveValue("");
     // The operation combobox has no preset either: it still shows its placeholder.
     await expect(form.getByLabel("Thao tác")).toHaveAttribute("data-placeholder", "true");
     await expect(form).toContainText("Không sửa được sau khi tạo");
@@ -138,17 +178,16 @@ test.describe("Admin AI: policies", () => {
 
     await form.getByLabel("Thao tác").click();
     await page.getByRole("option", { name: "Đề xuất kịch bản", exact: true }).click();
-    await form.getByLabel("Tạm trừ mỗi câu hỏi").fill("0");
+    await form.getByLabel("Token tạm giữ mỗi yêu cầu").fill("0");
     await form.getByLabel("Số ký tự đầu vào tối đa").fill("20001");
     await form.getByLabel("Số nguồn tối đa").fill("101");
     await page.getByTestId("policy-create").click();
-    await expect(form.getByText("Chọn đơn vị: lượt hỏi hoặc token.")).toBeVisible();
+    await expect(form.getByText("Số nguyên từ 1 đến 100.000.000.")).toBeVisible();
     await expect(form.getByText("Số nguyên từ 1 đến 20.000.")).toBeVisible();
     await expect(form.getByText("Số nguyên từ 1 đến 100.", { exact: true })).toBeVisible();
     expect(calls(mock, "POST", "/api/admin/ai/policies")).toHaveLength(0);
 
-    await form.getByLabel("Đơn vị hạn mức").selectOption("tokens");
-    await form.getByLabel("Tạm trừ mỗi câu hỏi").fill("120");
+    await form.getByLabel("Token tạm giữ mỗi yêu cầu").fill("120");
     await form.getByLabel("Số ký tự đầu vào tối đa").fill("6000");
     await form.getByLabel("Số nguồn tối đa").fill("12");
     await page.getByTestId("policy-create").click();
@@ -168,13 +207,12 @@ test.describe("Admin AI: policies", () => {
     const form = page.getByRole("form", { name: "Tạo chính sách AI" });
     await form.getByLabel("Thao tác").click();
     await page.getByRole("option", { name: "Hỏi đáp", exact: true }).click();
-    await form.getByLabel("Đơn vị hạn mức").selectOption("tokens");
-    await form.getByLabel("Tạm trừ mỗi câu hỏi").fill("10");
+    await form.getByLabel("Token tạm giữ mỗi yêu cầu").fill("10");
     await form.getByLabel("Số ký tự đầu vào tối đa").fill("100");
     await form.getByLabel("Số nguồn tối đa").fill("5");
     await page.getByTestId("policy-create").click();
     await expect(form.getByText("Khoảng hiệu lực chồng lên một chính sách khác")).toBeVisible();
-    await expect(form.getByLabel("Tạm trừ mỗi câu hỏi")).toHaveValue("10");
+    await expect(form.getByLabel("Token tạm giữ mỗi yêu cầu")).toHaveValue("10");
     // Endless existing period for Answer: an until in the past is rejected client-side before any call.
     await form.getByLabel("Hiệu lực đến").fill("2020-01-01T00:00");
     await page.getByTestId("policy-create").click();
@@ -186,8 +224,10 @@ test.describe("Admin AI: policies", () => {
 test.describe("Admin AI: ending a policy", () => {
   test("the row menu ends a running policy once (same key on retry), then a new period can start from that instant", async ({ page }) => {
     const mock = newAiMock();
+    mock.policies[0] = { ...mock.policies[0], quotaUnit: "requests", reserveUnits: 1 };
     await open(page, mock, "/admin/ai?tab=policies");
     await expect(policyRows(page)).toHaveCount(1);
+    await expect(policyRows(page)).toContainText("lượt hỏi");
     await expect(policyRows(page)).toContainText("không có ngày kết thúc");
     await policyRows(page).first().getByRole("button", { name: /thao tác|menu/i }).click();
     await page.getByRole("menuitem", { name: "Kết thúc chính sách" }).click();
@@ -213,13 +253,14 @@ test.describe("Admin AI: ending a policy", () => {
     const form = page.getByRole("form", { name: "Tạo chính sách AI" });
     await form.getByLabel("Thao tác").click();
     await page.getByRole("option", { name: "Hỏi đáp", exact: true }).click();
-    await form.getByLabel("Đơn vị hạn mức").selectOption("requests");
-    await form.getByLabel("Tạm trừ mỗi câu hỏi").fill("1");
+    await form.getByLabel("Token tạm giữ mỗi yêu cầu").fill("500");
     await form.getByLabel("Số ký tự đầu vào tối đa").fill("2000");
     await form.getByLabel("Số nguồn tối đa").fill("100");
     await page.getByTestId("policy-create").click();
     await expect(policyRows(page)).toHaveCount(2);
-    await expect(policyRows(page).first()).toContainText("lượt hỏi");
+    await expect(policyRows(page).filter({ hasText: "tokens" })).toHaveCount(1);
+    await expect(policyRows(page).filter({ hasText: "lượt hỏi" })).toHaveCount(1);
+    expect(calls(mock, "POST", "/api/admin/ai/policies")[0].body).toMatchObject({ quotaUnit: "tokens", reserveUnits: 500 });
   });
 });
 

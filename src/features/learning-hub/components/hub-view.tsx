@@ -31,7 +31,7 @@ type View = { key: ViewKey; label: string; short: string; icon: LucideIcon; kick
 const views: readonly View[] = [
   { key: "overview", label: "Tổng quan", short: "Tổng quan", icon: LayoutDashboard, description: "Bắt đầu từ bài đã lưu, hỏi AI hoặc mở ứng dụng để luyện tập." },
   { key: "saved", label: "Bài đã lưu", short: "Đã lưu", icon: Bookmark, description: "Quay lại bài viết, mẹo và video bạn đã lưu. Bài bị gỡ vẫn nằm ở đây cho tới khi bạn bỏ lưu." },
-  { key: "questions", label: "Trợ lý AI", short: "Trợ lý AI", icon: Sparkles, description: "Trò chuyện với trợ lý ở nút nổi góc màn hình trên mọi trang. Trang này để xem lại câu hỏi đã hỏi và lượt hỏi hôm nay. Câu trả lời luôn kèm nguồn, chỉ để tham khảo." },
+  { key: "questions", label: "Trợ lý AI", short: "Trợ lý AI", icon: Sparkles, description: "Trò chuyện với trợ lý ở nút nổi góc màn hình trên mọi trang. Xem lại hội thoại và hạn mức AI hôm nay tại đây. Câu trả lời luôn kèm nguồn, chỉ để tham khảo." },
   { key: "history", label: "Lịch sử luyện tập", short: "Lịch sử", icon: History, description: "Mỗi phiên có hai trạng thái riêng: hoàn thành phiên và kết quả đánh giá. Luyện tập lại không giới hạn." },
   { key: "support", label: "Hỗ trợ", short: "Hỗ trợ", icon: LifeBuoy },
   { key: "profile", label: "Hồ sơ", short: "Hồ sơ", icon: User },

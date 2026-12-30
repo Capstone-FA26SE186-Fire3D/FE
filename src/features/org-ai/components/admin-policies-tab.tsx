@@ -13,7 +13,7 @@ import { Combobox } from "@/components/ui/combobox";
 import { CellTitle, DataTable, type DataColumn } from "@/components/ui/data-table";
 import { ConfirmDialog, Modal } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Field, Input, Select } from "@/components/ui/field";
+import { Field, Input } from "@/components/ui/field";
 import { FilterChip, FilterChips } from "@/components/ui/filter-chip";
 import { StatusBadge, type Tone } from "@/components/ui/status-badge";
 import { useToast } from "@/components/ui/toast";
@@ -21,54 +21,16 @@ import { formatDateTime, formatNumber, quotaUnitLabel } from "@/features/billing
 
 import { adminAiApi } from "../api";
 import { aiErrorText, fieldIssue, operationLabel } from "../labels";
-import { ADMIN_AI_OPERATIONS, urlFilter, type AiPolicy, type CreateAiPolicyInput } from "../types";
+import { validatePolicy, type Errors, type Form } from "../policy-form";
+import { TraineeBudgetPreview } from "./trainee-budget-preview";
+import { TRAINEE_TOKEN_SUGGESTION } from "../trainee-budget";
+import { ADMIN_AI_OPERATIONS, urlFilter, type AiPolicy } from "../types";
 import styles from "../org-ai.module.css";
-
-/** The only units the AI service can settle (BE#176): one question = one unit, or the tokens the model read and wrote. */
-const QUOTA_UNITS = [
-  { value: "requests", label: "Lượt hỏi (requests): mỗi câu hỏi tính 1" },
-  { value: "tokens", label: "Token (tokens): theo lượng chữ AI đọc và viết" },
-] as const;
 
 const PAGE_SIZE = 20;
 
-type Form = { operation: string; quotaUnit: string; reserveUnits: string; maxInputChars: string; maxSources: string; dailyUnits: string; effectiveFrom: string; effectiveUntil: string };
-const EMPTY: Form = { operation: "", quotaUnit: "", reserveUnits: "", maxInputChars: "", maxSources: "", dailyUnits: "", effectiveFrom: "", effectiveUntil: "" };
-type Errors = Partial<Record<keyof Form, string>>;
-
+const EMPTY: Form = { operation: "", reserveUnits: "", maxInputChars: "", maxSources: "", dailyUnits: "", effectiveFrom: "", effectiveUntil: "" };
 const toIso = (local: string) => new Date(local).toISOString();
-const wholeNumber = (text: string) => (/^\d+$/.test(text.trim()) ? Number(text.trim()) : NaN);
-
-/** Same bounds the controller enforces; values are never preset: an empty field stays empty until an admin decides. */
-export function validatePolicy(form: Form): { errors: Errors; input?: CreateAiPolicyInput } {
-  const errors: Errors = {};
-  if (!(ADMIN_AI_OPERATIONS as readonly string[]).includes(form.operation)) errors.operation = "Chọn thao tác.";
-  if (!QUOTA_UNITS.some((unit) => unit.value === form.quotaUnit)) errors.quotaUnit = "Chọn đơn vị: lượt hỏi hoặc token.";
-  const reserve = wholeNumber(form.reserveUnits);
-  if (!(reserve >= 1 && reserve <= 100_000_000)) errors.reserveUnits = "Số nguyên từ 1 đến 100.000.000.";
-  const maxChars = wholeNumber(form.maxInputChars);
-  if (!(maxChars >= 1 && maxChars <= 20_000)) errors.maxInputChars = "Số nguyên từ 1 đến 20.000.";
-  const maxSources = wholeNumber(form.maxSources);
-  if (!(maxSources >= 1 && maxSources <= 100)) errors.maxSources = "Số nguyên từ 1 đến 100.";
-  // TraineeAnswer has no billing grant: each Trainee gets `dailyUnits` per day, at least one reservation.
-  const trainee = form.operation === "TraineeAnswer";
-  const daily = wholeNumber(form.dailyUnits);
-  if (trainee && !(daily >= 1 && daily <= 100_000_000)) errors.dailyUnits = "Số nguyên từ 1 đến 100.000.000.";
-  else if (trainee && reserve >= 1 && daily < reserve) errors.dailyUnits = "Phải lớn hơn hoặc bằng mức tạm trừ mỗi câu hỏi.";
-  const from = form.effectiveFrom ? new Date(form.effectiveFrom).getTime() : null;
-  const until = form.effectiveUntil ? new Date(form.effectiveUntil).getTime() : null;
-  if (from !== null && Number.isNaN(from)) errors.effectiveFrom = "Thời điểm không hợp lệ.";
-  if (until !== null && Number.isNaN(until)) errors.effectiveUntil = "Thời điểm không hợp lệ.";
-  if (until !== null && !Number.isNaN(until) && until <= (from ?? Date.now())) errors.effectiveUntil = "Phải sau thời điểm bắt đầu hiệu lực.";
-  if (Object.keys(errors).length > 0) return { errors };
-  return {
-    errors,
-    input: {
-      operation: form.operation, quotaUnit: form.quotaUnit.trim(), reserveUnits: reserve, maxInputChars: maxChars, maxSources, ...(trainee ? { dailyUnits: daily } : {}),
-      ...(form.effectiveFrom ? { effectiveFrom: toIso(form.effectiveFrom) } : {}), ...(form.effectiveUntil ? { effectiveUntil: toIso(form.effectiveUntil) } : {}),
-    },
-  };
-}
 
 /** A policy can still be ended while its period has not finished (open-ended or ending later). */
 const endable = (policy: AiPolicy, now: number) => !policy.effectiveUntil || new Date(policy.effectiveUntil).getTime() > now;
@@ -86,11 +48,15 @@ function PolicyModal({ open, accessToken, onCreated, onClose }: { open: boolean;
   const formId = useId();
   const { keyFor, done } = useIdempotencyKey();
   const [form, setForm] = useState<Form>(EMPTY);
+  const [reserveBeforeSuggestion, setReserveBeforeSuggestion] = useState<string | null>(null);
   const [errors, setErrors] = useState<Errors>({});
   const [error, setError] = useState<unknown>();
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
-  const set = (key: keyof Form) => (event: { target: { value: string } }) => setForm((current) => ({ ...current, [key]: event.target.value }));
+  const set = (key: keyof Form) => (event: { target: { value: string } }) => {
+    if (key === "reserveUnits") setReserveBeforeSuggestion(null);
+    setForm((current) => ({ ...current, [key]: event.target.value }));
+  };
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -106,6 +72,7 @@ function PolicyModal({ open, accessToken, onCreated, onClose }: { open: boolean;
       const created = await adminAiApi.createPolicy(accessToken, checked.input, keyFor(checked.input));
       done();
       setForm(EMPTY);
+      setReserveBeforeSuggestion(null);
       setErrors({});
       onCreated(created);
     } catch (cause) {
@@ -122,19 +89,32 @@ function PolicyModal({ open, accessToken, onCreated, onClose }: { open: boolean;
     <form id={formId} className={styles.stack} onSubmit={submit} aria-label="Tạo chính sách AI" noValidate>
       <Alert tone="info" title="Không sửa được sau khi tạo">Chính sách không sửa được sau khi tạo. Muốn đổi, kết thúc chính sách đang chạy (menu ··· ở cuối hàng) rồi tạo chính sách mới từ thời điểm đó; các kỳ của cùng thao tác không được chồng nhau. Không có giá trị mặc định: mọi con số do bạn quyết định.</Alert>
       <Field label="Thao tác" required error={server("$.operation", "operation")}>
-        {(props) => <Combobox {...props} aria-label="Thao tác" value={form.operation} onChange={(value) => setForm((current) => ({ ...current, operation: value }))} placeholder="Chọn thao tác…" groupLabel="Thao tác" options={ADMIN_AI_OPERATIONS.map((value) => ({ value, label: operationLabel(value) }))} />}
+        {(props) => <Combobox {...props} aria-label="Thao tác" value={form.operation} onChange={(value) => {
+          if (value === form.operation) return;
+          setForm({ ...form, operation: value, reserveUnits: reserveBeforeSuggestion ?? form.reserveUnits });
+          setReserveBeforeSuggestion(null);
+        }} placeholder="Chọn thao tác…" groupLabel="Thao tác" options={ADMIN_AI_OPERATIONS.map((value) => ({ value, label: operationLabel(value) }))} />}
       </Field>
-      <Field label="Đơn vị hạn mức" required hint="Phải trùng đơn vị hạn mức AI mà gói dịch vụ cấp cho tổ chức. Hệ thống không quy đổi giữa hai đơn vị." error={server("$.quotaUnit", "quotaUnit")}>
-        {(props) => <Select {...props} value={form.quotaUnit} onChange={set("quotaUnit")}>
-          <option value="">Chọn đơn vị…</option>
-          {QUOTA_UNITS.map((unit) => <option key={unit.value} value={unit.value}>{unit.label}</option>)}
-        </Select>}
+      <Field label="Đơn vị hạn mức" hint="Tính theo tổng số token đầu vào và đầu ra. Hạn mức cũ theo lượt vẫn giữ nguyên." error={fieldIssue(error, "$.quotaUnit")}>
+        {(props) => <Input {...props} value="Token" readOnly />}
       </Field>
+      {form.operation === "TraineeAnswer" && <div className={styles.item}>
+        <div className={styles.row}>
+          <strong>Gợi ý cho học viên · {formatNumber(TRAINEE_TOKEN_SUGGESTION)} token/ngày</strong>
+          <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => {
+            const amount = String(TRAINEE_TOKEN_SUGGESTION);
+            setReserveBeforeSuggestion(reserveBeforeSuggestion ?? form.reserveUnits);
+            setForm((current) => ({ ...current, dailyUnits: amount, reserveUnits: amount }));
+            setErrors((current) => ({ ...current, dailyUnits: undefined, reserveUnits: undefined }));
+          }}>Điền hạn mức ngày và mức tạm giữ</Button>
+        </div>
+        <p className={styles.dim}>Gợi ý dùng cùng một mức cho cả ngày và cho mỗi lần gửi. Sau câu đầu tiên có tính token, phần còn lại sẽ không đủ để gửi tiếp trong ngày.</p>
+      </div>}
       <div className={styles.grid2}>
-        <Field label="Tạm trừ mỗi câu hỏi" required hint="Khi một câu hỏi được gửi, hệ thống trừ tạm số này khỏi hạn mức để không ai dùng quá. AI trả lời xong chỉ tính phần thực dùng, phần dư được hoàn lại; AI lỗi thì hoàn lại hết. Đơn vị lượt hỏi: để 1." error={server("$.reserveUnits", "reserveUnits")}>{(props) => <Input {...props} inputMode="numeric" value={form.reserveUnits} onChange={set("reserveUnits")} />}</Field>
+        <Field label="Token tạm giữ mỗi yêu cầu" required hint="Hệ thống tạm giữ số token này khi gửi yêu cầu. Sau khi chốt mức sử dụng, phần dư được trả lại." error={server("$.reserveUnits", "reserveUnits")}>{(props) => <Input {...props} inputMode="numeric" value={form.reserveUnits} onChange={set("reserveUnits")} />}</Field>
         <Field label="Số ký tự đầu vào tối đa" required error={server("$.maxInputChars", "maxInputChars")}>{(props) => <Input {...props} inputMode="numeric" value={form.maxInputChars} onChange={set("maxInputChars")} />}</Field>
         <Field label="Số nguồn tối đa" required error={server("$.maxSources", "maxSources")}>{(props) => <Input {...props} inputMode="numeric" value={form.maxSources} onChange={set("maxSources")} />}</Field>
-        {form.operation === "TraineeAnswer" && <Field label="Hạn mức mỗi học viên mỗi ngày" required hint="Tính theo ngày giờ Việt Nam; gồm phần đã tính và phần đang tạm trừ. Không lấy từ hạn mức của tổ chức." error={server("$.dailyUnits", "dailyUnits")}>{(props) => <Input {...props} inputMode="numeric" value={form.dailyUnits} onChange={set("dailyUnits")} data-testid="policy-daily-units" />}</Field>}
+        {form.operation === "TraineeAnswer" && <Field label="Hạn mức mỗi học viên mỗi ngày" required hint="Ngân sách token riêng theo ngày giờ Việt Nam, gồm cả phần đã dùng và phần đang tạm giữ. Không trừ vào hạn mức của tổ chức." error={server("$.dailyUnits", "dailyUnits")}>{(props) => <Input {...props} inputMode="numeric" value={form.dailyUnits} onChange={set("dailyUnits")} data-testid="policy-daily-units" />}</Field>}
       </div>
       <div className={styles.grid2}>
         <Field label="Hiệu lực từ" hint="Để trống: có hiệu lực ngay khi tạo." error={server("$.effectiveFrom", "effectiveFrom")}>{(props) => <Input {...props} type="datetime-local" value={form.effectiveFrom} onChange={set("effectiveFrom")} />}</Field>
@@ -198,7 +178,7 @@ export function AdminPoliciesTab({ accessToken }: { accessToken: string }) {
   const columns: DataColumn<AiPolicy>[] = [
     { key: "operation", header: "Thao tác", primary: true, render: (policy) => <CellTitle title={operationLabel(policy.operation)} /> },
     { key: "unit", header: "Đơn vị", width: 130, render: (policy) => <CellTitle title={quotaUnitLabel(policy.quotaUnit)} sub={quotaUnitLabel(policy.quotaUnit) !== policy.quotaUnit ? `mã nhập: ${policy.quotaUnit}` : undefined} /> },
-    { key: "reserve", header: "Tạm trừ", width: 110, align: "right", render: (policy) => formatNumber(policy.reserveUnits) },
+    { key: "reserve", header: "Tạm giữ", width: 110, align: "right", render: (policy) => formatNumber(policy.reserveUnits) },
     { key: "chars", header: "Ký tự tối đa", width: 120, align: "right", hideBelow: 1100, render: (policy) => formatNumber(policy.maxInputChars) },
     { key: "sources", header: "Nguồn tối đa", width: 120, align: "right", hideBelow: 1100, render: (policy) => formatNumber(policy.maxSources) },
     { key: "daily", header: "Hạn mức/ngày", width: 130, align: "right", hideBelow: 1200, render: (policy) => (policy.dailyUnits != null ? formatNumber(policy.dailyUnits) : "—") },
@@ -207,6 +187,7 @@ export function AdminPoliciesTab({ accessToken }: { accessToken: string }) {
   ];
 
   return <div className={styles.stack}>
+    <TraineeBudgetPreview />
     <DataTable<AiPolicy>
       caption="Chính sách hạn mức AI"
       data-testid="ai-policies-table"

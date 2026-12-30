@@ -18,6 +18,7 @@ import { billingErrorText, isStatus } from "../errors";
 import { formatDate, formatNumber, formatVnd, isoToLocalInput, localInputToIso, quotaUnitLabel } from "../format";
 import type { DiscountInput, DiscountKind, DiscountRule, PackageInput, QuotaPolicy, ServicePackage } from "../types";
 import { keepEdits } from "@/utils/keep-edits";
+import { includedTokens, tokenCosts } from "../token-pricing";
 import "../billing.css";
 
 type ErrorMap = Record<string, string | undefined>;
@@ -62,6 +63,14 @@ export function PackagesSection({ accessToken }: { accessToken: string }) {
 
   const policyItems = policies.data?.items ?? [];
   const policyById = (id: string | null | undefined) => policyItems.find((item) => item.id === id);
+  const suggestedTokens = includedTokens(form.durationMonths);
+  const packageUnit = policyById(form.aiPolicyVersionId)?.quotaUnit;
+  const tokenPolicyAvailable = policyItems.some((item) => item.quotaUnit === "tokens");
+  const choosePackagePolicy = (id: string) => {
+    const changedUnit = form.aiPolicyVersionId && packageUnit !== policyById(id)?.quotaUnit;
+    setForm({ ...form, aiPolicyVersionId: id, ...(changedUnit ? { aiQuotaUnits: "" } : {}) });
+    setErrors({ ...errors, aiPolicyVersionId: undefined });
+  };
   const policyOptions = [
     ...policyItems.map((policy) => ({ value: policy.id, label: policyLabel(policy) })),
     ...(form.aiPolicyVersionId && !policyById(form.aiPolicyVersionId) ? [{ value: form.aiPolicyVersionId, label: "Chính sách không còn trong danh sách" }] : []),
@@ -178,9 +187,21 @@ export function PackagesSection({ accessToken }: { accessToken: string }) {
           <Field label="Thời hạn (tháng)" required error={errors.durationMonths} hint="6 hoặc 12.">{(p) => <Combobox {...p} aria-label="Thời hạn (tháng)" value={form.durationMonths} onChange={(value) => setForm({ ...form, durationMonths: value })} options={DURATION_OPTIONS} placeholder="Chọn thời hạn" groupLabel="Thời hạn" />}</Field>
           <Field label="Suất học viên" required error={errors.learnerLimit} hint="Mỗi tài khoản Trainee được tính một suất khi bắt đầu buổi học đầu tiên trong thời hạn sử dụng. Học lại trong cùng thời hạn sử dụng không dùng thêm suất; quét, xem và tải tệp không dùng suất.">{(p) => <Input {...p} inputMode="numeric" value={form.learnerLimit} onChange={(event) => setForm({ ...form, learnerLimit: event.target.value })} />}</Field>
           <Field label="Hạn mức AI kèm gói" required error={errors.aiQuotaUnits} hint="0 nếu không kèm hạn mức AI. Đơn vị theo chính sách.">{(p) => <Input {...p} inputMode="numeric" value={form.aiQuotaUnits} onChange={(event) => setForm({ ...form, aiQuotaUnits: event.target.value })} />}</Field>
-          <Field label="Phiên bản chính sách hạn mức" className="ops-span-all" required={Number(form.aiQuotaUnits) > 0} error={errors.aiPolicyVersionId} hint="Bắt buộc khi gói có hạn mức AI; chính sách phải phủ cả kỳ dịch vụ khi phát hành.">
-            {(p) => <Combobox {...p} aria-label="Phiên bản chính sách hạn mức" value={form.aiPolicyVersionId} onChange={(value) => setForm({ ...form, aiPolicyVersionId: value })} options={policyOptions} placeholder="Không dùng chính sách" searchPlaceholder="Tìm theo đơn vị hoặc mã" groupLabel="Phiên bản" clearable disabled={Number(form.aiQuotaUnits) <= 0 && !form.aiPolicyVersionId} loading={policies.loading && !policies.data} />}
+          <Field label="Phiên bản chính sách hạn mức" className="ops-span-all" required={Number(form.aiQuotaUnits) > 0} error={errors.aiPolicyVersionId} hint="Chính sách phải phủ cả kỳ dịch vụ. Đổi đơn vị sẽ xóa số lượng đang nhập.">
+            {(p) => <Combobox {...p} aria-label="Phiên bản chính sách hạn mức" value={form.aiPolicyVersionId} onChange={choosePackagePolicy} options={policyOptions} placeholder="Không dùng chính sách" searchPlaceholder="Tìm theo đơn vị hoặc mã" groupLabel="Phiên bản" clearable loading={policies.loading && !policies.data} />}
           </Field>
+          {suggestedTokens && !editing?.item && (!form.aiPolicyVersionId || packageUnit === "tokens") && <div className="ops-span-all bill-pricing" data-testid="token-included">
+            <div className="bill-row">
+              <strong>Gợi ý cho cả kỳ {form.durationMonths} tháng · {formatNumber(suggestedTokens)} token</strong>
+              {packageUnit === "tokens" && <Button type="button" size="sm" variant="secondary" onClick={() => {
+                setForm({ ...form, aiQuotaUnits: String(suggestedTokens) });
+                setErrors({ ...errors, aiQuotaUnits: undefined });
+              }}>Điền hạn mức gợi ý</Button>}
+            </div>
+            <p className="bill-muted">{packageUnit === "tokens"
+              ? `Chi phí AI ước tính nếu dùng hết mức gợi ý với MCP từ ${formatVnd(tokenCosts(suggestedTokens).typical)} đến ${formatVnd(tokenCosts(suggestedTokens).heavy)}. Xem giả định tại Chính sách hạn mức.`
+              : tokenPolicyAvailable ? "Chọn chính sách token để dùng gợi ý." : "Cần có chính sách token trước khi áp dụng gợi ý."}</p>
+          </div>}
           <Field label="Mô tả" className="ops-span-all" error={errors.description}>{(p) => <Textarea {...p} rows={3} value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} />}</Field>
         </div>
         <label className="bill-check"><input type="checkbox" className="ops-check" checked={form.isActive} onChange={(event) => setForm({ ...form, isActive: event.target.checked })} /><span>Đang bán (tổ chức thấy và chọn được khi gói đủ điều kiện)</span></label>
