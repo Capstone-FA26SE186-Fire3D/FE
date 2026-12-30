@@ -3,6 +3,19 @@ import { floorNames } from "../../scenario-editor/v1/floor-names";
 import { localToGlb } from "../../scenario-editor/v1/matrix";
 import type { MapFile, Polygon, Snapshot } from "./grid";
 
+type Placement = Snapshot["objects"][number];
+
+export function isBlocker(o: Placement) {
+  return o.kind === "BlockedElement" || (o.kind === "Equipment" && o.capability?.id === "door.exit_locked");
+}
+
+export function hazardKind(o: Placement) {
+  if (o.kind !== "Hazard") return null;
+  const id = o.capability?.id;
+  if (id === "smoke.source" || id === "hazard.smoke") return "smoke";
+  return !id || id === "fire.source" || id === "hazard.fire" ? "fire" : null;
+}
+
 export type PlanMark = { kind: "spawn" | "fire" | "smoke" | "exit" | "assembly" | "up" | "down"; x: number; z: number };
 /** One storey as line art, in metres. `box` is the drawn area; the other fields are SVG path data. */
 export type PlanFloor = { id: string; name: string; box: { x: number; z: number; w: number; h: number }; floor: string; solid: string; door: string; blocked: string; marks: PlanMark[] };
@@ -22,12 +35,13 @@ export function buildPlan(map: MapFile, snapshot: Snapshot): PlanFloor[] {
     const corners = floor.walkable.flatMap((polygon) => polygon.outer);
     let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
     for (const [x, z] of corners) { left = Math.min(left, x); right = Math.max(right, x); top = Math.min(top, z); bottom = Math.max(bottom, z); }
-    const blockedIds = new Set(objects.filter((object) => object.kind === "BlockedElement" && object.placement.floorId === floor.id).map((object) => object.anchorId));
+    const blockedIds = new Set(objects.filter((object) => isBlocker(object) && object.placement.floorId === floor.id).map((object) => object.anchorId));
     const marks: PlanMark[] = [];
     for (const object of objects) {
       if (object.placement.floorId !== floor.id) continue;
+      if (object.kind === "Goal" && (object.capability?.id === "refuge.area" || blockedIds.has(object.anchorId))) continue;
       const kind = object.kind === "Spawn" ? "spawn"
-        : object.kind === "Hazard" ? (/smoke/i.test(object.capability?.id ?? "") ? "smoke" : "fire")
+        : object.kind === "Hazard" ? hazardKind(object)
           : object.category === "Exit" ? "exit"
             : object.category === "AssemblyPoint" ? "assembly" : null;
       if (!kind) continue;
