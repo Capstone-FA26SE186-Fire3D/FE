@@ -73,17 +73,17 @@ export function QuotationSnapshot({ quotation, organizationName }: { quotation: 
       <div><dt>Số lượng được cấp</dt><dd>{topUp?.quotaUnits != null ? formatQuota(topUp.quotaUnits, topUp.quotaUnit) : "Chờ quản trị FET3D chốt khi phát hành"}</dd></div>
       <div><dt>Hiệu lực hạn mức</dt><dd>{topUp?.startsAt && topUp.endsAt ? `${formatDateTime(topUp.startsAt)} – ${formatDateTime(topUp.endsAt)}` : "Chờ phát hành"}</dd></div>
       <div><dt>Chính sách</dt><dd className="bill-wrap">{topUp?.policyVersionId ? "Đã chốt khi phát hành báo giá" : "Chờ phát hành"}</dd></div>
-    </dl> : <Table className="bill-table" caption={`Các dòng của báo giá ${quotation.quotationNumber}`}>
+    </dl> : <Table className="bill-table bill-quote-lines" caption={`Các dòng của báo giá ${quotation.quotationNumber}`}>
       <thead><tr><th>Công trình</th><th>Gói / kỳ</th><th>Học viên · hạn mức AI</th><th className="bill-money">{upgrade ? "Phí" : "Đơn giá/tháng"}</th><th className="bill-money">Tạm tính</th><th className="bill-money">Giảm giá</th><th className="bill-money">Thành tiền</th></tr></thead>
       <tbody>
         {quotation.items.map((line) => <tr key={line.id} data-testid="quotation-line" data-action={line.purchaseAction}>
-          <td><span className="ops-cell-primary">{line.buildingName || "—"}<span className="ops-cell-sub">{line.buildingAddress || "Chưa có địa chỉ"}</span></span></td>
-          <td>{line.packageName}<span className="ops-cell-sub">{line.durationMonths} tháng · {actionLabel[line.purchaseAction] ?? "Khác"}</span>{period(line) && <span className="ops-cell-sub">Kỳ {period(line)}</span>}{line.purchaseAction === "Upgrade" && <span className="ops-cell-sub">Giữ kỳ hiện tại và các suất đã dùng</span>}</td>
-          <td><Capacity line={line} /></td>
-          <td className="bill-money">{line.pricingBasis === "OneTime" ? <span>Một lần</span> : formatVnd(line.unitPrice)}</td>
-          <td className="bill-money">{formatVnd(line.subtotalAmount)}</td>
-          <td className="bill-money">{line.discountAmount ? `− ${formatVnd(line.discountAmount)}` : formatVnd(0)}</td>
-          <td className="bill-money"><strong>{formatVnd(line.totalAmount)}</strong></td>
+          <td data-label="Công trình"><span className="ops-cell-primary">{line.buildingName || "—"}<span className="ops-cell-sub">{line.buildingAddress || "Chưa có địa chỉ"}</span></span></td>
+          <td data-label="Gói / kỳ">{line.packageName}<span className="ops-cell-sub">{line.durationMonths} tháng · {actionLabel[line.purchaseAction] ?? "Khác"}</span>{period(line) && <span className="ops-cell-sub">Kỳ {period(line)}</span>}{line.purchaseAction === "Upgrade" && <span className="ops-cell-sub">Giữ kỳ hiện tại và các suất đã dùng</span>}</td>
+          <td data-label="Học viên · hạn mức AI"><Capacity line={line} /></td>
+          <td data-label={upgrade ? "Phí" : "Đơn giá/tháng"} className="bill-money">{line.pricingBasis === "OneTime" ? <span>Một lần</span> : formatVnd(line.unitPrice)}</td>
+          <td data-label="Tạm tính" className="bill-money">{formatVnd(line.subtotalAmount)}</td>
+          <td data-label="Giảm giá" className="bill-money">{line.discountAmount ? `− ${formatVnd(line.discountAmount)}` : formatVnd(0)}</td>
+          <td data-label="Thành tiền" className="bill-money"><strong>{formatVnd(line.totalAmount)}</strong></td>
         </tr>)}
       </tbody>
     </Table>}

@@ -165,7 +165,8 @@
 @media (max-width: 767px) {
   .learning-topnav, .learning-theme-top { display: none; }
   .learning-nav-theme { display: flex; }
-  .learning-topbar-brand { position: absolute; left: 50%; transform: translateX(-50%); margin: 0; }
+  .learning-topbar-brand { margin-right: auto; }
+  .learning-topbar { gap: 6px; padding-inline: 10px; }
   .learning-topbar { justify-content: space-between; }
   .learning-avatar { margin-left: auto; }
   .learning-main { padding: 20px 16px calc(84px + env(safe-area-inset-bottom)); }

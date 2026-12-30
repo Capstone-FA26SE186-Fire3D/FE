@@ -15,7 +15,7 @@ export const BUILDING_ROUTE = /^\/workspace\/buildings\/([^/]+)/;
 
 export const tourSteps: TourStep[] = [
   { key: "nav-buildings", requiresBuilding: false, title: "Mọi thứ bắt đầu từ Công trình", text: "Mỗi công trình đi qua sáu bước: thông tin, IFC, kịch bản, phiên bản, phát hành và sử dụng." },
-  { key: "buildings-list", requiresBuilding: false, title: "Danh sách công trình của tổ chức", text: "Bấm vào một hàng để mở công trình; cột “Việc tiếp theo” cho biết bước đang chờ bạn." },
+  { key: "buildings-list", requiresBuilding: false, title: "Danh sách công trình của tổ chức", text: "Chọn công trình để mở. Xem mục “Việc tiếp theo” để biết cần làm gì." },
   { key: "tab-journey", requiresBuilding: true, title: "Tab Hành trình: bước tiếp theo luôn ở đầu", text: "Hành trình gom tiến độ sáu bước và điều kiện phát hành của công trình vào một chỗ." },
   { key: "tab-ifc", requiresBuilding: true, title: "Tab IFC: nơi tải và theo dõi mô hình", text: "Tải IFC bằng nút duy nhất ở đây. Tiến trình xử lý, kết quả kiểm tra tự động, xem trước 3D và thiết bị phát hiện đều nằm trong tab này." },
   { key: "upload-ifc", requiresBuilding: true, title: "Tải mô hình IFC tại đây", text: "Đây là nơi duy nhất để tải IFC. Kéo thả tệp .ifc vào hộp thoại; tiến trình hiện ngay trong tab này." },
@@ -27,7 +27,10 @@ export const TOUR_NEEDS_BUILDING_TEXT = "Mở một công trình để xem các 
 /** The target element of a step, or null when it is absent or has no box (hidden sidebar on a phone). */
 export function findTourTarget(key: TourStep["key"]): HTMLElement | null {
   if (typeof document === "undefined") return null;
-  const element = document.querySelector<HTMLElement>(`[data-tour="${key}"]`);
+  const area = document.querySelector<HTMLElement>(`[data-tour="${key}"]`);
+  const element = key === "buildings-list"
+    ? area?.querySelector<HTMLElement>(".bd-next-action, .ops-dt-card-title, .ops-dt-title-main, .ops-page-header") ?? area
+    : area;
   if (!element || !element.isConnected) return null;
   const box = element.getBoundingClientRect();
   return box.width > 0 && box.height > 0 ? element : null;

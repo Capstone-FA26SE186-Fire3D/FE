@@ -174,7 +174,7 @@ export function SituationsTab({ accessToken }: { accessToken: string }) {
   ];
 
   return <>
-    {list.error !== undefined && <Alert tone="danger" className="mb-4" title="Không tải được danh sách tình huống" action={<Button size="sm" variant="secondary" className="mt-3" onClick={list.reload}>Thử lại</Button>}>{describeLearnError(list.error).message}</Alert>}
+    {list.error !== undefined && <Alert tone="danger" className="mb-4" title="Không tải được danh sách tình huống" action={<Button size="sm" variant="secondary" className="mt-3" onClick={list.reload}>Thử lại</Button>}>{describeLearnError(list.error, "list").message}</Alert>}
     <DataTable
       caption="Danh mục tình huống bài học"
       data-testid="learn-situations-table"

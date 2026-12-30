@@ -50,7 +50,7 @@ const RESULT_TYPE: Record<AiResultType, { label: string; tone: Tone }> = {
   KnowledgeAnswer: { label: "Câu trả lời", tone: "success" },
   ScenarioDraft: { label: "Đề xuất kịch bản", tone: "success" },
   InsufficientEvidence: { label: "Chưa đủ căn cứ", tone: "warning" },
-  RejectedBySafetyGate: { label: "Bị cổng an toàn từ chối", tone: "danger" },
+  RejectedBySafetyGate: { label: "Yêu cầu bị chặn theo quy tắc an toàn", tone: "danger" },
 };
 
 export const resultTypeLabel = (resultType: string) => RESULT_TYPE[resultType as AiResultType]?.label ?? "Kết quả khác";

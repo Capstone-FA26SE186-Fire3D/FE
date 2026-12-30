@@ -4,14 +4,20 @@
  */
 
 /* ───────── launcher ───────── */
-/* In the scenario editor the panel's own fields sit under the bubble: drop the text pill there, keep the round button. */
-body:has(.se-panel-scroll) .ai-launcher-pill { display: none; }
-.ai-launcher { position: fixed; right: 24px; bottom: 24px; z-index: 55; display: flex; align-items: center; gap: 12px; }
-.ai-launcher-pill { display: inline-flex; align-items: center; height: 36px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface-raised); color: var(--text); font: inherit; font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; box-shadow: var(--shadow-pop); animation: ops-fade 200ms ease-out; }
-.ai-launcher-button { display: inline-grid; place-items: center; width: 56px; height: 56px; border: 0; border-radius: 999px; background: var(--ember); color: var(--ember-foreground); cursor: pointer; box-shadow: 0 8px 24px rgba(238, 134, 84, .45); transition: transform 150ms ease, box-shadow 150ms ease, background-color 150ms ease; }
-.ai-launcher-button:hover { background: var(--ember-hover); transform: translateY(-1px); }
+.ai-toolbar { flex: 0 0 auto; }
+.ai-launcher { position: fixed; right: 24px; bottom: 24px; z-index: 55; pointer-events: none; }
+.ai-launcher-button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; pointer-events: auto;
+  min-width: 44px; min-height: 44px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 10px;
+  background: var(--surface); color: var(--ember); font: inherit; font-size: 13px; font-weight: 600;
+  white-space: nowrap; cursor: pointer; transition: background-color 150ms ease;
+}
+.ai-launcher .ai-launcher-button { box-shadow: var(--shadow-pop); border-radius: 999px; }
+.ai-launcher-pill { color: var(--text); }
+@media (max-width: 1279px) { .ai-toolbar .ai-launcher-pill { display: none; } }
+.ai-launcher-button:hover { background: var(--ember-soft); }
 .ai-launcher-button:focus-visible { outline: 2px solid var(--ember); outline-offset: 3px; }
-.ai-launcher[data-open] .ai-launcher-button { box-shadow: 0 4px 14px rgba(238, 134, 84, .3); }
+.ai-toolbar[data-open] .ai-launcher-button { background: var(--ember-soft); }
 @media (max-width: 767px) {
   .ai-launcher { right: 16px; bottom: 16px; }
   .ai-launcher-pill { display: none; }

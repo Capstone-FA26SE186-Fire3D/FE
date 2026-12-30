@@ -53,8 +53,9 @@ export function LearnCms() {
   return <>
     {header}
     <SubTabs label="Quản lý bài học" value={section} className="mb-4" onValueChange={(value) => { if (isSection(value) && value !== section) setParams({ ...Object.fromEntries(SECTION_PARAMS.map((key) => [key, null])), section: value === "posts" ? null : value }); }}
-      items={[{ value: "posts", label: "Bài viết" }, { value: "situations", label: "Tình huống" }]} />
+      items={[{ value: "posts", label: "Bài viết" }, { value: "situations", label: "Tình huống" }]}>
     {section === "posts" ? <PostsTab accessToken={accessToken} onOpen={(id) => setParams({ post: id, quick: null })} /> : <SituationsTab accessToken={accessToken} />}
+    </SubTabs>
     {post === "new" && <NewPostModal accessToken={accessToken} onClose={() => setParams({ post: null })} onCreated={(id) => setParams({ post: id, version: null, tab: null })} />}
   </>;
 }

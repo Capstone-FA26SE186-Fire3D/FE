@@ -316,7 +316,7 @@ function EditorBody({ accessToken, initialPost, initialVersion, screen, onTab, o
       </div>
     </header>
 
-    <SubTabs label="Trình soạn bài" value={screen} onValueChange={(value) => onTab(value === "content" ? "" : value)} items={SCREENS} />
+    <SubTabs label="Trình soạn bài" value={screen} onValueChange={(value) => onTab(value === "content" ? "" : value)} items={SCREENS}>
 
     {(error || conflict || (showIssues && (clientIssues.length > 0 || refusedVideo) && !readOnly)) && <div className="ops-stack">
       {error && <Alert tone={error.kind === "stale" ? "warning" : "danger"} title={error.title}><ErrorList view={error} /></Alert>}
@@ -406,6 +406,7 @@ function EditorBody({ accessToken, initialPost, initialVersion, screen, onTab, o
         onNewVersion={() => start({ kind: "newVersion" })} />
     </div>}
 
+    </SubTabs>
     {operation && <Modal open onOpenChange={(open) => { if (!open) closeOperation(); }} size="sm"
       title={operation.kind === "publish" ? "Xuất bản bản nháp này?" : operation.kind === "newVersion" ? "Tạo bản nháp mới?" : operationCopy?.title ?? ""}
       description={operation.kind === "publish" ? "Bản nháp trở thành bản công khai và không sửa được nữa. Muốn sửa tiếp phải tạo bản nháp mới." : operation.kind === "newVersion" ? "Bản nháp mới được tạo từ nội dung đang hiển thị ở đây. Bản công khai hiện tại giữ nguyên." : lifecycleBody(operation.operation, !!post.data.publishedVersionId)}

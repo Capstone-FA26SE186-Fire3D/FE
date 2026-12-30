@@ -2,7 +2,7 @@
 
 import { Search } from "lucide-react";
 import dynamic from "next/dynamic";
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { DialogRoot } from "@/components/ui/dialog";
 
 // cmdk, the building search and the nav list load the first time the palette opens; the shell only ships the shortcut.
@@ -44,8 +44,10 @@ export function CommandPaletteProvider({ children }: { children: ReactNode }) {
   </PaletteContext.Provider>;
 }
 
-/** Topbar "Tìm nhanh ⌘K" button. */
+const subscribePlatform = () => () => {};
+const isApple = () => /Mac|iPhone|iPad/.test(navigator.platform);
 export function CommandPaletteButton() {
   const { open } = useCommandPalette();
-  return <button type="button" className="ops-topbar-search" onClick={open} aria-label="Tìm nhanh (Ctrl K)"><Search size={16} aria-hidden="true" /><span>Tìm nhanh</span><kbd>⌘K</kbd></button>;
+  const mac = useSyncExternalStore(subscribePlatform, isApple, () => false);
+  return <button type="button" className="ops-topbar-search" onClick={open} aria-label={mac ? "Tìm nhanh (Command K)" : "Tìm nhanh (Ctrl K)"}><Search size={16} aria-hidden="true" /><span>Tìm nhanh</span><kbd>{mac ? "⌘K" : "Ctrl+K"}</kbd></button>;
 }

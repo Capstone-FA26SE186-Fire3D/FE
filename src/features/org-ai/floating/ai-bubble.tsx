@@ -26,30 +26,38 @@ const ApplyTargetDialog = dynamic(() => import("../components/apply-target-dialo
 export { useAiBubble } from "./ai-bubble-context";
 
 /**
- * Floating "Trợ lý AI" on every `/workspace/*` page (Figma 43:197 / 43:255 / 57:731) for the OrganizationUser, and on the
- * Trainee's learning hub (`AiBubbleProvider audience="trainee"`, own daily allowance and question context). The admin
- * never sees it. Collapsed: pill + ember sparkle button, bottom-right. Open: a 400×600 panel anchored bottom-right, a
- * full-screen sheet under 768px, or (expand) a 640px drawer. The conversation lives in `AiBubbleProvider` (layout), so it
- * survives navigation; this component only draws it and manages focus (into the composer on open, back to the launcher
- * on close) and Escape.
+ * The workspace and learning hub own a toolbar slot. Standalone articles keep the floating launcher.
  */
-export function AiBubble() {
+export function AiLauncher({ floating = false }: { floating?: boolean }) {
+  const { enabled, open, togglePanel, expanded } = useAiBubble();
+  const launcher = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(open);
+  const phone = useMediaQuery("(max-width: 767px)");
+  useEffect(() => {
+    if (!open && wasOpen.current) launcher.current?.focus({ preventScroll: true });
+    wasOpen.current = open;
+  }, [open]);
+
+  if (!enabled) return null;
+  return <div className={floating ? "ai-launcher" : "ai-toolbar"} data-open={open || undefined} data-testid="ai-bubble">
+    <button ref={launcher} type="button" className="ai-launcher-button" onClick={togglePanel} aria-expanded={open}
+      aria-controls={open && !expanded && !phone ? "ai-bubble-panel" : undefined} aria-label={open ? "Đóng Trợ lý AI" : "Hỏi Trợ lý AI"}
+      title={open ? "Đóng Trợ lý AI" : "Hỏi Trợ lý AI"} data-testid="ai-bubble-button">
+      <Sparkles size={20} aria-hidden="true" />
+      {!open && <span className="ai-launcher-pill" data-testid="ai-bubble-pill">Hỏi Trợ lý AI</span>}
+    </button>
+  </div>;
+}
+
+export function AiBubble({ floating = false }: { floating?: boolean }) {
   const bubble = useAiBubble();
-  const { audience, enabled, accessToken, open, expanded, openPanel, closePanel, togglePanel, setExpanded, focusToken, consumeFocus } = bubble;
+  const { audience, enabled, accessToken, open, expanded, closePanel, setExpanded, focusToken, consumeFocus } = bubble;
   const router = useRouter();
   const pathname = usePathname();
   const phone = useMediaQuery("(max-width: 767px)");
   const trainee = audience === "trainee";
   const context = usePageContext(accessToken, enabled && open && !trainee);
-  const launcher = useRef<HTMLButtonElement>(null);
   const [applying, setApplying] = useState<AiRequest | null>(null);
-  const wasOpen = useRef(open);
-
-  // Focus returns to the launcher when the panel closes (the composer took it on open, see the provider's focusToken).
-  useEffect(() => {
-    if (!open && wasOpen.current) launcher.current?.focus();
-    wasOpen.current = open;
-  }, [open]);
 
   const onApply = useCallback((request: AiRequest) => {
     // Already in the editor of a scenario: the proposal is offered to that draft directly (the editor re-reads it by id).
@@ -70,12 +78,7 @@ export function AiBubble() {
   const showDrawer = open && expanded;
 
   return <>
-    <div className="ai-launcher" data-open={open || undefined} data-testid="ai-bubble">
-      {!open && <button type="button" className="ai-launcher-pill" onClick={openPanel} tabIndex={-1} aria-hidden="true" data-testid="ai-bubble-pill">Hỏi Trợ lý AI</button>}
-      <button ref={launcher} type="button" className="ai-launcher-button" onClick={togglePanel} aria-expanded={open} aria-controls={showPanel ? "ai-bubble-panel" : undefined} aria-label={open ? "Đóng Trợ lý AI" : "Hỏi Trợ lý AI"} data-testid="ai-bubble-button">
-        <Sparkles size={26} aria-hidden="true" />
-      </button>
-    </div>
+    {floating && <AiLauncher floating />}
 
     <AnimatePresence>
       {showPanel && <m.div key={pathname} id="ai-bubble-panel" className="ai-panel-float" role="dialog" aria-modal="false" aria-labelledby="ai-bubble-title" onKeyDown={onPanelKey}

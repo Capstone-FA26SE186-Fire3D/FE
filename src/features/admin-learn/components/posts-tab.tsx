@@ -125,8 +125,8 @@ export function PostsTab({ accessToken, onOpen }: { accessToken: string; onOpen:
   const copy = action && action.op !== "publish" ? lifecycleCopy[action.op] : null;
 
   return <>
-    {list.error !== undefined && <Alert tone="danger" className="mb-4" title="Không tải được danh sách bài" action={<Button size="sm" variant="secondary" className="mt-3" onClick={list.reload}>Thử lại</Button>}>{describeLearnError(list.error).message}</Alert>}
-    <DataTable
+    {list.error !== undefined && <Alert tone="danger" className="mb-4" title="Không tải được danh sách bài" action={<Button size="sm" variant="secondary" className="mt-3" onClick={list.reload}>Thử lại</Button>}>{describeLearnError(list.error, "list").message}</Alert>}
+    {list.error === undefined && <DataTable
       caption="Danh sách bài học"
       data-testid="learn-posts-table"
       columns={columns}
@@ -145,7 +145,7 @@ export function PostsTab({ accessToken, onOpen }: { accessToken: string; onOpen:
       </>}
       empty={<EmptyState icon={filtering ? Search : BookOpen} title={filtering ? "Không có bài phù hợp." : "Chưa có bài nào"} description={filtering ? "Thử đổi hoặc xóa bộ lọc. Tìm kiếm và lọc theo loại chỉ áp dụng cho trang đang mở." : "Tạo bài đầu tiên: lưu bản nháp rồi xuất bản khi nội dung và nguồn đã sẵn sàng."} />}
       pagination={total > PAGE_SIZE ? { page, pageSize: PAGE_SIZE, totalCount: total, onPageChange: setPage } : undefined}
-    />
+    />}
     <p className="learn-list-note" style={{ marginTop: 10 }}>
       Bấm hàng để sửa nhanh tiêu đề, tóm tắt và tình huống; menu “···” xuất bản, ẩn, xóa hoặc khôi phục; chỉnh sửa đầy đủ (nội dung, phiên bản) mở trình soạn.
       {(kind || needle) && ` Tìm kiếm và lọc theo loại chỉ áp dụng cho ${loaded.length} bài của trang đang mở; bài chưa xuất bản lần nào thì chưa có loại.`}

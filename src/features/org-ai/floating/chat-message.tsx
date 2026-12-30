@@ -1,8 +1,10 @@
 "use client";
 
+import { useCopyText } from "@/utils/use-copy-text";
+
 import { Check, Copy, ExternalLink, FileEdit, RefreshCw } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef } from "react";
 
 import { ApiError } from "@/api/types/common";
 import { usePolling } from "@/api/use-polling";
@@ -50,10 +52,14 @@ export function CitationChips({ request }: { request: AiRequest }) {
 }
 
 function CopyAction({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false);
-  return <button type="button" className="ai-action" onClick={() => { void navigator.clipboard?.writeText(text).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 1500); }, () => undefined); }} data-testid="ai-chat-copy">
+  const { copy, copied, failed } = useCopyText(text);
+  return <><button type="button" className="ai-action" onClick={() => void copy()} data-testid="ai-chat-copy">
     {copied ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}{copied ? "Đã sao chép" : "Sao chép"}
-  </button>;
+  </button>
+    {failed && <label role="status">Không chép được. Chọn nội dung để chép thủ công.
+      <textarea readOnly value={text} onFocus={(event) => event.currentTarget.select()} />
+    </label>}
+  </>;
 }
 
 /** Text a reader copies from a request: the answer, the draft name + objectives, or the message the AI gave instead. */
@@ -123,7 +129,7 @@ export function AssistantMessage({ message, accessToken, onSettled, onApply, tra
     {request.status === "Failed" && <p className="ai-msg-text"><StatusBadge tone="danger">{statusLabel(request.status)}</StatusBadge> {failure ?? "Dịch vụ AI không trả được kết quả."}</p>}
     {request.status === "NeedsReconcile" && <p className="ai-msg-text"><StatusBadge tone="warning">{statusLabel(request.status)}</StatusBadge> {failure ?? "Hệ thống chưa xác nhận được kết quả từ dịch vụ AI."} Không gửi lại câu hỏi này để tránh trừ trùng; quản trị FET3D sẽ đối soát.</p>}
     {hasResultType(request, "InsufficientEvidence") && <p className="ai-msg-text" data-testid="ai-chat-insufficient"><StatusBadge tone="warning">{statusLabel(request.status, request.resultType)}</StatusBadge> {request.result?.message?.trim() || "Các nguồn đã chọn chưa đủ thông tin để trả lời có trích dẫn. Hãy hỏi cụ thể hơn."}</p>}
-    {hasResultType(request, "RejectedBySafetyGate") && <p className="ai-msg-text" data-testid="ai-chat-rejected"><StatusBadge tone="danger">{statusLabel(request.status, request.resultType)}</StatusBadge> {request.result?.message?.trim() || "Yêu cầu hoặc kết quả bị chặn bởi cổng an toàn nên không có nội dung để hiển thị."}</p>}
+    {hasResultType(request, "RejectedBySafetyGate") && <p className="ai-msg-text" data-testid="ai-chat-rejected"><StatusBadge tone="danger">{statusLabel(request.status, request.resultType)}</StatusBadge> {request.result?.message?.trim() || "Không có nội dung để hiển thị."}</p>}
     {hasResultType(request, "KnowledgeAnswer") && (typeof request.result?.answer === "string"
       ? <p className="ai-msg-text" data-testid="ai-chat-answer-text">{request.result.answer}</p>
       : <p className="ai-msg-text">Máy chủ báo hoàn tất nhưng không kèm nội dung câu trả lời.</p>)}

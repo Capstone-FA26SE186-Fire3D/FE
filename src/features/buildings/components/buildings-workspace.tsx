@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useIdempotencyKey } from "@/api/idempotency";
 import { ApiError } from "@/api/types/common";
-import { useAsyncData } from "@/api/use-async-data";
+import { invalidateAsyncData, useAsyncData } from "@/api/use-async-data";
 import { useUrlParams, useUrlSearch } from "@/api/use-url-params";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -31,7 +31,7 @@ import { describeApiError, describeBuildingWriteError, formatDateTime } from "..
 const shortDate = new Intl.DateTimeFormat("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric" });
 const formatShortDate = (value: string) => { const date = new Date(value); return Number.isNaN(date.getTime()) ? "—" : shortDate.format(date); };
 import type { Building, BuildingSummary } from "../types";
-import { useBuildingStep, type BuildingStep } from "../use-building-step";
+import { buildingStepTag, useBuildingStep, type BuildingStep } from "../use-building-step";
 import { PreviewPanel } from "./preview-panel";
 import { RecentBuildingCard } from "./recent-building-card";
 import { ScenarioMatches } from "./scenario-matches";
@@ -69,7 +69,8 @@ type PreviewTarget = NonNullable<BuildingStep["preview"]> & { buildingId: string
 function StepCell({ accessToken, building, enabled, onPreview }: { accessToken: string; building: BuildingSummary; enabled: boolean; onPreview: (target: PreviewTarget) => void }) {
   const step = useBuildingStep(accessToken, building.id, enabled && building.isActive);
   if (!building.isActive) return <StatusBadge tone="neutral">Đã lưu trữ</StatusBadge>;
-  if (!step.data) return step.error !== undefined ? <span className="ops-muted">—</span> : <Skeleton style={{ height: 22, width: 110, borderRadius: 999 }} />;
+  if (step.error !== undefined) return <span className="ops-muted">Chưa tải được tiến độ</span>;
+  if (!step.data) return <Skeleton style={{ height: 22, width: 110, borderRadius: 999 }} />;
   const preview = step.data.preview;
   return <div className="bd-list-stack">
     <StatusBadge tone={step.data.tone} data-testid="building-step">{step.data.label}</StatusBadge>
@@ -83,7 +84,11 @@ function StepCell({ accessToken, building, enabled, onPreview }: { accessToken: 
 function NextActionCell({ accessToken, building, enabled }: { accessToken: string; building: BuildingSummary; enabled: boolean }) {
   const step = useBuildingStep(accessToken, building.id, enabled && building.isActive);
   if (!building.isActive) return null;
-  const action = step.data?.action ?? (step.error !== undefined ? { label: "Mở công trình", icon: "open" as const, tab: "journey" as const } : null);
+  if (step.error !== undefined) return <Button type="button" size="sm" variant="secondary" data-row-stop onClick={(event) => {
+    event.stopPropagation();
+    invalidateAsyncData(buildingStepTag(building.id));
+  }}>Thử lại</Button>;
+  const action = step.data?.action;
   if (!action) return <Skeleton style={{ height: 36, width: 120 }} />;
   const Icon = ACTION_ICONS[action.icon];
   return <Button asChild size="sm" variant="secondary" className="bd-next-action"><Link href={detailHref(building.id, action)} data-row-stop onClick={(event) => event.stopPropagation()}><Icon size={14} aria-hidden="true" />{action.label}</Link></Button>;
@@ -355,7 +360,8 @@ export function BuildingsWorkspace({ organizationId: organizationIdProp }: { org
     {organization.error !== undefined && <Alert tone="danger" title="Không đọc được tổ chức">Tổ chức không tồn tại hoặc bạn không có quyền xem. Hãy chọn lại từ danh sách tổ chức.</Alert>}
     {error !== undefined && <Alert tone="danger" title="Không tải được danh sách" action={<RetryButton error={error} onRetry={reload} />}>{describeApiError(error, loadError)}</Alert>}
 
-    <DataTable<BuildingSummary>
+    {(error === undefined || items.length > 0) && <DataTable<BuildingSummary>
+      className="bd-building-list"
       data-testid="buildings-table"
       caption="Danh sách công trình"
       columns={columns}
@@ -374,7 +380,7 @@ export function BuildingsWorkspace({ organizationId: organizationIdProp }: { org
       empty={empty}
       cardBelow={view === "cards" ? 100000 : 640}
       pagination={totalCount > PAGE_SIZE ? { page, pageSize: PAGE_SIZE, totalCount, onPageChange: setPage } : undefined}
-    />
+    />}
     {!isAdmin && data && items.length > 0 && <p className="org-list-note">Hiển thị {items.length} trên {typeFilter ? allItems.length : totalCount} · Lưu trữ nằm trong menu “···” của từng hàng và không thể hoàn tác.</p>}
     {!isAdmin && data && items.length > 0 && <p className="ops-sr-only"><Link href={routes.workspaceAnalytics}><BarChart3 size={14} aria-hidden="true" />Xem báo cáo</Link></p>}
 

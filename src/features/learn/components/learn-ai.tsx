@@ -31,7 +31,7 @@ export function LearnAiScope({ children }: { children: ReactNode }) {
 function LearnAiBubble() {
   const bubble = useOptionalAiBubble();
   if (!bubble?.enabled) return null;
-  return <ThemeScope className="learning-scope learn-ai-scope" forcedMode="dark"><ToastProvider><MotionProvider><TooltipProvider><AiBubble /></TooltipProvider></MotionProvider></ToastProvider></ThemeScope>;
+  return <ThemeScope className="learning-scope learn-ai-scope" forcedMode="dark"><ToastProvider><MotionProvider><TooltipProvider><AiBubble floating /></TooltipProvider></MotionProvider></ToastProvider></ThemeScope>;
 }
 
 /**

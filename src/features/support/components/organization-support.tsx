@@ -158,7 +158,7 @@ function TicketsTab({ accessToken, myId, audience }: { accessToken: string; myId
 
   return <>
     {list.error !== undefined && <Alert tone="danger" className="mb-4" title="Không tải được danh sách yêu cầu" action={<Button size="sm" variant="secondary" className="mt-3" onClick={list.reload}>Thử lại</Button>}>{errorText(list.error, "Hãy kiểm tra kết nối rồi thử lại.")}</Alert>}
-    <DataTable
+    {list.error === undefined && <DataTable
       caption="Yêu cầu hỗ trợ của bạn"
       data-testid="tickets-table"
       columns={columns}
@@ -175,8 +175,8 @@ function TicketsTab({ accessToken, myId, audience }: { accessToken: string; myId
       </>}
       empty={<EmptyState icon={status || needle ? Search : Inbox} title={status || needle ? "Không có yêu cầu phù hợp." : "Bạn chưa gửi yêu cầu hỗ trợ nào"} description={status || needle ? "Thử đổi từ khóa hoặc bộ lọc trạng thái." : audience === "trainee" ? "Khi gặp sự cố với bài học, ứng dụng hoặc tài khoản, hãy tạo yêu cầu để đội FET3D hỗ trợ." : "Khi gặp sự cố với công trình, mô hình IFC hoặc tài khoản, hãy tạo yêu cầu để đội FET3D hỗ trợ."} />}
       pagination={total > PAGE_SIZE ? { page, pageSize: PAGE_SIZE, totalCount: total, onPageChange: setPage } : undefined}
-    />
-    <p className="ops-field-hint" style={{ margin: "10px 0 0" }}>Bấm một hàng để xem hội thoại trong ngăn bên phải. “Tạo yêu cầu” mở hộp thoại chỉ gồm chủ đề và mô tả.</p>
+    />}
+    <p className="ops-field-hint" style={{ margin: "10px 0 0" }}>Chọn yêu cầu để xem trao đổi. “Tạo yêu cầu” mở hộp thoại chỉ gồm chủ đề và mô tả.</p>
 
     <CreateTicketModal open={creating} accessToken={accessToken} audience={audience} onClose={() => setCreating(false)} onCreated={(id) => { setCreating(false); list.reload(); setParams({ ticket: id, page: 1, create: null }); }} />
     {ticketId && <TicketDrawer key={ticketId} ticketId={ticketId} accessToken={accessToken} myId={myId} onClose={() => setParams({ ticket: null, page })} />}
@@ -252,7 +252,7 @@ function FeedbackTab({ accessToken, audience }: { accessToken: string; audience:
 
   return <>
     {list.error !== undefined && <Alert tone="danger" className="mb-4" title="Không tải được phản hồi" action={<Button size="sm" variant="secondary" className="mt-3" onClick={list.reload}>Thử lại</Button>}>{errorText(list.error, "Hãy kiểm tra kết nối rồi thử lại.")}</Alert>}
-    <DataTable
+    {list.error === undefined && <DataTable
       caption="Phản hồi bạn đã gửi"
       data-testid="feedback-table"
       columns={columns}
@@ -268,7 +268,7 @@ function FeedbackTab({ accessToken, audience }: { accessToken: string; audience:
       </>}
       empty={<EmptyState icon={status ? Search : MessageSquareText} title={status ? "Không có phản hồi phù hợp." : "Bạn chưa gửi phản hồi nào"} description={status ? "Thử đổi bộ lọc trạng thái." : audience === "trainee" ? "Chia sẻ góp ý về bài học, ứng dụng hoặc trải nghiệm luyện tập để FET3D cải thiện." : "Chia sẻ góp ý về công cụ, mô hình hoặc trải nghiệm sử dụng để FET3D cải thiện."} />}
       pagination={total > PAGE_SIZE ? { page, pageSize: PAGE_SIZE, totalCount: total, onPageChange: setPage } : undefined}
-    />
+    />}
     <CreateFeedbackModal open={creating} accessToken={accessToken} onClose={() => setCreating(false)} onCreated={() => { setCreating(false); list.reload(); }} />
   </>;
 }

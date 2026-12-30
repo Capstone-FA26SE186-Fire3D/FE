@@ -124,6 +124,19 @@
 .ops-dt-card .bill-row-actions { justify-content: flex-start; flex-wrap: wrap; }
 .bill-periods { padding: 0; border: 0; background: transparent; }
 .ops-drawer .bill-table { min-width: 560px; }
+.ops-table-wrap:has(.bill-quote-lines) { container-type: inline-size; }
+@container (max-width: 820px) {
+  .ops-table.bill-quote-lines, .ops-drawer .ops-table.bill-quote-lines { display: block; min-width: 0; width: 100%; }
+  .bill-quote-lines thead { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+  .bill-quote-lines tbody { display: grid; gap: 12px; }
+  .bill-quote-lines tbody tr { display: grid; min-width: 0; border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+  .bill-quote-lines tbody tr td {
+    display: grid; grid-template-columns: minmax(0, 36%) minmax(0, 1fr); gap: 10px;
+    padding: 8px 0; overflow-wrap: anywhere; white-space: normal; height: auto;
+  }
+  .bill-quote-lines tbody td::before { content: attr(data-label); grid-row: 1 / span 4; text-align: left; color: var(--muted); font-size: 12px; }
+  .bill-quote-lines tbody td > * { min-width: 0; white-space: normal; }
+}
 @media (max-width: 900px) { .bill-kpis { grid-template-columns: minmax(0, 1fr); } .bill-kpis-6 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 /* Two columns: a long label wraps to two lines, so every tile keeps room for two and the numbers still line up. */
 @media (max-width: 900px) { .bill-kpis-6 .ops-kpi-label { line-height: 1.35; min-height: 2.7em; } }

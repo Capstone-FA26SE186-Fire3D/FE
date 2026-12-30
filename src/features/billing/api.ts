@@ -207,6 +207,19 @@ export const billingApi = {
   async listEntitlements(accessToken: string, filters: EntitlementFilters, signal?: AbortSignal): Promise<PageResponse<Entitlement>> {
     return toPageResponse(await apiClient.request<BillingPageResponse<Entitlement>>("/api/billing/entitlements", { headers: headers(accessToken), query: { page: 1, pageSize: 50, ...filters }, signal }));
   },
+  /** A missing row implies "new" only after the complete history has loaded. */
+  async listServiceHistory(accessToken: string, signal?: AbortSignal) {
+    const first = await billingApi.listEntitlements(accessToken, { page: 1, pageSize: 100 }, signal);
+    const items = [...first.items];
+    for (let page = 2; items.length < first.totalCount; page++) {
+      const next = await billingApi.listEntitlements(accessToken, { page, pageSize: 100 }, signal);
+      if (!next.items.length || next.totalCount !== first.totalCount || next.page !== page) {
+        throw new Error("Dữ liệu dịch vụ đã thay đổi. Vui lòng tải lại.");
+      }
+      items.push(...next.items);
+    }
+    return { ...first, items };
+  },
   /** Current and upcoming paid service of one Building: effective learner limit, seats used/remaining, upgrades. */
   getBuildingServiceEntitlement(accessToken: string, buildingId: string, signal?: AbortSignal) {
     return apiClient.request<BuildingServiceEntitlement>(`/api/buildings/${buildingId}/service-entitlement`, { headers: headers(accessToken), signal });
