@@ -718,6 +718,39 @@ test.describe("saved 2D preview",()=>{
 
     await page.getByRole("button", { name: "Chơi ngay" }).click();
     await expect(page.getByLabel("Mặt bằng chơi thử 2D")).toBeFocused();
+    const route = page.getByTestId("preview-route");
+    await expect(route).toContainText(/Tuyến cố định đến lối thoát.*m/);
+    const board = page.getByLabel("Mặt bằng chơi thử 2D");
+    // The map must contain the cyan trail, not just a matching label in the HUD.
+    const trailPixels = () => board.evaluate((canvas: HTMLCanvasElement) => {
+      const { data } = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
+      let count = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i] === 34 && data[i + 1] === 211 && data[i + 2] === 238) count++;
+      }
+      return count;
+    });
+    expect(await trailPixels()).toBeGreaterThan(200);
+    if (process.env.PREVIEW_ROUTE_SHOT) await page.screenshot({ path: process.env.PREVIEW_ROUTE_SHOT });
+    const initial = await route.innerText();
+    // Send discrete steps without the wall clock triggering held-key repeats.
+    const walk = (key: string, count: number) => board.evaluate((el, steps) => {
+      for (let i = 0; i < steps.count; i++) {
+        el.dispatchEvent(new KeyboardEvent("keydown", { key: steps.key }));
+        el.dispatchEvent(new KeyboardEvent("keyup", { key: steps.key }));
+      }
+    }, { key, count });
+    await walk("ArrowDown", 30);
+    await walk("ArrowRight", 70);
+    await expect(page.getByText("Nhấn E để chuyển tầng", { exact: true })).toBeInViewport();
+    await board.press("e");
+    await expect(route).toHaveText(initial);
+    expect(await trailPixels()).toBeGreaterThan(200);
+    await walk("ArrowLeft", 80);
+    await expect(page.getByText("Đã đến đích", { exact: true })).toBeInViewport();
+    await page.getByRole("button", { name: "Chơi lại", exact: true }).click();
+    await expect(page.getByLabel("Mặt bằng chơi thử 2D")).toBeFocused();
+    await expect(route).toHaveText(initial);
     expect(downloads).toBe(1); // the map the page already checked is played, not downloaded again
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "Dựng gói 3D" }).click(); // opens the step, starts nothing

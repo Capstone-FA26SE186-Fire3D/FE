@@ -94,7 +94,7 @@ function ticketError(error: unknown) {
   }
 }
 
-export async function loadGame(v: ScenarioVersionDetail, token: string, cached: Verified | undefined, abort: AbortSignal): Promise<Verified> {
+export async function loadGame(v: ScenarioVersionDetail, token: string, cached: Verified | undefined, abort: AbortSignal, activeKey?: string): Promise<Verified> {
   const signal = AbortSignal.any([abort, AbortSignal.timeout(60000)]);
   const ticket = async () => {
     try {
@@ -105,6 +105,9 @@ export async function loadGame(v: ScenarioVersionDetail, token: string, cached: 
   };
   let t = await ticket();
   const key = identify(t, v);
+  // A periodic check may revoke access, but must never swap the board or replan mid-round.
+  if (activeKey !== undefined && key !== activeKey)
+    throw new PreviewError("Mặt bằng đã thay đổi. Hãy bắt đầu lượt mới để dùng mặt bằng mới.");
   if (cached?.key === key) return cached;
   performance.mark("preview-download");
   const download = () => {

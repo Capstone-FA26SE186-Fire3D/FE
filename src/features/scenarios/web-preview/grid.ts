@@ -1,21 +1,20 @@
 import { isMatrix16, localToGlb, type Vec3 } from "../../scenario-editor/v1/matrix";
-import { buildPlan, type PlanFloor } from "./plan";
+import { buildPlan, isBlocker, hazardKind, type PlanFloor } from "./plan";
+import { fixedRoute, open, STEP, type Weights, type Route } from "./route";
+
+export { open, STEP };
 
 type XY = [number, number];
 export type Polygon = { ifcGlobalId: string; outer: XY[]; holes: XY[][] };
 type Floor = { id: string; elevation: number; transform: number[]; walkable: Polygon[]; obstacles: Polygon[]; doors: Polygon[] };
 type End = { floorId: string; position: XY };
 export type MapFile = { schema: string; revisionId: string; sourceSha256: string; units: string; axis: string; coordinateTransform: number[]; floors: Floor[]; stairs: { ifcGlobalId: string; from: End; to: End }[]; issues: { code: string; floorId?: string }[] };
-type Placement = { kind: string; anchorId?: string; placement: { floorId: string; position: Vec3 }; capability?: { id: string } };
-export type Snapshot = { schemaVersion: string; geometry: { artifactId: string; sha256Hash: string }; objects: Placement[] };
-export type Level = { id: string; x: number; z: number; w: number; h: number; cells: Uint8Array; offset: number };
+type Placement = { kind: string; anchorId?: string; placement: { floorId: string; position: Vec3 }; capability?: { id: string }; parameters?: { intensity?: number; ratePerSecond?: number; activationSeconds?: number } };
+export type Snapshot = { schemaVersion: string; geometry: { artifactId: string; sha256Hash: string }; objects: Placement[]; routingConfig?: Weights };
+export type Level = { id: string; elevation: number; x: number; z: number; w: number; h: number; cells: Uint8Array; offset: number };
 export type Spot = { floor: number; cell: number };
-export type Game = { levels: Level[]; start: Spot; goals: Spot[]; hazards: (Spot & { smoke: boolean })[]; stairs: Map<number, Spot>; warnings: string[]; /** Line art of the same storeys, in the order of `levels`. */ plan: PlanFloor[] };
-export const STEP = 0.10;
+export type Game = { levels: Level[]; start: Spot; goals: (Spot & { assembly: boolean })[]; route: Route; hazards: (Spot & { smoke: boolean; strength: number })[]; stairs: Map<number, Spot>; warnings: string[]; /** Line art of the same storeys, in the order of `levels`. */ plan: PlanFloor[] };
 // 0 = impassable, 1 = open floor, 2 = door, 3 = locked door, 4 = wall or column.
-export function open(level: Level, cell: number) {
-  return level.cells[cell] === 1 || level.cells[cell] === 2;
-}
 function requireValid(ok: unknown, message = "Dữ liệu mặt bằng không hợp lệ."): asserts ok {
   if (!ok) throw new Error(message);
 }
@@ -80,29 +79,6 @@ function clearance(l: Level) {
   }
 }
 
-function checkRoute(game: Game, total: number) {
-  const { levels, start, stairs, goals } = game;
-  const seen = new Uint8Array(total), queue = new Uint32Array(total);
-  const destinations = new Set(goals.map(p => levels[p.floor].offset + p.cell));
-  let head = 0, tail = 0;
-  function visit(l: Level, c: number) {
-    const key = l.offset + c;
-    if (!seen[key] && open(l, c)) { seen[key] = 1; queue[tail++] = key; }
-  }
-  visit(levels[start.floor], start.cell);
-  let l = levels[start.floor];
-  while (head < tail) {
-    const key = queue[head++];
-    if (destinations.has(key)) return;
-    if (key < l.offset || key >= l.offset + l.cells.length) l = levels.find(f => key >= f.offset && key < f.offset + f.cells.length)!;
-    const c = key - l.offset;
-    visit(l, c - 1); visit(l, c + 1); visit(l, c - l.w); visit(l, c + l.w);
-    const p = stairs.get(key);
-    if (p) visit(levels[p.floor], p.cell);
-  }
-  throw new Error("Không có đường tới đích trên mặt bằng đã xác minh. Kiểm tra cửa chặn và cầu thang.");
-}
-
 export function buildGame(map: MapFile, snapshot: Snapshot, revisionId: string, sourceSha256: string): Game {
   requireValid(map.schema === "fet3d.map2d/1" && map.revisionId === revisionId && map.sourceSha256 === sourceSha256 &&
     map.axis === "Y-up" && map.units === "m" && isMatrix16(map.coordinateTransform) && Array.isArray(map.issues) &&
@@ -110,12 +86,13 @@ export function buildGame(map: MapFile, snapshot: Snapshot, revisionId: string, 
   requireValid(snapshot.schemaVersion === "fet3d.editor/1" && Array.isArray(snapshot.objects) && snapshot.objects.length <= 10000);
   const blocked = new Map<string, Set<string>>();
   for (const o of snapshot.objects) {
-    if (o.kind !== "BlockedElement") continue;
+    if (!isBlocker(o)) continue;
     const id = o.placement.floorId;
     requireValid(typeof o.anchorId === "string" && o.anchorId.length > 0);
     if (!blocked.has(id)) blocked.set(id, new Set());
     blocked.get(id)!.add(o.anchorId);
   }
+  const locked = new Map([...blocked].map(([id, anchors]) => [id, new Set(anchors)]));
   const ids = new Set<string>();
   let total = 0;
   const budget = { remaining: 2000000 };
@@ -132,7 +109,7 @@ export function buildGame(map: MapFile, snapshot: Snapshot, revisionId: string, 
     }
     const w = Math.ceil((right - x) / STEP), h = Math.ceil((bottom - z) / STEP);
     requireValid(w > 0 && h > 0 && w <= 8192 && h <= 8192 && total + w * h <= 4000000, "Mặt bằng vượt giới hạn lưới 2D.");
-    const level = { id: f.id, x, z, w, h, offset: total, cells: new Uint8Array(w * h) };
+    const level = { id: f.id, elevation: f.elevation, x, z, w, h, offset: total, cells: new Uint8Array(w * h) };
     total += w * h;
     const lock = blocked.get(f.id);
     for (const p of [...f.walkable, ...f.doors, ...f.obstacles]) requireValid(typeof p.ifcGlobalId === "string" && p.ifcGlobalId.length > 0 && Array.isArray(p.holes));
@@ -151,18 +128,29 @@ export function buildGame(map: MapFile, snapshot: Snapshot, revisionId: string, 
     requireValid(u >= 0 && u < l.w && v >= 0 && v < l.h, "Điểm đặt nằm ngoài mặt bằng.");
     return { floor, cell: v * l.w + u };
   }
-  const starts: Spot[] = [], goals: Spot[] = [], hazards: Game["hazards"] = [];
+  const starts: Spot[] = [], goals: Game["goals"] = [], hazards: Game["hazards"] = [];
   for (const o of snapshot.objects) {
     if (!["Spawn", "Goal", "Hazard"].includes(o.kind)) continue;
     const { floorId, position } = o.placement;
+    if (o.kind === "Goal" && (o.capability?.id === "refuge.area" || (o.anchorId && locked.get(floorId)?.has(o.anchorId)))) continue;
     const f = map.floors.find(item => item.id === floorId);
     requireValid(f && [position.x, position.y, position.z].every(Number.isFinite));
     const { x, z } = localToGlb(f.transform, position);
     const p = locate(floorId, [x, z]);
-    if (o.kind === "Hazard") hazards.push({ ...p, smoke: /smoke/i.test(o.capability?.id ?? "") });
-    else {
+    if (o.kind === "Hazard") {
+      const kind = hazardKind(o);
+      if (!kind) continue;
+      const { intensity = 5, ratePerSecond = 0.3, activationSeconds = 0 } = o.parameters ?? {};
+      requireValid([intensity, ratePerSecond, activationSeconds].every(Number.isFinite));
+      // Match FireSource.InitialFire even for scheduled fires. For smoke, estimate one
+      // initial 0.1 s tick at the source only. map2d/1 has no evolving smoke or heat grid.
+      const strength = kind === "fire" ? Math.max(0.15, Math.min(1, intensity / 10))
+        : activationSeconds > 0 ? 0 : Math.max(0, ratePerSecond * 0.1);
+      hazards.push({ ...p, smoke: kind === "smoke", strength });
+    } else {
       requireValid(open(levels[p.floor], p.cell), "Điểm đầu hoặc đích không nằm trong vùng đi được.");
-      (o.kind === "Spawn" ? starts : goals).push(p);
+      if (o.kind === "Spawn") starts.push(p);
+      else goals.push({ ...p, assembly: o.capability?.id === "assembly.point" });
     }
   }
   requireValid(starts.length === 1 && goals.length > 0, "Cần một điểm xuất phát và ít nhất một đích hợp lệ.");
@@ -185,6 +173,5 @@ export function buildGame(map: MapFile, snapshot: Snapshot, revisionId: string, 
   }
   for (const lock of blocked.values()) requireValid(!lock.size, "Không tìm thấy cấu kiện bị chặn trong bản đồ.");
   const game = { levels, stairs, goals, hazards, start: starts[0], warnings, plan: buildPlan(map, snapshot) };
-  checkRoute(game, total);
-  return game;
+  return { ...game, route: fixedRoute(game, total, snapshot.routingConfig ?? undefined) };
 }
