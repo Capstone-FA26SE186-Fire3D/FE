@@ -1,33 +1,36 @@
 "use client";
 
-import { AlertCircle, Building2, History, Maximize2, Minimize2, MessageSquareText, Send, Sparkles, X } from "lucide-react";
+import { AlertCircle, Building2, History, Maximize2, Minimize2, MessageSquarePlus, MessageSquareText, Send, Sparkles, X } from "lucide-react";
 import Link from "next/link";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
 import { useAsyncData } from "@/api/use-async-data";
 import { Button } from "@/components/ui/button";
-import { Select } from "@/components/ui/field";
 import { Spinner } from "@/components/ui/spinner";
 import { SubTabs } from "@/components/ui/sub-tabs";
 import { Tooltip } from "@/components/ui/tooltip";
 import { routes } from "@/configs/routes";
 import { billingApi } from "@/features/billing/api";
 import { formatQuota } from "@/features/billing/format";
-import { buildingsApi } from "@/features/buildings/api";
 import { cn } from "@/utils/cn";
 
 import { orgAiApi } from "../api";
+import { historyFor, historyPolicy, memoryScope } from "../conversation";
 import { BILLING_AI_HREF } from "../components/request-view";
 import { SubmitStatus } from "../components/submit-status";
 import { fieldIssue, operationLabel } from "../labels";
+import { matchingEditor, organizationContext, type PreviewField } from "../organization-context";
 import type { AiOperation, AiOperationLimit, AiRequest } from "../types";
 import { canSubmitWith, limitOf } from "../use-ai-submit";
 import { splitUnits } from "../quota-units";
+import { TOKEN_EXPLANATION } from "../request-usage";
 import { useAiBubble } from "./ai-bubble-context";
 import { AssistantMessage, UserMessage } from "./chat-message";
 import { MessageScroller } from "./message-scroller";
 import type { PageContext } from "./use-page-context";
-import { detectOrgIntent } from "./org-intent";
+import { asksForTemplates, detectOrgIntent, type OrgIntent } from "./org-intent";
+import { draftPrompts, organizationGuide } from "./organization-guide";
 
 export const HISTORY_HREF = `${routes.workspaceAi}?tab=history`;
 
@@ -71,24 +74,66 @@ export function AiChatPanel({ context, variant, onClose, onToggleExpand, onApply
   onFocused: () => void;
 }) {
   const bubble = useAiBubble();
-  const { accessToken, mode, setMode, messages, phase, working, ask, draft, retry, lookRecent, track, dismissPhase, settledCount, noteSettled } = bubble;
-  const [text, setText] = useState("");
-  const [buildingId, setBuildingId] = useState("");
-  // Set when a message was sent with the other operation than the selected mode (detectOrgIntent); cleared on typing.
-  const [routed, setRouted] = useState<string | null>(null);
+  const { accessToken, setMode, messages, working, ask, draft, retry, lookRecent, track, dismissPhase, settledCount, noteSettled } = bubble;
+  const query = useSearchParams();
+  const guide = organizationGuide(usePathname(), query.get("tab") ?? "", query.get("sub") ?? "");
+  const helpOnly = guide.kind === "help";
+  const canDraft = guide.kind === "draft" && Boolean(context.buildingId);
+  const mode: OrgIntent = canDraft && bubble.mode === "ScenarioDraft" ? "ScenarioDraft" : "Answer";
+  const prompts = mode === "ScenarioDraft" ? draftPrompts : guide.questions;
+  // A failed draft from a previous tab can only be retried where drafting is available.
+  const phase = !canDraft && messages.at(-1)?.operation === "ScenarioDraft" ? { kind: "idle" as const } : bubble.phase;
+  // The site changes building tabs without unmounting this panel. Keep unsent text in its original context.
+  const [composers, setComposers] = useState<Record<string, string>>({});
+  const keyFor = (operation: OrgIntent) => JSON.stringify([bubble.threadKey, guide.kind, operation]);
+  const composerKey = keyFor(mode);
+  const [keptKey, setKeptKey] = useState<string | null>(null);
+  const text = composers[composerKey] ?? "";
+  const setText = (value: string) => {
+    setKeptKey(null);
+    setComposers((previous) => ({ ...previous, [composerKey]: value }));
+  };
   const input = useRef<HTMLTextAreaElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
 
-  const quota = useAsyncData(`ai-bubble:quota:${settledCount}`, (signal) => billingApi.getAiQuota(accessToken, undefined, signal));
-  const limits = useAsyncData(`ai-bubble:limits:${settledCount}`, (signal) => orgAiApi.limits(accessToken, signal));
+  const quota = useAsyncData(`ai-bubble:quota:${settledCount}`, (signal) => billingApi.getAiQuota(accessToken, undefined, signal), !helpOnly);
+  const limits = useAsyncData(`ai-bubble:limits:${settledCount}`, (signal) => orgAiApi.limits(accessToken, signal), !helpOnly);
+  const trimmed = text.trim();
+  const intent = canDraft && keptKey !== composerKey ? detectOrgIntent(trimmed) : null;
+  const suggested = intent && intent !== mode ? intent : null;
   const limit = limits.data ? limitOf(limits.data.items, mode) : undefined;
-  const needsBuilding = mode === "ScenarioDraft" && !context.buildingId;
-  const buildings = useAsyncData("ai-bubble:buildings", (signal) => buildingsApi.list(accessToken, { isActive: true, page: 1, pageSize: 100 }, signal), needsBuilding);
-  const buildingItems = buildings.data?.items ?? [];
-  const targetBuilding = context.buildingId ?? (buildingItems.some((item) => item.id === buildingId) ? buildingId : buildingItems[0]?.id ?? "");
+  const otherLimit = suggested ? limitOf(limits.data?.items, suggested) : null;
+  const otherText = suggested ? composers[keyFor(suggested)] : "";
+  const wouldOverwrite = Boolean(otherText?.trim() && otherText !== text);
+  const canSwitch = !working && !wouldOverwrite && canSubmitWith(otherLimit);
+  const switchMode = () => {
+    if (!suggested || !canSwitch) return;
+    setComposers((previous) => ({ ...previous, [composerKey]: "", [keyFor(suggested)]: text }));
+    setKeptKey(null);
+    setMode(suggested);
+    input.current?.focus();
+  };
+  const targetBuilding = context.buildingId ?? "";
+  const editor = matchingEditor(context, bubble.draftScope);
+  const tab = query.get("tab");
+  const lookup = mode === "Answer" && !helpOnly && tab !== "access" && tab !== "qr" && asksForTemplates(trimmed);
+  const supportsContext = !helpOnly && tab !== "access" && tab !== "qr" && limit?.contextVersion === 1 && Boolean(targetBuilding);
+  const share = supportsContext && bubble.useSaved && context.verified && canSubmitWith(limit ?? null);
+  const selectionKey = JSON.stringify([composerKey, tab, query.get("sub"), share, bubble.open]);
+  const [selection, setSelection] = useState<{ key: string; fields: PreviewField[] }>({ key: selectionKey, fields: [] });
+  const fields = share && editor?.draftEtag && editor.revisionId && editor.draftId ? editor.fields : [];
+  const selected = selection.key === selectionKey ? selection.fields.filter((field) => fields.includes(field)) : [];
+  const select = (values: PreviewField[]) => setSelection({ key: selectionKey, fields: values });
+  if (selection.key !== selectionKey || selected.length !== selection.fields.length) select([]);
+  const attached = organizationContext(context, limit?.contextVersion, share, editor, selected);
+  const policy = !helpOnly && tab !== "access" && tab !== "qr" && (!targetBuilding || attached) ? historyPolicy(limit) : undefined;
+  const rememberTurn = Boolean(policy && bubble.remember && !attached?.changes);
+  const history = rememberTurn ? historyFor(messages, memoryScope(attached), policy) : undefined;
+  const pin = mode === "ScenarioDraft" && (editor?.infrastructureId ? "Công trình và hạ tầng đã khóa" : "Công trình");
 
   useEffect(() => {
     if (focusToken === null) return;
-    input.current?.focus();
+    (input.current ?? closeButton.current)?.focus();
     onFocused();
     // Collapsing the drawer mounts this panel while the closing drawer still traps focus; once it is gone focus would
     // sit on <body>, so it is handed to the composer again. Not cleared by `onFocused` resetting the token.
@@ -96,9 +141,10 @@ export function AiChatPanel({ context, variant, onClose, onToggleExpand, onApply
   }, [focusToken, onFocused]);
 
   // The limits say no (balance under the reserve, or no policy) → the composer is replaced by the quota-out card (Figma 43:304).
-  const blocked: AiOperationLimit | null | undefined = phase.kind === "blocked" && !phase.message ? phase.limit : limit !== undefined && !canSubmitWith(limit) ? limit : undefined;
+  const unavailable = limit !== undefined && !canSubmitWith(limit);
+  const blocked: AiOperationLimit | null | undefined = phase.kind === "blocked" && !phase.message ? phase.limit : unavailable ? limit : undefined;
   const units = quota.data?.units ?? [];
-  // The header names only the balance the selected operation spends (one line, never cut): units no policy uses are left out.
+  // Show the balance of the operation that would actually be sent.
   const spentUnit = limit?.policyActive && limit.quotaUnit ? limit.quotaUnit.trim().toLowerCase() : null;
   const spent = spentUnit ? units.find((unit) => unit.quotaUnit.trim().toLowerCase() === spentUnit) : undefined;
   const { inUse } = splitUnits(units, limits.data?.items);
@@ -108,20 +154,16 @@ export function AiChatPanel({ context, variant, onClose, onToggleExpand, onApply
       ? { text: spent ? `Còn ${formatQuota(spent.available, spent.quotaUnit)}` : inUse.length ? inUse.map(({ balance }) => `Còn ${formatQuota(balance.available, balance.quotaUnit)}`).join(" · ") : "Chưa có hạn mức AI", tone: "dim" as const }
       : quota.error !== undefined ? { text: "Chưa đọc được hạn mức", tone: "dim" as const } : { text: "Đang đọc hạn mức…", tone: "dim" as const };
 
-  const trimmed = text.trim();
   const maxChars = limit?.maxInputChars ?? null;
   const tooLong = maxChars !== null && trimmed.length > maxChars;
-  // Each message goes to the operation its wording asks for: a knowledge question in draft mode is answered, a "soạn
-  // kịch bản…" request in answer mode becomes a draft when a Building is known. Unclear text follows the selected mode.
-  const intent = detectOrgIntent(trimmed);
-  const operation: AiOperation = intent === "ScenarioDraft" && !targetBuilding ? mode : intent ?? mode;
-  const canSend = trimmed.length > 0 && !working && !tooLong && (operation === "Answer" || Boolean(targetBuilding));
+  const waitingForContext = lookup ? context.loading && bubble.useSaved : supportsContext && bubble.useSaved && !context.verified;
+  const canSend = !helpOnly && !suggested && !waitingForContext && canSubmitWith(limit ?? null) && trimmed.length > 0 && !working && !tooLong && (mode === "Answer" || Boolean(targetBuilding));
   const send = () => {
     if (!canSend) return;
-    if (operation === "Answer") ask(trimmed); else draft(trimmed, targetBuilding);
-    setRouted(operation === mode ? null : operation === "Answer"
-      ? "Câu này là câu hỏi kiến thức nên được gửi dạng Hỏi đáp."
-      : "Câu này là yêu cầu soạn kịch bản nên được gửi dạng Đề xuất kịch bản.");
+    if (lookup) bubble.lookupTemplates(trimmed, bubble.useSaved && context.verified ? context.categoryCode : null);
+    else if (mode === "Answer") ask(trimmed, attached, history, rememberTurn);
+    else draft(trimmed, targetBuilding, editor, attached, history);
+    select([]);
     setText("");
   };
   const onSubmit = (event: FormEvent) => { event.preventDefault(); send(); };
@@ -138,51 +180,114 @@ export function AiChatPanel({ context, variant, onClose, onToggleExpand, onApply
       <span className="ai-panel-icon" aria-hidden="true"><Sparkles size={16} /></span>
       <div className="ai-panel-titles">
         <strong id="ai-bubble-title">Trợ lý AI</strong>
-        <span className={cn("ai-panel-quota", quotaLine.tone === "danger" && "is-danger")} data-testid="ai-chat-quota">{quotaLine.text}</span>
+        {helpOnly ? <span className="ai-panel-quota">Hướng dẫn · Không dùng hạn mức AI</span>
+          : <span className={cn("ai-panel-quota", quotaLine.tone === "danger" && "is-danger")} data-testid="ai-chat-quota">{quotaLine.text}</span>}
       </div>
       <div className="ai-panel-tools">
+        {!helpOnly && messages.length > 0 && <Tooltip content="Hội thoại mới · Vẫn giữ lịch sử yêu cầu">
+          <button type="button" className="ops-icon-button ops-icon-button--sm" aria-label="Hội thoại mới" data-testid="ai-new-chat"
+            disabled={working || phase.kind === "unknown"} onClick={() => {
+              bubble.clear();
+              select([]);
+              setKeptKey(null);
+              input.current?.focus();
+            }}><MessageSquarePlus size={16} aria-hidden="true" /></button>
+        </Tooltip>}
         <Tooltip content="Lịch sử hội thoại"><Link className="ops-icon-button ops-icon-button--sm" href={HISTORY_HREF} aria-label="Lịch sử hội thoại" data-testid="ai-chat-history" onClick={variant === "sheet" ? onClose : undefined}><History size={16} aria-hidden="true" /></Link></Tooltip>
         {onToggleExpand && <Tooltip content={variant === "drawer" ? "Thu nhỏ" : "Mở rộng"}><button type="button" className="ops-icon-button ops-icon-button--sm" aria-label={variant === "drawer" ? "Thu nhỏ trợ lý" : "Mở rộng trợ lý"} onClick={onToggleExpand} data-testid="ai-chat-expand">{variant === "drawer" ? <Minimize2 size={16} aria-hidden="true" /> : <Maximize2 size={16} aria-hidden="true" />}</button></Tooltip>}
-        <Tooltip content="Đóng"><button type="button" className="ops-icon-button ops-icon-button--sm" aria-label="Đóng trợ lý" onClick={onClose} data-testid="ai-chat-close"><X size={16} aria-hidden="true" /></button></Tooltip>
+        <Tooltip content="Đóng"><button ref={closeButton} type="button" className="ops-icon-button ops-icon-button--sm" aria-label="Đóng trợ lý" onClick={onClose} data-testid="ai-chat-close"><X size={16} aria-hidden="true" /></button></Tooltip>
       </div>
     </header>
 
     {contextText && <p className="ai-panel-context" data-testid="ai-chat-context"><Building2 size={14} aria-hidden="true" /><span>Đang xem · {contextText}</span></p>}
 
+    {helpOnly ? <section className="ai-local-help" data-testid="ai-local-help">
+      <h3>{guide.title}</h3>
+      <p>{guide.tip}</p>
+      <p>Trợ lý chỉ hiển thị hướng dẫn ở đây. Dữ liệu trên màn hình này không được gửi cho AI.</p>
+      <Button asChild variant="secondary"><Link href={routes.workspaceAi} onClick={onClose}>Mở trang Trợ lý AI</Link></Button>
+    </section> : <>
+    {canDraft && <SubTabs size="sm" items={MODES} value={mode} onValueChange={(value) => { if (!working) { setMode(value as AiOperation); setKeptKey(null); } }} label="Chế độ trợ lý" className="ai-panel-modes" />}
+    {!lookup && targetBuilding && limit && blocked === undefined && (supportsContext
+      ? <details className="ai-sharing" data-testid="ai-sharing">
+        <summary>{waitingForContext ? (context.loading ? "Đang kiểm tra dữ liệu…" : "Chưa xác minh được dữ liệu · Xem tùy chọn")
+          : !share ? pin || "Chỉ gửi câu hỏi"
+          : selected.length ? `Bản lưu và ${selected.length} trường chưa lưu`
+          : fields.length ? `Bản lưu · Chọn thêm từ ${fields.length} trường chưa lưu` : "Dùng dữ liệu đã lưu"}</summary>
+        <label><input type="checkbox" checked={bubble.useSaved} disabled={working} onChange={(event) => bubble.setUseSaved(event.target.checked)} />Dùng dữ liệu đã lưu theo quyền</label>
+        {share && <p>{context.buildingType && `Loại công trình · ${context.buildingType}. `}Máy chủ chỉ lấy phần IFC liên quan khi cần.</p>}
+        {waitingForContext && <p>Bạn có thể tắt tùy chọn này để gửi mà không kèm dữ liệu bổ sung.</p>}
+        {pin && <p>{pin} luôn đi kèm yêu cầu đề xuất.</p>}
+        {fields.length > 0 && <>
+          <p>Chỉ gửi những trường bạn chọn cho câu này. Kiểm tra thông tin riêng tư trước khi gửi.</p>
+          {fields.map((field) => <label key={field.key}>
+            <input type="checkbox" disabled={working} checked={selected.includes(field)}
+              onChange={(event) => select(event.target.checked ? [...selected, field] : selected.filter((item) => item !== field))} />
+            <span><strong>{field.label}</strong> · <bdi>{field.display}</bdi></span>
+          </label>)}
+        </>}
+      </details>
+      : <p className="ai-sharing">{pin ? `Gửi mô tả kèm mã công trình${editor?.infrastructureId ? " và mã hạ tầng đã khóa" : ""}.` : "Chỉ gửi câu hỏi."}</p>)}
+    {!lookup && policy && blocked === undefined && <details className="ai-sharing" data-testid="ai-memory">
+      <summary>{attached?.changes ? "Tạm tắt lịch sử cho câu có dữ liệu chưa lưu" : !bubble.remember ? "Lịch sử đang tắt"
+        : history ? `Dùng ${history.requestIds.length} cặp hỏi đáp · tối đa ${policy.tokens.toLocaleString("vi-VN")} token` : "Đã bật lịch sử · Chưa có câu phù hợp"}</summary>
+      <label><input type="checkbox" checked={rememberTurn} disabled={working || Boolean(attached?.changes)}
+        onChange={(event) => bubble.setRemember(event.target.checked)} />Dùng lịch sử trong hội thoại này</label>
+      <p>Chỉ dùng câu hỏi và câu trả lời thành công từ khi bật, tối đa {policy.pairs} cặp và {policy.tokens.toLocaleString("vi-VN")} token mỗi yêu cầu. Phần thực dùng tính vào token đầu vào.</p>
+    </details>}
+    {!lookup && !policy && !targetBuilding && messages.length > 0 && blocked === undefined && <p className="ai-sharing">AI chỉ nhận câu hỏi hiện tại.</p>}
     <MessageScroller label="Hội thoại với Trợ lý AI" className="ai-panel-messages" data-testid="ai-chat-messages">
-      <SubTabs size="sm" items={MODES} value={mode} onValueChange={(value) => setMode(value as AiOperation)} label="Chế độ trợ lý" className="ai-panel-modes" />
       <div className="ai-thread" aria-live="polite" aria-relevant="additions text">
-        {messages.length === 0 && <p className="ai-thread-empty"><MessageSquareText size={16} aria-hidden="true" />{mode === "Answer"
-          ? "Hỏi về quy định thoát nạn, thiết bị PCCC hay kịch bản. Câu trả lời chỉ dựa trên nguồn đã duyệt của tổ chức và luôn kèm trích dẫn."
-          : "Mô tả mục tiêu, người học và bối cảnh; AI đề xuất nội dung kịch bản cho công trình đã chọn. Đề xuất cần bạn xem và lưu, AI không tự sửa gì."}</p>}
         {messages.map((message) => (message.role === "user"
-          ? <UserMessage key={message.id} message={message} />
-          : <AssistantMessage key={message.id} message={message} accessToken={accessToken} onSettled={noteSettled} onApply={onApply} />))}
-        {working && <div className="ai-msg ai-msg--assistant ai-msg--pending" data-testid="ai-chat-pending"><Spinner size={16} /><span>{phase.kind === "checking" ? "Đang kiểm tra hạn mức…" : "Đang gửi…"}</span></div>}
+          ? <UserMessage key={message.id} message={message} onOpenTemplate={onClose} />
+          : <AssistantMessage key={message.id} message={message} accessToken={accessToken} onSettled={noteSettled} onApply={canDraft ? onApply : undefined} />))}
+        {working && <div className="ai-msg ai-msg--assistant ai-msg--pending" data-testid="ai-chat-pending"><Spinner size={16} /><span>{phase.kind === "idle" ? "Đang gửi ở hội thoại khác…" : phase.kind === "checking" ? "Đang kiểm tra hạn mức…" : "Đang gửi…"}</span></div>}
         {(phase.kind === "failed" || phase.kind === "unknown" || (phase.kind === "blocked" && phase.message)) && <div className="ai-system">
+          {phase.kind === "unknown" && <p>Gửi lại sẽ dùng đúng nội dung và dữ liệu bạn đã chọn lần trước, kể cả khi bạn vừa đổi màn hình.</p>}
           <SubmitStatus phase={phase} operation={mode} onRetry={() => { if (phase.kind === "failed") { dismissPhase(); input.current?.focus(); } else retry(); }} onLook={lookRecent} onTrack={track} />
           <button type="button" className="ai-action" onClick={dismissPhase}>Bỏ qua</button>
         </div>}
       </div>
+      <details className="ai-org-guide" key={guide.title + mode} open={messages.length === 0} data-testid="ai-org-guide">
+        <summary><MessageSquareText size={15} aria-hidden="true" />{guide.title}</summary>
+        <p>{mode === "ScenarioDraft" ? "Mô tả đối tượng, thời điểm và mục tiêu. Kiểm tra đề xuất trước khi áp dụng vào bản nháp." : guide.tip}</p>
+        {blocked === undefined && prompts.length > 0 && <div className="ai-suggestions" aria-label="Gợi ý nhập nhanh">
+          {prompts.map((prompt) => <button key={prompt} type="button" className="ai-suggestion" disabled={working || text.length > 0}
+            onClick={() => { setText(prompt); input.current?.focus(); }}>{prompt}</button>)}
+        </div>}
+      </details>
     </MessageScroller>
 
-    {routed && <p className="ai-panel-context" role="status" data-testid="ai-routed">{routed}</p>}
     {blocked !== undefined ? <QuotaOut limit={blocked} operation={mode} /> : <form className="ai-composer" onSubmit={onSubmit} aria-label={mode === "Answer" ? "Hỏi đáp AI" : "Đề xuất kịch bản AI"}>
-      {needsBuilding && <Select aria-label="Công trình" className="ai-composer-building" value={targetBuilding} onChange={(event) => setBuildingId(event.target.value)} disabled={working || buildingItems.length === 0} data-testid="ai-chat-building">
-        {buildingItems.length === 0 && <option value="">{buildings.loading ? "Đang tải công trình…" : "Chưa có công trình đang hoạt động"}</option>}
-        {buildingItems.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-      </Select>}
+      {suggested && <div className="ai-mode-choice" data-testid="ai-mode-choice">
+        <p role="status" id="ai-choice-note">
+          <strong>Chuyển sang {operationLabel(suggested)}?</strong>{" "}
+          {wouldOverwrite ? "Chế độ này đã có nội dung chưa gửi. Mở tab đó để xem trước."
+            : !limits.data ? "Chưa đọc được hạn mức."
+            : !otherLimit?.policyActive ? "Chế độ này chưa được bật."
+            : !otherLimit.canSubmit ? "Không đủ hạn mức cho chế độ này."
+            : otherLimit.estimatedReserve != null ? `Khi gửi sẽ tạm giữ ${formatQuota(otherLimit.estimatedReserve, otherLimit.quotaUnit)}.` : "Đổi chế độ chưa gửi yêu cầu."}
+        </p>
+        <div>
+          <button type="button" className="ai-suggestion" data-testid="ai-switch" disabled={!canSwitch} onClick={switchMode}>Chuyển chế độ</button>
+          <button type="button" className="ai-suggestion" data-testid="ai-keep" disabled={working} onClick={() => { setKeptKey(composerKey); input.current?.focus(); }}>Giữ {operationLabel(mode)}</button>
+        </div>
+      </div>}
+      {limits.error !== undefined && !limits.data && <button type="button" className="ai-action" onClick={limits.reload}>Chưa đọc được hạn mức. Thử lại</button>}
       <div className={cn("ai-composer-box", fieldError && "is-invalid")}>
-        <textarea ref={input} className="ai-composer-input" rows={1} value={text} onChange={(event) => { setText(event.target.value); setRouted(null); }} onKeyDown={onKey} disabled={working}
+        <textarea ref={input} className="ai-composer-input" rows={1} value={text} onChange={(event) => setText(event.target.value)} onKeyDown={onKey} disabled={working}
           placeholder={mode === "Answer" ? "Hỏi về công trình, kịch bản, PCCC…" : "Ví dụ: Sơ tán khi báo cháy ở tầng 2 cho học sinh lớp 10"}
-          aria-label={mode === "Answer" ? "Câu hỏi" : "Yêu cầu đề xuất"} aria-invalid={fieldError ? true : undefined} aria-describedby="ai-composer-note" data-testid="ai-chat-input" />
+          aria-label={mode === "Answer" ? "Câu hỏi" : "Yêu cầu đề xuất"} aria-invalid={fieldError ? true : undefined} aria-describedby={suggested ? "ai-choice-note ai-composer-note" : "ai-composer-note"} data-testid="ai-chat-input" />
         <button type="submit" className="ai-send-target" disabled={!canSend} aria-label={working ? "Đang gửi" : "Gửi"} data-testid="ai-send"><span className={cn("ai-send", !canSend && "is-disabled")}><Send size={14} aria-hidden="true" /></span></button>
       </div>
       {fieldError && <p className="ai-composer-error" role="alert">{fieldError}</p>}
       <p className="ai-composer-note" id="ai-composer-note">
-        <span>{reserve ? `Mỗi câu hỏi dùng khoảng ${reserve} · ` : ""}AI có thể sai, kiểm tra nguồn</span>
+        {lookup ? <span>Tra thư viện khi gửi · Không dùng token AI</span>
+          : <span>{reserve && <span data-testid="ai-reserve">{operationLabel(mode)} · Tạm giữ khi gửi {reserve}</span>}{reserve && " · "}Kiểm tra nguồn</span>}
         {maxChars !== null && <span data-testid="ai-char-count" data-over={tooLong}>{trimmed.length}/{maxChars}</span>}
       </p>
-    </form>}
+        {!lookup && reserve && limit?.quotaUnit === "tokens" && <details className="ai-token-help"><summary>Cách tính token</summary>{TOKEN_EXPLANATION}</details>}
+      </form>}
+    </>}
   </div>;
 }

@@ -56,6 +56,31 @@ test.describe("admin commerce (mock)", () => {
     await expect(legacy).toContainText("Không bán được");
   });
 
+  test("token allowance suggestions need explicit selection and never save a package", async ({ page }) => {
+    const mock = newMock();
+    await signIn(page, admin);
+    await mockBilling(page, mock);
+    await page.goto("/admin/commerce?tab=packages");
+    await page.getByRole("button", { name: "Tạo gói", exact: true }).first().click();
+    const quota = page.getByLabel("Hạn mức AI kèm gói");
+    await page.getByLabel(/Thời hạn \(tháng\)/).click();
+    await page.getByRole("option", { name: "6 tháng", exact: true }).click();
+    await expect(page.getByTestId("token-included")).toContainText("100.000 token");
+    await page.getByLabel("Phiên bản chính sách hạn mức").click();
+    await page.getByRole("option", { name: /tokens/ }).first().click();
+    await expect(quota).toHaveValue("0");
+    await page.getByRole("button", { name: "Điền hạn mức gợi ý" }).click();
+    await expect(quota).toHaveValue("100000");
+    await page.getByLabel(/Thời hạn \(tháng\)/).click();
+    await page.getByRole("option", { name: "12 tháng" }).click();
+    await expect(page.getByTestId("token-included")).toContainText("250.000 token");
+    await expect(quota).toHaveValue("100000");
+    await page.getByRole("button", { name: "Điền hạn mức gợi ý" }).click();
+    await expect(quota).toHaveValue("250000");
+    await expect(page.getByLabel(/Đơn giá/)).toHaveValue("");
+    expect(callsTo(mock, "POST", "/api/admin/service-packages")).toHaveLength(0);
+  });
+
   test("package form: 6/12 only, learner limit and quota policy are required, whole-VND price; saved body carries the v7 fields", async ({ page }) => {
     const mock = newMock();
     await signIn(page, admin);
@@ -97,21 +122,21 @@ test.describe("admin commerce (mock)", () => {
     await expect(page.getByText(/Không có chính sách hay số lượng mặc định/)).toBeVisible();
   });
 
-  test("quota policies: immutable versions (create only), unit pattern validated, server fixes audience/kind/rollover", async ({ page }) => {
+  test("quota policies: new versions use tokens and legacy units stay readable", async ({ page }) => {
     const mock = newMock();
+    mock.policies[0] = { ...mock.policies[0], quotaUnit: "requests" };
     await signIn(page, admin);
     await mockBilling(page, mock);
     await page.goto("/admin/commerce?tab=policies");
-    await expect(quotaPolicyRows(page)).toContainText("tokens");
+    await expect(quotaPolicyRows(page)).toContainText("lượt hỏi");
     await expect(quotaPolicyRows(page)).toContainText("Không cộng dồn sang kỳ sau");
     await expect(page.getByRole("button", { name: /Sửa|Xóa/ })).toHaveCount(0);
     // Immutable versions: the row is neither clickable nor has a "···" menu.
     await expect(quotaPolicyRows(page).getByRole("button")).toHaveCount(0);
     await page.getByRole("button", { name: "Tạo phiên bản", exact: true }).first().click();
+    await expect(page.getByLabel("Đơn vị hạn mức")).toHaveValue("Token");
+    await expect(page.getByLabel("Đơn vị hạn mức")).not.toBeEditable();
     await page.getByLabel("Hiệu lực từ").fill("2026-11-01T08:00");
-    await page.getByRole("button", { name: "Tạo phiên bản" }).last().click();
-    await expect(page.getByText("Chọn đơn vị: lượt hỏi hoặc token.")).toBeVisible();
-    await page.getByLabel("Đơn vị hạn mức").selectOption("requests");
     await page.getByLabel("Hiệu lực đến").fill("2026-10-01T08:00");
     await page.getByRole("button", { name: "Tạo phiên bản" }).last().click();
     await expect(page.getByText(/Thời điểm kết thúc phải sau thời điểm bắt đầu/)).toBeVisible();
@@ -119,12 +144,14 @@ test.describe("admin commerce (mock)", () => {
     await page.getByRole("button", { name: "Tạo phiên bản" }).last().click();
     await expect(quotaPolicyRows(page)).toHaveCount(2);
     const body = callsTo(mock, "POST", "/api/admin/billing/quota-policies")[0].body as { quotaUnit: string; effectiveFrom: string; effectiveUntil: string | null };
-    expect(body.quotaUnit).toBe("requests");
+    expect(body.quotaUnit).toBe("tokens");
     expect(body.effectiveFrom).toMatch(/Z$/);
     expect(body.effectiveUntil).toBeNull();
     // Reload recovers from the server list.
     await page.reload();
     await expect(quotaPolicyRows(page)).toHaveCount(2);
+    await expect(quotaPolicyRows(page).filter({ hasText: "lượt hỏi" })).toHaveCount(1);
+    await expect(quotaPolicyRows(page).filter({ hasText: "tokens" })).toHaveCount(1);
   });
 
   test("package edit sends If-Match; a 412 keeps the typed input and offers the newer version", async ({ page }) => {
@@ -223,6 +250,35 @@ test.describe("admin commerce (mock)", () => {
     await expect(page.getByTestId("quotation-total")).toHaveText(/3\.000\.000/);
     const issues = callsTo(mock, "POST", `/api/admin/quotations/${ids.quoteDraft}/issue`);
     expect(issues[1].body).toMatchObject({ items: [{ quotationItemId: "bbbbbbbb-0000-0000-0000-000000000002", learnerLimit: 200, oneTimePrice: 3000000 }] });
+  });
+
+  test("token prices are editable and cannot follow a switch to legacy credit", async ({ page }) => {
+    const mock = newMock();
+    mock.policies.push({ ...mock.policies[0], id: "legacy-credit", quotaUnit: "credit" });
+    mock.quotations[ids.topUpQuote] = quotationFixture({ id: ids.topUpQuote, status: "Draft", purpose: "AIQuotaTopUp", items: [], topUp: { requestedQuotaUnits: 500 } });
+    await signIn(page, admin);
+    await mockBilling(page, mock);
+    await page.goto(`/admin/commerce?tab=quotes&quotation=${ids.topUpQuote}`);
+    const policy = page.getByRole("combobox", { name: "Chính sách hạn mức" });
+    const quantity = page.getByLabel("Số lượng hạn mức cấp");
+    const amount = page.getByLabel(/Số tiền \(VND\)/);
+    await policy.click();
+    await page.getByRole("option", { name: /tokens/ }).first().click();
+    await expect(quantity).toHaveValue("500");
+    await expect(amount).toHaveValue("");
+    const panel = page.getByTestId("token-top-ups");
+    await panel.getByRole("button", { name: /500\.000 token/ }).click();
+    await expect(quantity).toHaveValue("500000");
+    await expect(amount).toHaveValue("119000");
+    await expect(panel).toContainText("35.820");
+    await amount.fill("50000");
+    await expect(panel).toContainText("Có thể lỗ");
+    await policy.click();
+    await page.getByRole("option", { name: /credit/ }).click();
+    await expect(panel).toHaveCount(0);
+    await expect(quantity).toHaveValue("");
+    await expect(amount).toHaveValue("");
+    expect(callsTo(mock, "POST", `/api/admin/quotations/${ids.topUpQuote}/issue`)).toHaveLength(0);
   });
 
   test("issue a top-up: policy, units, amount and interval are Admin inputs; no Building lines are sent", async ({ page }) => {

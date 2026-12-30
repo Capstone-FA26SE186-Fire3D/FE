@@ -1,12 +1,23 @@
-import { formatDateTime } from "@/features/billing/format";
+import { formatDateTime, formatQuota } from "@/features/billing/format";
 
 import type { TraineeAiQuota } from "./types";
 
+export const TRAINEE_BUDGET_BLOCK = {
+  reason: "budget" as const,
+  title: "Tạm hết ngân sách AI miễn phí",
+  text: "Bạn vẫn có thể đọc bài học và xem lại câu trả lời trước đây. Hạn mức cá nhân của bạn không bị trừ cho yêu cầu này.",
+};
+
 /** Why a Trainee cannot ask now, from `GET /api/ai/trainee/quota`; null when a question can be sent. */
-export function traineeBlock(quota: TraineeAiQuota): { title: string; text: string } | null {
+export function traineeBlock(quota: TraineeAiQuota): { title: string; text: string; reason?: "budget" } | null {
   if (!quota.policyActive) return { title: "Trợ lý AI chưa được bật", text: "Trợ lý AI chưa được mở cho học viên nên câu hỏi chưa được gửi. Bạn vẫn đọc bài học bình thường." };
   if (quota.blockedByAssessment) return { title: "AI tạm khóa trong bài đánh giá", text: "Bạn đang có một bài đánh giá chưa kết thúc. AI không hỗ trợ trong lúc làm bài; hãy hoàn tất bài rồi hỏi lại." };
-  if (!quota.canSubmit) return { title: "Đã hết lượt hỏi hôm nay", text: `Hạn mức hôm nay đã dùng hết. Lượt mới có lại lúc ${formatDateTime(quota.resetsAt)}.` };
+  if (quota.blockedByBudget) return TRAINEE_BUDGET_BLOCK;
+  if (!quota.canSubmit) {
+    const shortfall = quota.estimatedReserve != null && quota.remainingUnits > 0 && quota.remainingUnits < quota.estimatedReserve
+      ? `Bạn còn ${formatQuota(quota.remainingUnits, quota.quotaUnit)}, cần tạm giữ ${formatQuota(quota.estimatedReserve, quota.quotaUnit)} để gửi câu mới. ` : "";
+    return { title: "Hạn mức AI hôm nay không đủ", text: `${shortfall}Hạn mức được làm mới lúc ${formatDateTime(quota.resetsAt)}.` };
+  }
   return null;
 }
 

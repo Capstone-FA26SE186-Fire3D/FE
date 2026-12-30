@@ -53,7 +53,7 @@ export function AiQuotaCard({ accessToken }: { accessToken: string }) {
 
     <section className="org-card" aria-labelledby="org-ai-limits-title">
       <h2 id="org-ai-limits-title" className="org-card-title">Giới hạn theo chính sách</h2>
-      <p className="org-card-sub">Mức tạm trừ cho một yêu cầu và giới hạn đầu vào do quản trị FET3D quy định; máy chủ chốt theo mức dùng thực tế.</p>
+      <p className="org-card-sub">Chọn chế độ hoặc nhập nội dung chưa dùng hạn mức. Khi gửi, hệ thống tạm giữ theo từng chế độ rồi chốt mức sử dụng và trả lại phần dư.</p>
       {limits.loading && !limits.data && <SkeletonRows rows={2} label="Đang tải giới hạn…" />}
       {limits.error !== undefined && !limits.data && <Alert tone="danger" title="Chưa đọc được giới hạn" action={<Button size="sm" variant="secondary" className="mt-3" onClick={limits.reload}>Thử lại</Button>}>{aiErrorText(limits.error)}</Alert>}
       {limits.data && items.length === 0 && <p className="org-card-sub">Chưa có chính sách AI đang hiệu lực.</p>}
@@ -63,10 +63,11 @@ export function AiQuotaCard({ accessToken }: { accessToken: string }) {
           {!item.policyActive
             ? <p>Chưa có chính sách đang hiệu lực; yêu cầu loại này sẽ không được gửi.</p>
             : <dl className={styles.meta} style={{ marginTop: 8 }}>
-              <dt>Tạm trừ mỗi câu hỏi</dt><dd>{item.estimatedReserve != null ? formatQuota(item.estimatedReserve, item.quotaUnit ?? undefined) : "—"}</dd>
+              <dt>Tạm giữ khi gửi</dt><dd>{item.estimatedReserve != null ? formatQuota(item.estimatedReserve, item.quotaUnit ?? undefined) : "—"}</dd>
+              <dt>Cách tính</dt><dd>{item.quotaUnit === "tokens" ? "Token đầu vào và đầu ra" : item.quotaUnit === "requests" ? "Theo lượt yêu cầu" : quotaUnitLabel(item.quotaUnit)}</dd>
               <dt>Đầu vào tối đa</dt><dd>{item.maxInputChars ? `${formatNumber(item.maxInputChars)} ký tự` : "—"}</dd>
               <dt>Nguồn tối đa</dt><dd>{item.maxSources ? formatNumber(item.maxSources) : "—"}</dd>
-              <dt>Có thể gửi</dt><dd>{item.canSubmit ? "Có" : "Không, số dư thấp hơn mức tạm trừ"}</dd>
+              <dt>Có thể gửi</dt><dd>{item.canSubmit ? "Có" : "Không, số dư thấp hơn mức tạm giữ"}</dd>
             </dl>}
         </div>)}
       </div>

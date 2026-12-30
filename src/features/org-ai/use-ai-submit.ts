@@ -6,8 +6,9 @@ import { ApiError } from "@/api/types/common";
 import { useIdempotencyKey } from "@/api/idempotency";
 
 import { orgAiApi } from "./api";
+import { historyPolicy } from "./conversation";
 import { isUnknownOutcome } from "./labels";
-import type { AiOperation, AiOperationLimit, AiRequest } from "./types";
+import type { AiHistory, AiOperation, AiOperationLimit, AiRequest } from "./types";
 
 /**
  * One AI command (ask / scenario draft) from click to a known request.
@@ -24,12 +25,12 @@ export type SubmitPhase =
   | { kind: "idle" }
   | { kind: "checking" }
   | { kind: "submitting"; replay: boolean }
-  | { kind: "blocked"; limit: AiOperationLimit | null; message?: { title: string; text: string } }
+  | { kind: "blocked"; limit: AiOperationLimit | null; message?: { title: string; text: string; reason?: "budget" } }
   | { kind: "failed"; error: unknown; stage: "quota" | "submit" }
   | { kind: "unknown"; error: unknown; candidates: AiRequest[] | null; looking: boolean; lookError: unknown }
   | { kind: "tracking"; requestId: string; replayed: boolean };
 
-type Pending = { payload: unknown; text: string; send: (key: string, signal: AbortSignal) => Promise<AiRequest>; startedAt: number };
+type Pending = { payload: { operation: AiOperation; history?: AiHistory }; text: string; send: (key: string, signal: AbortSignal) => Promise<AiRequest>; startedAt: number };
 
 export const SUBMIT_TIMEOUT_MS = 30_000;
 
@@ -61,7 +62,7 @@ export type SubmitAdapter = {
   recent: () => Promise<AiRequest[]>;
 };
 
-export function useAiSubmit(accessToken: string, operation: AiOperation, onTracked: (requestId: string) => void, adapter?: SubmitAdapter) {
+export function useAiSubmit(accessToken: string, onTracked: (requestId: string) => void, adapter?: SubmitAdapter) {
   const [phase, setPhase] = useState<SubmitPhase>({ kind: "idle" });
   const { keyFor, done } = useIdempotencyKey();
   const run = useRef(0);
@@ -103,7 +104,7 @@ export function useAiSubmit(accessToken: string, operation: AiOperation, onTrack
   }, [done, keyFor, onTracked]);
 
   /** Starts a new intent: quota gate, then POST. Identical payloads reuse the key until a send succeeds. */
-  const submit = useCallback(async (payload: unknown, call: Pending["send"]) => {
+  const submit = useCallback(async (payload: Pending["payload"], call: Pending["send"]) => {
     if (busy.current) return;
     busy.current = true;
     const token = ++run.current;
@@ -115,8 +116,15 @@ export function useAiSubmit(accessToken: string, operation: AiOperation, onTrack
       try {
         if (adapter) blocked = await adapter.check();
         else {
-          const limit = limitOf((await orgAiApi.limits(accessToken)).items, operation);
+          const limit = limitOf((await orgAiApi.limits(accessToken)).items, payload.operation);
           blocked = canSubmitWith(limit) ? null : { kind: "blocked", limit };
+          const policy = historyPolicy(limit);
+          if (!blocked && payload.history && (!policy || payload.history.maxTokens > policy.tokens || payload.history.requestIds.length > policy.pairs)) {
+            blocked = { kind: "blocked", limit: null, message: { title: "Chưa gửi yêu cầu", text: "Giới hạn lịch sử đã thay đổi. Hãy tải lại để kiểm tra trước khi gửi." } };
+          }
+          if (!blocked && "context" in payload && payload.context && limit?.contextVersion !== 1) {
+            blocked = { kind: "blocked", limit: null, message: { title: "Chưa gửi yêu cầu", text: "Máy chủ vừa ngừng hỗ trợ dữ liệu đính kèm. Hãy tải lại và kiểm tra trước khi gửi." } };
+          }
         }
       } catch (error) {
         if (run.current === token) setPhase({ kind: "failed", error, stage: "quota" });
@@ -131,7 +139,7 @@ export function useAiSubmit(accessToken: string, operation: AiOperation, onTrack
     } finally {
       busy.current = false;
     }
-  }, [accessToken, adapter, operation, send]);
+  }, [accessToken, adapter, send]);
 
   /** Same key, same payload: a replay of the original intent. Skips the quota gate because the first try may already hold the reservation. */
   const retry = useCallback(async () => {
@@ -152,7 +160,7 @@ export function useAiSubmit(accessToken: string, operation: AiOperation, onTrack
     if (!item) return;
     setPhase((current) => (current.kind === "unknown" ? { ...current, looking: true, lookError: undefined } : current));
     try {
-      const items = adapter ? await adapter.recent() : (await orgAiApi.listRequests(accessToken, { operation, mine: true, page: 1, pageSize: 5 })).items;
+      const items = adapter ? await adapter.recent() : (await orgAiApi.listRequests(accessToken, { operation: item.payload.operation, mine: true, page: 1, pageSize: 5 })).items;
       // A minute of clock skew between browser and server; candidates are suggestions, the user decides.
       const since = item.startedAt - 60_000;
       const recent = items.filter((entry) => new Date(entry.createdAt).getTime() >= since);
@@ -163,7 +171,7 @@ export function useAiSubmit(accessToken: string, operation: AiOperation, onTrack
     } catch (error) {
       setPhase((current) => (current.kind === "unknown" ? { ...current, looking: false, lookError: error } : current));
     }
-  }, [accessToken, adapter, operation]);
+  }, [accessToken, adapter]);
 
   const track = useCallback((requestId: string) => {
     run.current += 1;

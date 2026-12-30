@@ -21,6 +21,14 @@
 
 .bill-terms { margin: 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-soft); color: var(--muted); font: inherit; font-size: 13px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 .bill-money { font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
+.bill-pricing { min-width: 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; color: var(--text); font-size: 13px; font-variant-numeric: tabular-nums; }
+.bill-pricing summary { font-weight: 600; cursor: pointer; }
+.bill-pricing > * + *, .bill-pricing details[open] > p { margin-top: 10px; }
+.bill-pricing-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 265px), 1fr)); gap: 10px; }
+.bill-pricing-grid .bill-totals { min-width: 0; font-size: 13px; overflow-wrap: anywhere; }
+.bill-pricing-grid dd { flex-shrink: 0; }
+.bill-pricing-options { display: flex; gap: 8px; flex-wrap: wrap; }
+.bill-pricing-loss { color: var(--danger); }
 .bill-wrap { overflow-wrap: anywhere; }
 .bill-muted { color: var(--muted); font-size: 13px; line-height: 1.6; margin: 0; }
 .bill-dim { color: var(--dim); font-size: 12px; }

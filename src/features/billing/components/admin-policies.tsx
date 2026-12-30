@@ -10,28 +10,23 @@ import { Button } from "@/components/ui/button";
 import { CellTitle, DataTable, type DataColumn } from "@/components/ui/data-table";
 import { Modal } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Field, Input, Select } from "@/components/ui/field";
+import { Field, Input } from "@/components/ui/field";
 import { useToast } from "@/components/ui/toast";
 import { billingApi } from "../api";
 import { billingErrorText } from "../errors";
 import { formatDateTime, localInputToIso, quotaUnitLabel } from "../format";
 import type { QuotaPolicy } from "../types";
+import { TokenPricingGuide } from "./token-pricing";
 import "../billing.css";
 
 const PAGE_SIZE = 20;
-/** Package/top-up AI grants must use a unit the AI service can settle (BE#176): requests or tokens. */
-const UNITS = [
-  { value: "requests", label: "Lượt hỏi (requests): mỗi câu hỏi tính 1" },
-  { value: "tokens", label: "Token (tokens): theo lượng chữ AI đọc và viết" },
-] as const;
 const AUDIENCE: Record<string, string> = { organization: "Tổ chức" };
 const POLICY_KIND: Record<string, string> = { quota: "Hạn mức trả trước" };
 const ROLLOVER: Record<string, string> = { None: "Không cộng dồn sang kỳ sau" };
 
 /**
  * Prepaid AI quota policy versions (Figma "Thương mại · Chính sách quota"). A version is immutable (no edit, no delete):
- * changing a unit or validity means creating a new version and pointing packages/top-ups at it. Audience, kind and
- * rollover are fixed by the server; there is no default unit or amount.
+ * new versions use tokens. Read existing versions in their original unit.
  */
 export function PoliciesSection({ accessToken }: { accessToken: string }) {
   const toast = useToast();
@@ -40,14 +35,13 @@ export function PoliciesSection({ accessToken }: { accessToken: string }) {
   const list = useAsyncData(`commerce:policies:${page}`, (signal) => billingApi.listQuotaPolicies(accessToken, page, PAGE_SIZE, signal));
   const lock = useRef(false);
   const [open, setOpen] = useState(false);
-  const [unit, setUnit] = useState("");
   const [from, setFrom] = useState("");
   const [until, setUntil] = useState("");
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const [formError, setFormError] = useState("");
   const [saving, setSaving] = useState(false);
 
-  const openCreate = () => { setUnit(""); setFrom(""); setUntil(""); setErrors({}); setFormError(""); setOpen(true); };
+  const openCreate = () => { setFrom(""); setUntil(""); setErrors({}); setFormError(""); setOpen(true); };
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -55,14 +49,13 @@ export function PoliciesSection({ accessToken }: { accessToken: string }) {
     const found: Record<string, string> = {};
     const fromIso = localInputToIso(from);
     const untilIso = until ? localInputToIso(until) : null;
-    if (!UNITS.some((item) => item.value === unit)) found.quotaUnit = "Chọn đơn vị: lượt hỏi hoặc token.";
     if (!fromIso) found.effectiveFrom = "Chọn thời điểm bắt đầu hiệu lực.";
     if (until && (!untilIso || !fromIso || new Date(untilIso) <= new Date(fromIso))) found.effectiveUntil = "Thời điểm kết thúc phải sau thời điểm bắt đầu, hoặc để trống nếu không giới hạn.";
     setErrors(found);
     if (Object.keys(found).length) return;
     lock.current = true; setSaving(true); setFormError("");
     try {
-      const created = await billingApi.createQuotaPolicy(accessToken, { quotaUnit: unit.trim(), effectiveFrom: fromIso as string, effectiveUntil: untilIso });
+      const created = await billingApi.createQuotaPolicy(accessToken, { quotaUnit: "tokens", effectiveFrom: fromIso as string, effectiveUntil: untilIso });
       toast.notify({ tone: "success", title: "Đã tạo phiên bản chính sách", description: `Đơn vị ${quotaUnitLabel(created.quotaUnit)}. Phiên bản không thể sửa; muốn thay đổi hãy tạo phiên bản mới.` });
       setOpen(false);
       list.reload();
@@ -83,6 +76,7 @@ export function PoliciesSection({ accessToken }: { accessToken: string }) {
   ];
 
   return <div className="ops-stack">
+    <TokenPricingGuide />
     <DataTable<QuotaPolicy>
       caption="Phiên bản chính sách hạn mức AI"
       data-testid="admin-quota-policies-table"
@@ -100,13 +94,12 @@ export function PoliciesSection({ accessToken }: { accessToken: string }) {
       pagination={total > PAGE_SIZE ? { page, pageSize: PAGE_SIZE, totalCount: total, onPageChange: setPage } : undefined}
     />
 
-    <Modal open={open} onOpenChange={(next) => { if (!next && !saving) setOpen(false); }} title="Tạo phiên bản chính sách" description="Không thể sửa hay xóa sau khi tạo. Đơn vị là lựa chọn nghiệp vụ rõ ràng; hệ thống không quy đổi giữa các đơn vị."
+    <Modal open={open} onOpenChange={(next) => { if (!next && !saving) setOpen(false); }} title="Tạo phiên bản chính sách" description="Phiên bản mới dùng token. Các phiên bản cũ giữ nguyên đơn vị và thời hạn. Không thể sửa hay xóa sau khi tạo."
       footer={<><Button type="button" variant="quiet" onClick={() => setOpen(false)} disabled={saving}>Hủy</Button><Button type="submit" form={formId} disabled={saving}>{saving ? "Đang tạo…" : "Tạo phiên bản"}</Button></>}>
       <form id={formId} onSubmit={submit} noValidate className="ops-stack">
-        <Field label="Đơn vị hạn mức" required error={errors.quotaUnit} hint="Phải trùng đơn vị của chính sách AI (mục AI & nguồn tri thức → Chính sách), nếu không tổ chức có hạn mức vẫn không hỏi được.">{(p) => <Select {...p} value={unit} onChange={(event) => setUnit(event.target.value)}>
-          <option value="">Chọn đơn vị…</option>
-          {UNITS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
-        </Select>}</Field>
+        <Field label="Đơn vị hạn mức" error={errors.quotaUnit} hint="Gói dịch vụ và khoản nạp thêm dùng phiên bản này sẽ cấp token cho tổ chức.">
+          {(p) => <Input {...p} value="Token" readOnly />}
+        </Field>
         <div className="ops-form-grid">
           <Field label="Hiệu lực từ" required error={errors.effectiveFrom} hint="Theo giờ địa phương.">{(p) => <Input {...p} type="datetime-local" value={from} onChange={(event) => setFrom(event.target.value)} />}</Field>
           <Field label="Hiệu lực đến" error={errors.effectiveUntil} hint="Để trống nếu không giới hạn.">{(p) => <Input {...p} type="datetime-local" value={until} onChange={(event) => setUntil(event.target.value)} />}</Field>

@@ -8,6 +8,10 @@ import { admin, calls, ids, iso, mockAi, newAiMock, owner, seedRequest, signInAs
 // operation/audience filters, paginated policies with dailyUnits. Route mocks that follow the BE OpenAPI, not the real API.
 
 async function open(page: Page, mock: AiMock, url: string, user: typeof owner | typeof admin = owner) {
+  if (url.startsWith("/workspace/buildings/")) {
+    await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { code: "NOT_FOUND" } }));
+    await page.route(`**/api/buildings/${BUILDING_ID}`, (route) => route.fulfill({ json: mock.buildings[0] }));
+  }
   await signInAs(page, user);
   await mockAi(page, mock);
   await page.goto(url);
@@ -21,7 +25,7 @@ test.describe("Organization AI v7 details", () => {
     const mock = newAiMock();
     await open(page, mock, "/workspace/ai");
     await launcher(page).click();
-    await expect(page.getByText("Mỗi câu hỏi dùng khoảng 50 tokens")).toBeVisible();
+    await expect(page.getByTestId("ai-reserve")).toHaveText("Hỏi đáp · Tạm giữ khi gửi 50 tokens");
     await expect(page.getByTestId("ai-chat-quota")).toHaveText("Còn 900 tokens");
     await input(page).fill("Lối thoát nạn rộng bao nhiêu?");
     await page.getByTestId("ai-send").click();
@@ -81,10 +85,10 @@ test.describe("Organization AI v7 details", () => {
       { id: REVISION_ID, buildingId: BUILDING_ID, versionLabel: "IFC rev. 01", status: "ReadyForScenario", createdAt: iso(-100), sourceDocument: null },
       { id: "55555555-5555-4555-8555-555555555555", buildingId: BUILDING_ID, versionLabel: "IFC rev. 02", status: "NeedsFix", createdAt: iso(-10), sourceDocument: null },
     ];
-    await open(page, mock, "/workspace/ai");
+    await open(page, mock, `/workspace/buildings/${BUILDING_ID}/scenarios`);
     await launcher(page).click();
     await page.getByTestId("ai-mode-draft").click();
-    await expect(page.getByTestId("ai-chat-building")).toHaveValue(BUILDING_ID);
+    await expect(page.getByTestId("ai-chat-building")).toHaveCount(0);
     await input(page).fill("Sơ tán tầng 2");
     await page.getByTestId("ai-send").click();
     await expect.poll(() => calls(mock, "POST", "/api/ai/organization/scenario-draft").length).toBe(1);
@@ -96,7 +100,7 @@ test.describe("Organization AI v7 details", () => {
   test("a Building without a draft-ready revision: the 409 AI_REVISION_NOT_READY refusal is explained in the thread and nothing is created", async ({ page }) => {
     const mock = newAiMock();
     mock.revisions = [{ id: REVISION_ID, buildingId: BUILDING_ID, versionLabel: "IFC rev. 01", status: "Processing", createdAt: iso(-100), sourceDocument: null }];
-    await open(page, mock, "/workspace/ai");
+    await open(page, mock, `/workspace/buildings/${BUILDING_ID}/scenarios`);
     await launcher(page).click();
     await page.getByTestId("ai-mode-draft").click();
     await input(page).fill("Sơ tán tầng 2");
@@ -140,17 +144,22 @@ test.describe("Admin AI v7 details", () => {
     const form = page.getByRole("form", { name: "Tạo chính sách AI" });
     await form.getByLabel("Thao tác").click();
     await page.getByRole("option", { name: "Hỏi đáp của học viên", exact: true }).click();
-    await form.getByLabel("Đơn vị hạn mức").selectOption("tokens");
-    await form.getByLabel("Tạm trừ mỗi câu hỏi").fill("50");
+    await expect(form.getByLabel("Đơn vị hạn mức")).toHaveValue("Token");
+    await expect(form.getByTestId("policy-daily-units")).toHaveValue("");
+    await form.getByRole("button", { name: "Điền hạn mức ngày và mức tạm giữ" }).click();
+    await expect(form.getByTestId("policy-daily-units")).toHaveValue("8000");
+    await expect(form.getByLabel("Token tạm giữ mỗi yêu cầu")).toHaveValue("8000");
+    expect(calls(mock, "POST", "/api/admin/ai/policies")).toHaveLength(0);
+    await form.getByLabel("Token tạm giữ mỗi yêu cầu").fill("50");
     await form.getByLabel("Số ký tự đầu vào tối đa").fill("2000");
     await form.getByLabel("Số nguồn tối đa").fill("5");
     await form.getByTestId("policy-daily-units").fill("20");
     await page.getByTestId("policy-create").click();
-    await expect(form.getByText("Phải lớn hơn hoặc bằng mức tạm trừ mỗi câu hỏi.")).toBeVisible();
+    await expect(form.getByText("Hạn mức ngày phải đủ cho ít nhất một yêu cầu.")).toBeVisible();
     expect(calls(mock, "POST", "/api/admin/ai/policies")).toHaveLength(0);
     await form.getByTestId("policy-daily-units").fill("500");
     await page.getByTestId("policy-create").click();
     await expect(page.getByText("Đã tạo chính sách AI")).toBeVisible();
-    expect(calls(mock, "POST", "/api/admin/ai/policies")[0].body).toMatchObject({ operation: "TraineeAnswer", reserveUnits: 50, dailyUnits: 500 });
+    expect(calls(mock, "POST", "/api/admin/ai/policies")[0].body).toMatchObject({ operation: "TraineeAnswer", quotaUnit: "tokens", reserveUnits: 50, dailyUnits: 500 });
   });
 });

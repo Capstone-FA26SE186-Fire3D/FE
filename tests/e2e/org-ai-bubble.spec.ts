@@ -2,7 +2,7 @@ import { EXPOSED } from "./api-headers";
 import { expect, test, type Page } from "@playwright/test";
 
 import { BUILDING_ID, SCENARIO_ID } from "../fixtures/scenario-editor/fixture-building";
-import { admin, calls, mockAi, newAiMock, owner, requestId, signInAs, type AiMock } from "./org-ai-mock";
+import { admin, calls, limitsFor, mockAi, newAiMock, owner, requestId, signInAs, type AiMock } from "./org-ai-mock";
 
 // The panel, drawer and sheet animate in (scale/slide); measure them once every finite animation has finished (spinners loop forever).
 const settled = (page: Page) => page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running" || animation.effect?.getTiming().iterations === Infinity));
@@ -105,6 +105,102 @@ test.describe("AI bubble: visibility and panel", () => {
 });
 
 test.describe("AI bubble: context", () => {
+  test("only sending a direct request looks up published templates, without an AI POST", async ({ page }) => {
+    const mock = newAiMock({ pendingPolls: 0 });
+    await open(page, mock, "/workspace/ai");
+    let reads = 0;
+    await page.route("**/api/building-categories", (route) => route.fulfill({ json: {
+      supportsTemplateCategories: true, items: [{ code: "School", label: "Trường học", isActive: true }],
+    } }));
+    await page.route("**/api/library/items?**", (route) => {
+      reads++;
+      return route.fulfill({ json: { items: [{
+        id: BUILDING_ID, kind: "ScenarioTemplate", isActive: true, buildingCategoryCode: "School",
+        latestPublished: { id: SCENARIO_ID, kind: "ScenarioTemplate", status: "Published", name: "Mẫu trường học", payload: { state: { workingHours: "OffHours" } } },
+      }] } });
+    });
+    await launcher(page).click();
+    await input(page).fill("Không cần gợi ý mẫu");
+    await send(page).click();
+    await expect(page.getByTestId("ai-chat-answer")).toBeVisible();
+    await input(page).fill("Gợi ý kịch bản mẫu ngoài giờ cho trường học");
+    await expect(page.getByText("Tra thư viện khi gửi · Không dùng token AI")).toBeVisible();
+    expect(reads).toBe(0);
+    await send(page).click();
+    await expect(page.getByTestId("ai-template-results")).toContainText("Mẫu trường học");
+    expect(reads).toBe(1);
+    expect(calls(mock, "POST", "/api/ai/organization/answer")).toHaveLength(1);
+    expect(calls(mock, "POST", "/api/ai/organization/scenario-draft")).toHaveLength(0);
+  });
+
+  test("supported history starts on, attaches ids only and can be turned off", async ({ page }) => {
+    const mock = newAiMock({ pendingPolls: 0 });
+    mock.limits = limitsFor(mock).map((limit) => ({ ...limit, historyVersion: 1, maxHistoryTokens: 1500, maxHistoryPairs: 3 }));
+    await open(page, mock, "/workspace/ai");
+    await page.route("**/api/ai/requests/*", async (route) => {
+      const request = mock.requests.find((item) => route.request().url().endsWith("/" + item.requestId));
+      if (request) request.historyEligible = true;
+      await route.fallback();
+    });
+    await launcher(page).click();
+    const memory = page.getByTestId("ai-memory");
+    await memory.locator("summary").click();
+    const toggle = memory.getByRole("checkbox");
+    await expect(toggle).toBeChecked();
+    for (const question of ["Câu hỏi đầu", "Câu hỏi tiếp theo"]) {
+      await input(page).fill(question);
+      await send(page).click();
+      await expect(memory.locator("summary")).toContainText(question === "Câu hỏi đầu" ? "Dùng 1 cặp" : "Dùng 2 cặp");
+    }
+    await toggle.uncheck();
+    await input(page).fill("Câu hỏi riêng");
+    await send(page).click();
+    await expect.poll(() => calls(mock, "POST", "/api/ai/organization/answer").map((call) => call.body)).toEqual([
+      { question: "Câu hỏi đầu" },
+      { question: "Câu hỏi tiếp theo", history: { version: 1, requestIds: [requestId(1)], maxTokens: 1500 } },
+      { question: "Câu hỏi riêng" },
+    ]);
+  });
+
+  test("access and building chats are separate and a fresh chat only resets the active thread", async ({ page }) => {
+    const mock = newAiMock({ pendingPolls: 0 });
+    await open(page, mock, `/workspace/buildings/${BUILDING_ID}?tab=ifc`);
+    await launcher(page).click();
+    await input(page).fill("Câu hỏi về IFC");
+    await send(page).click();
+    await expect(page.getByTestId("ai-chat-answer")).toBeVisible();
+    await page.evaluate(() => window.history.pushState(null, "", "?tab=access&sub=qr"));
+    await expect(page.getByTestId("ai-chat-user")).toHaveCount(0);
+    await input(page).fill("Câu hỏi về truy cập");
+    await send(page).click();
+    await expect(page.getByTestId("ai-chat-answer")).toBeVisible();
+    await page.getByTestId("ai-new-chat").click();
+    await expect(page.getByTestId("ai-chat-user")).toHaveCount(0);
+    await page.evaluate(() => window.history.pushState(null, "", "?tab=ifc"));
+    await expect(page.getByTestId("ai-chat-user")).toContainText("Câu hỏi về IFC");
+    expect(calls(mock, "POST", "/api/ai/organization/answer")).toHaveLength(2);
+    expect(mock.calls.filter(({ method }) => method === "DELETE")).toHaveLength(0);
+  });
+
+  for (const enabled of [true, false]) {
+    test(`verified building IDs follow the saved context setting (enabled=${enabled})`, async ({ page }) => {
+      const mock = newAiMock({ pendingPolls: 0 });
+      mock.limits = limitsFor(mock).map((limit) => ({ ...limit, contextVersion: 1 }));
+      await open(page, mock, `/workspace/buildings/${BUILDING_ID}`);
+      await launcher(page).click();
+      await expect(page.getByTestId("ai-sharing").locator("summary")).toHaveText("Dùng dữ liệu đã lưu");
+      await page.getByTestId("ai-sharing").locator("summary").click();
+      const saved = page.getByRole("checkbox", { name: "Dùng dữ liệu đã lưu theo quyền" });
+      await expect(saved).toBeChecked();
+      if (!enabled) await saved.uncheck();
+      const question = "Đây là loại công trình gì?";
+      await input(page).fill(question);
+      await send(page).click();
+      await expect.poll(() => calls(mock, "POST", "/api/ai/organization/answer")[0]?.body)
+        .toEqual(enabled ? { question, context: { version: 1, buildingId: BUILDING_ID } } : { question });
+    });
+  }
+
   test("on a Building page the strip names the building; on the scenario editor it adds the scenario", async ({ page }) => {
     const mock = newAiMock();
     await open(page, mock, `/workspace/buildings/${BUILDING_ID}`);
@@ -118,9 +214,9 @@ test.describe("AI bubble: context", () => {
     await expect(page.getByTestId("ai-chat-context")).toHaveCount(0);
   });
 
-  test("scenario-draft mode on a Building page sends that buildingId (the server pins the newest ready revision)", async ({ page }) => {
+  test("scenario-draft mode on the scenarios tab sends that buildingId (the server pins the newest ready revision)", async ({ page }) => {
     const mock = newAiMock({ pendingPolls: 0 });
-    await open(page, mock, `/workspace/buildings/${BUILDING_ID}`);
+    await open(page, mock, `/workspace/buildings/${BUILDING_ID}?tab=scenarios`);
     await launcher(page).click();
     await page.getByTestId("ai-mode-draft").click();
     await expect(page.getByTestId("ai-chat-building")).toHaveCount(0); // the context building is the target, no picker
@@ -137,20 +233,93 @@ test.describe("AI bubble: context", () => {
     expect(mock.calls.filter((call) => ["PUT", "PATCH", "DELETE"].includes(call.method))).toHaveLength(0);
   });
 
-  test("scenario-draft mode away from a Building page offers a Building picker", async ({ page }) => {
+  test("the assistant page offers questions without picking a default building or drafting", async ({ page }) => {
     const mock = newAiMock({ pendingPolls: 0 });
     await open(page, mock, "/workspace/ai");
     await launcher(page).click();
-    await page.getByTestId("ai-mode-draft").click();
-    await expect(page.getByTestId("ai-chat-building")).toContainText("Tòa nhà A");
-    await input(page).fill("Sơ tán tầng 2");
+    await expect(page.getByTestId("ai-org-guide")).toContainText("chọn công trình");
+    await expect(page.getByTestId("ai-mode-draft")).toHaveCount(0);
+    await input(page).fill("Tạo kịch bản mẫu ở đâu?");
     await send(page).click();
-    await expect.poll(() => calls(mock, "POST", "/api/ai/organization/scenario-draft").length).toBe(1);
-    expect(calls(mock, "POST", "/api/ai/organization/scenario-draft")[0].body).toMatchObject({ buildingId: BUILDING_ID, prompt: "Sơ tán tầng 2" });
+    await expect.poll(() => calls(mock, "POST", "/api/ai/organization/answer").length).toBe(1);
+    expect(calls(mock, "POST", "/api/ai/organization/scenario-draft")).toHaveLength(0);
+  });
+
+  test("IFC suggestions prefill only, and tabs change permissions in the open panel", async ({ page }) => {
+    const mock = newAiMock();
+    await open(page, mock, `/workspace/buildings/${BUILDING_ID}?tab=ifc`);
+    await launcher(page).click();
+    const guide = page.getByTestId("ai-org-guide");
+    await guide.getByRole("button", { name: /Tầng và phòng/ }).click();
+    await expect(input(page)).toHaveValue(/Tầng và phòng/);
+    await expect(page.getByTestId("ai-mode-draft")).toHaveCount(0);
+    await input(page).clear();
+    await page.evaluate(() => window.history.pushState(null, "", "?tab=scenarios"));
+    await page.getByTestId("ai-mode-draft").click();
+    await guide.getByRole("button", { name: /ngoài giờ/ }).click();
+    await expect(input(page)).toHaveValue(/ngoài giờ/);
+    await page.evaluate(() => window.history.pushState(null, "", "?tab=services"));
+    await expect(page.getByTestId("ai-local-help")).toBeVisible();
+    await expect(input(page)).toHaveCount(0);
+    await page.evaluate(() => window.history.pushState(null, "", "?tab=ifc"));
+    await expect(input(page)).toHaveValue("");
+    await expect(page.getByTestId("ai-mode-draft")).toHaveCount(0);
+    await page.evaluate(() => window.history.pushState(null, "", "?tab=scenarios"));
+    await expect(input(page)).toHaveValue(/ngoài giờ/);
+    expect(mock.calls.filter((call) => call.method === "POST")).toHaveLength(0);
+  });
+
+  for (const path of ["billing", "analytics"]) test(`${path} offers local help only`, async ({ page }) => {
+    const mock = newAiMock();
+    await open(page, mock, `/workspace/${path}`);
+    await launcher(page).click();
+    await expect(page.getByTestId("ai-local-help")).toBeVisible();
+    await expect(input(page)).toHaveCount(0);
+    await expect(send(page)).toHaveCount(0);
+    expect(calls(mock, "POST", "/api/ai/organization/answer")).toHaveLength(0);
+    expect(calls(mock, "POST", "/api/ai/organization/scenario-draft")).toHaveLength(0);
   });
 });
 
 test.describe("AI bubble: asking", () => {
+  for (const fromDraft of [false, true]) test(`switching from ${fromDraft ? "draft" : "answer"} keeps text and waits for Send`, async ({ page }) => {
+    const mock = newAiMock({ pendingPolls: 0 });
+    mock.limits = limitsFor(mock).map((limit) => ({ ...limit, estimatedReserve: limit.operation === "Answer" ? 50 : 500 }));
+    await open(page, mock, `/workspace/buildings/${BUILDING_ID}?tab=scenarios`);
+    await launcher(page).click();
+    if (fromDraft) await page.getByTestId("ai-mode-draft").click();
+    const text = fromDraft ? "Tạo kịch bản mẫu ở đâu?" : "Tạo kịch bản cháy chung cư";
+    await input(page).fill(text);
+    await expect(send(page)).toBeDisabled();
+    await input(page).press("Enter");
+    await expect(page.getByTestId("ai-mode-choice")).toContainText(fromDraft ? "50 tokens" : "500 tokens");
+    await page.getByTestId("ai-switch").click();
+    await expect(input(page)).toHaveValue(text);
+    await expect(page.getByTestId("ai-reserve")).toContainText(fromDraft ? "50 tokens" : "500 tokens");
+    const posts = () => mock.calls.filter((call) => call.method === "POST" && call.path.startsWith("/api/ai/organization/"));
+    expect(posts()).toHaveLength(0);
+    await send(page).click();
+    await expect.poll(() => posts().length).toBe(1);
+    expect(posts()[0].body).toEqual(fromDraft ? { question: text } : { buildingId: BUILDING_ID, prompt: text });
+  });
+
+  test("an unavailable draft cannot override a question, and keeping a mode applies only to unchanged text", async ({ page }) => {
+    const mock = newAiMock();
+    mock.limits = limitsFor(mock).map((limit) => ({ ...limit, canSubmit: limit.operation === "Answer" }));
+    await open(page, mock, `/workspace/buildings/${BUILDING_ID}?tab=scenarios`);
+    await launcher(page).click();
+    await input(page).fill("Tạo một kịch bản");
+    await expect(page.getByTestId("ai-switch")).toBeDisabled();
+    await page.getByTestId("ai-keep").click();
+    await expect(send(page)).toBeEnabled();
+    await input(page).fill("Tạo một kịch bản ngoài giờ");
+    await expect(send(page)).toBeDisabled();
+    await page.getByTestId("ai-keep").click();
+    await send(page).click();
+    await expect.poll(() => calls(mock, "POST", "/api/ai/organization/answer").length).toBe(1);
+    expect(calls(mock, "POST", "/api/ai/organization/scenario-draft")).toHaveLength(0);
+  });
+
   test("limits are read before the POST; the user bubble shows at once, then the pending state, then the answer with citation chips; the conversation survives navigation", async ({ page }) => {
     const mock = newAiMock();
     await open(page, mock, "/workspace/ai");
@@ -166,6 +335,7 @@ test.describe("AI bubble: asking", () => {
     const answer = page.getByTestId("ai-chat-answer");
     await expect(answer).toContainText("chiều rộng thông thủy", { timeout: 15_000 });
     await expect(page.getByTestId("ai-chat-status")).toHaveText("Hoàn tất");
+    await expect(answer.getByTestId("ai-chat-usage")).toHaveText("Đã tính 42 tokens · Trả lại 8 tokens");
     const chip = page.getByTestId("ai-chat-citation");
     await expect(chip).toHaveCount(1);
     await expect(chip).toContainText("[1] QCVN 06:2022/BXD");
@@ -212,7 +382,7 @@ test.describe("AI bubble: asking", () => {
     const mock = newAiMock({ limits: [{ operation: "Answer", policyActive: true, quotaUnit: "tokens", estimatedReserve: 50, maxInputChars: 10, maxSources: 20, availableUnits: 900, canSubmit: true }] });
     await open(page, mock, "/workspace/ai");
     await launcher(page).click();
-    await expect(page.getByText("Mỗi câu hỏi dùng khoảng 50 tokens")).toBeVisible();
+    await expect(page.getByTestId("ai-reserve")).toHaveText("Hỏi đáp · Tạm giữ khi gửi 50 tokens");
     await input(page).fill("Câu hỏi dài hơn mười ký tự");
     await expect(page.getByTestId("ai-char-count")).toHaveAttribute("data-over", "true");
     await expect(send(page)).toBeDisabled();
@@ -237,6 +407,7 @@ test.describe("AI bubble: asking", () => {
     await input(page).fill("Câu hỏi thứ hai");
     await send(page).click();
     await expect(page.getByTestId("ai-chat-answer").nth(1)).toContainText("Dịch vụ AI từ chối yêu cầu");
+    await expect(page.getByTestId("ai-chat-usage").nth(1)).toHaveText("Không trừ hạn mức · Trả lại 50 tokens");
     await expect(page.getByTestId("ai-chat-user")).toHaveCount(2);
   });
 

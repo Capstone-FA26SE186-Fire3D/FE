@@ -21,6 +21,7 @@ import { useToast } from "@/components/ui/toast";
 import { routes } from "@/configs/routes";
 import { AiProposalApply } from "@/features/org-ai/components/ai-proposal-apply";
 import { useOptionalAiBubble } from "@/features/org-ai/floating/ai-bubble-context";
+import { previewChanges } from "@/features/org-ai/organization-context";
 import { AI_PROPOSAL_PARAM } from "@/features/org-ai/proposal-param";
 import { LIBRARY_USE_PARAM, parseLibraryUse } from "@/features/library/use-param";
 import { revisionLabel } from "@/features/buildings/pipeline";
@@ -87,11 +88,6 @@ export function V1Workspace({ accessToken, buildingId, scenarioId, draftId, init
   const scope: EditorScope = infrastructure ? "infrastructure" : lockedId ? "scenario-on-infrastructure" : "scenario";
   // A proposal asked from the assistant while this situation is open is drafted on the same fire infrastructure (BE#231).
   const setDraftScope = useOptionalAiBubble()?.setDraftScope;
-  useEffect(() => {
-    if (!setDraftScope || !lockedId) return;
-    setDraftScope({ buildingId, infrastructureId: lockedId });
-    return () => setDraftScope(null);
-  }, [setDraftScope, buildingId, lockedId]);
   const kinds = scopeKinds(scope);
   const viewportRef = useRef<ViewportHandle>(null);
   const gesture = useRef(0);
@@ -139,6 +135,16 @@ export function V1Workspace({ accessToken, buildingId, scenarioId, draftId, init
 
   const editor = useEditorV1({ accessToken, draftId, initial, context, backend: infrastructure?.backend });
   const { state, dispatch, edit, dirty, status, meta, issues } = editor;
+  const matchesDraft = !infrastructure && initial.draft.id === draftId && initial.draft.buildingId === buildingId && initial.draft.scenarioId === scenarioId;
+  useEffect(() => {
+    if (!setDraftScope || !matchesDraft) return;
+    setDraftScope({
+      buildingId, scenarioId, draftId, revisionId, draftEtag: state.etag,
+      ...(lockedId ? { infrastructureId: lockedId } : {}),
+      fields: previewChanges(state.draft, state.baseline),
+    });
+    return () => setDraftScope(null);
+  }, [setDraftScope, matchesDraft, buildingId, scenarioId, draftId, revisionId, lockedId, state.etag, state.draft, state.baseline]);
   const guard = useLeaveGuard(dirty);
 
   // "Áp dụng vào bản nháp" from the AI page arrives as ?aiRequest=<id>: the proposal is re-read from the server and applied only after a confirmed preview.

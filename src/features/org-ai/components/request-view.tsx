@@ -11,7 +11,8 @@ import { SupportCode } from "@/components/ui/support-code";
 import { capabilityLabel } from "@/configs/capability-labels";
 import { routes } from "@/configs/routes";
 import { modeLabel } from "@/features/training-history/labels";
-import { formatDateTime, formatNumber, formatQuota } from "@/features/billing/format";
+import { formatDateTime, formatNumber, quotaUnitLabel } from "@/features/billing/format";
+import { requestUsage, TOKEN_EXPLANATION } from "../request-usage";
 import { isObject, type JsonObject } from "@/features/scenario-editor/store/json";
 import { KIND_META, type ObjectKind } from "@/features/scenario-editor/v1/contract";
 
@@ -22,7 +23,7 @@ import styles from "../org-ai.module.css";
 
 export const BILLING_AI_HREF = `${routes.workspaceBilling}?tab=ai`;
 
-const ALLOCATION_STATUS: Record<string, string> = { Reserved: "đang giữ", Consumed: "đã tính", Released: "đã trả lại" };
+const ALLOCATION_STATUS: Record<string, string> = { Reserved: "đang giữ", Settled: "đã tính", Consumed: "đã tính", Released: "đã trả lại" };
 
 function CopyId({ value }: { value: string }) {
   const [copied, setCopied] = useState(false);
@@ -91,16 +92,19 @@ export function ResultNotes({ request }: { request: AiRequest }) {
 
 export function Usage({ request, admin, trainee }: { request: AiRequest; admin?: boolean; trainee?: boolean }) {
   const unit = request.quotaUnit;
+  const usage = requestUsage(request);
   return <section className={styles.section} aria-label="Sử dụng" data-testid="ai-usage">
     <h3>Mức sử dụng</h3>
     <dl className={styles.meta}>
-      <dt>Đơn vị</dt><dd>{unit ?? "—"} <span className={styles.dim}>(do hệ thống quy định)</span></dd>
-      <dt>Đã tạm trừ</dt><dd>{request.reservedUnits !== undefined ? formatQuota(request.reservedUnits, unit) : "—"}</dd>
-      <dt>Đã tính</dt><dd>{request.consumedUnits != null ? formatQuota(request.consumedUnits, unit) : isInFlight(request.status) || request.status === "NeedsReconcile" ? "Chưa có (chưa chốt)" : "—"}</dd>
+      <dt>Đơn vị</dt><dd>{quotaUnitLabel(unit) || "—"}</dd>
+      <dt>Tạm giữ khi gửi</dt><dd>{usage.reserved ?? "—"}</dd>
+      <dt>Đã tính</dt><dd>{usage.charged}</dd>
+      {usage.unused && <><dt>Trả lại từ phần tạm giữ</dt><dd>{usage.unused}</dd></>}
       {admin && request.allocations && request.allocations.length > 0 && <><dt>Theo đợt cấp</dt><dd>{request.allocations.map((allocation, index) => `Đợt ${index + 1}: giữ ${formatNumber(allocation.reservedUnits)}, tính ${allocation.consumedUnits === null ? "—" : formatNumber(allocation.consumedUnits)} (${ALLOCATION_STATUS[allocation.status] ?? "khác"})`).join(" · ")}</dd></>}
     </dl>
-    {!admin && !trainee && <p className={styles.dim}>Hạn mức được tạm trừ trước và chốt theo mức dùng thực tế; số dư và lịch sử nằm ở <Link href={BILLING_AI_HREF}>Hạn mức AI</Link>.</p>}
-    {trainee && <p className={styles.dim}>Mỗi câu hỏi tạm trừ trong hạn mức hôm nay của bạn và chốt theo mức dùng thực tế; phần không dùng được trả lại.</p>}
+    {unit === "tokens" && <p className={styles.dim}>{TOKEN_EXPLANATION}</p>}
+    {!admin && !trainee && <p className={styles.dim}>Xem số dư và lịch sử tại <Link href={BILLING_AI_HREF}>Hạn mức AI</Link>.</p>}
+    {trainee && <p className={styles.dim}>Yêu cầu sử dụng hạn mức ngày riêng của bạn.</p>}
   </section>;
 }
 
@@ -170,11 +174,11 @@ export function RequestView({ request, admin, trainee, onApply, extra }: { reque
     {isInFlight(request.status) && <Alert tone="info" title={request.status === "Accepted" ? "Yêu cầu đang chờ xử lý" : "Dịch vụ AI đang xử lý"}>Trang tự cập nhật khi có kết quả. Không cần gửi lại.</Alert>}
 
     {request.status === "NeedsReconcile" && <Alert tone="warning" title="Chưa rõ kết quả, đang chờ đối soát">
-      {failure ?? "Hệ thống chưa xác nhận được kết quả từ dịch vụ AI."} {trainee ? "Phần lượt hỏi" : "Hạn mức"} của yêu cầu này đang được tạm trừ và không bị tính hay hoàn lại tự động; quản trị FET3D sẽ đối soát. Không gửi lại câu hỏi này để tránh trừ trùng.
+      {failure ?? "Hệ thống chưa xác nhận được kết quả từ dịch vụ AI."} Hạn mức của yêu cầu này đang được tạm giữ để quản trị FET3D đối soát. Không gửi lại câu hỏi này để tránh trừ trùng.
       {!admin && <SupportCode code={request.failureCode ?? undefined} id={request.requestId} />}
     </Alert>}
 
-    {request.status === "Failed" && <Alert tone="danger" title="Yêu cầu thất bại">{failure ?? "Dịch vụ AI không trả được kết quả."} {trainee ? "Phần lượt hỏi đã tạm trừ được trả lại." : "Xem phần hoàn lại hạn mức ở lịch sử sử dụng của Hạn mức AI."}{!admin && <SupportCode code={request.failureCode ?? undefined} id={request.requestId} />}</Alert>}
+    {request.status === "Failed" && <Alert tone="danger" title="Yêu cầu thất bại">{failure ?? "Dịch vụ AI không trả được kết quả."} {requestUsage(request).summary}{!admin && <SupportCode code={request.failureCode ?? undefined} id={request.requestId} />}</Alert>}
 
     {request.resultWithheld && <div data-testid="ai-withheld"><Alert tone="info" title="Không còn hiển thị câu trả lời">Bài tập huấn hoặc bài học bạn hỏi kèm không còn truy cập được (đã hết quyền, bị gỡ hoặc ẩn), nên câu trả lời và trích dẫn không còn được hiển thị.</Alert></div>}
 
