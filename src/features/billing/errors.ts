@@ -1,3 +1,4 @@
+import { withErrorReference } from "@/api/error-reference";
 import { ApiError } from "@/api/types/common";
 
 /** Meaning of each billing/PayOS error code; the BE message is English, so the UI states the cause in Vietnamese. */
@@ -74,6 +75,10 @@ export function billingCodeMessage(code: string | null | undefined): string | un
 
 /** User-facing text for a failed billing call. Never a raw stack/English server string when the code is known. */
 export function billingErrorText(error: unknown, fallback = "Không thể hoàn tất thao tác. Hãy thử lại."): string {
+  return withErrorReference(error, billingErrorTextMessage(error, fallback));
+}
+
+function billingErrorTextMessage(error: unknown, fallback = "Không thể hoàn tất thao tác. Hãy thử lại."): string {
   if (!(error instanceof ApiError)) return fallback;
   const byCode = billingCodeMessage(error.code);
   if (byCode) return byCode;

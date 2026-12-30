@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { describeApiError } from "@/api/describe-error";
 import { useAsyncData } from "@/api/use-async-data";
@@ -55,12 +55,13 @@ function objectName(object: ObjectView): string {
  * The reviewed content on the building's 3D model, read-only: every object is a marker (nothing can be selected, moved
  * or placed), with a floor filter and the same list as a table for readers who cannot use the 3D view.
  */
-export function ReviewModel({ accessToken, detail, loadPreview, previewKey = "expert-preview" }: {
+export function ReviewModel({ accessToken, detail, loadPreview, onPreviewReady, previewKey = "expert-preview" }: {
   accessToken: string;
   detail: ExpertReviewDetail;
   /** The admin reads the same preview through `/api/admin/reviews/{id}/preview` (BE#247); the expert's endpoint by default. */
   loadPreview?: (signal: AbortSignal) => Promise<EditorPreviewV1>;
   previewKey?: string;
+  onPreviewReady?: (ready: boolean) => void;
 }) {
   const reviewId = detail.review.reviewId;
   const preview = useAsyncData(`${previewKey}:${reviewId}`, (signal) => (loadPreview ? loadPreview(signal) : expertReviewsApi.preview(accessToken, reviewId, signal)));
@@ -88,6 +89,10 @@ export function ReviewModel({ accessToken, detail, loadPreview, previewKey = "ex
   const floorCell = (id: string) => { const info = floorLabels.get(id); return info ? <span title={info.name}>{info.label}{info.elevation && <small className="rev-cell-muted"> · {info.elevation}</small>}</span> : "—"; };
   const listed = floorChoice ? objects.filter((object) => object.floorId === floorChoice) : objects;
 
+  useEffect(() => {
+    if (!model?.key || preview.error !== undefined) onPreviewReady?.(false);
+  }, [model?.key, preview.error, onPreviewReady]);
+
   return <Panel title="Vị trí trên mô hình 3D" description="Chỉ xem: kéo để xoay, cuộn để phóng to. Chọn tầng để xem từng tầng." bodyClassName="ops-stack" data-testid="review-model">
     {preview.error !== undefined && !preview.data
       ? <Alert tone="warning" title="Chưa mở được mô hình 3D" action={<Button size="sm" variant="secondary" className="mt-3" onClick={preview.reload}>Thử lại</Button>}>{describeApiError(preview.error, "Hãy thử lại sau.")} Bạn vẫn xem được danh sách bên dưới.</Alert>
@@ -100,7 +105,7 @@ export function ReviewModel({ accessToken, detail, loadPreview, previewKey = "ex
           </ul>}
           <div className="rev-model-stage">
             <EditorViewport markers={markers} selection={null} tool="select" placeKind="" gizmoEnabled={false} model={model} floors={floors} activeFloor={floorChoice} showModel layerVisibility={{}}
-              onSelect={noop} onPlace={noop} onTransform={noop} onModelPick={noop} onModelStatus={noop} onUrlExpired={preview.reload} />
+              onSelect={noop} onPlace={noop} onTransform={noop} onModelPick={noop} onModelStatus={(status) => onPreviewReady?.(status.phase === "loaded")} onUrlExpired={preview.reload} />
           </div>
         </>}
     {listed.length === 0

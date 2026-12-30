@@ -59,10 +59,12 @@ test.describe("AI bubble: visibility and panel", () => {
     expect(box!.y + box!.height).toBeLessThanOrEqual(900 - 80); // above the launcher
     await expect(page.getByTestId("ai-chat-quota")).toHaveText("Còn 900 tokens");
     await expect(page.getByTestId("ai-chat-history")).toHaveAttribute("href", "/workspace/ai?tab=history");
+    await panel(page).locator("textarea").fill("Giữ câu hỏi đang soạn");
     await page.keyboard.press("Escape");
     await expect(panel(page)).toHaveCount(0);
     await expect(launcher(page)).toBeFocused();
     await launcher(page).click();
+    await expect(panel(page).locator("textarea")).toHaveValue("Giữ câu hỏi đang soạn");
     await page.getByTestId("ai-chat-close").click();
     await expect(panel(page)).toHaveCount(0);
   });

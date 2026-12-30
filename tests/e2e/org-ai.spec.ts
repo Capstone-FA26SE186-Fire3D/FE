@@ -154,8 +154,8 @@ test.describe("Organization AI page: outcomes in the drawer", () => {
     await expect(page.getByTestId("ai-answer")).toHaveCount(0);
     await expect(page.getByTestId("ai-citations")).toHaveCount(0);
     await page.goto(`/workspace/ai?request=${rejected.requestId}`);
-    await expect(page.getByTestId("ai-rejected")).toContainText("Bị cổng an toàn từ chối");
-    await expect(page.getByTestId("ai-status")).toHaveText("Bị cổng an toàn từ chối");
+    await expect(page.getByTestId("ai-rejected")).toContainText("Yêu cầu bị chặn theo quy tắc an toàn");
+    await expect(page.getByTestId("ai-status")).toHaveText("Yêu cầu bị chặn theo quy tắc an toàn");
   });
 
   test("Failed and NeedsReconcile explain the state and never invite a re-send", async ({ page }) => {

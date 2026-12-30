@@ -1,8 +1,10 @@
 "use client";
 
+import { useCopyText } from "@/utils/use-copy-text";
+
 import { Check, Copy, ExternalLink, ShieldAlert, SearchX } from "lucide-react";
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { type ReactNode } from "react";
 
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -26,11 +28,11 @@ export const BILLING_AI_HREF = `${routes.workspaceBilling}?tab=ai`;
 const ALLOCATION_STATUS: Record<string, string> = { Reserved: "đang giữ", Settled: "đã tính", Consumed: "đã tính", Released: "đã trả lại" };
 
 function CopyId({ value }: { value: string }) {
-  const [copied, setCopied] = useState(false);
+  const { copy, copied, failed } = useCopyText(value);
   return <span className={styles.mono}>{value}{" "}
-    <button type="button" className="ops-icon-button" aria-label="Sao chép mã yêu cầu" onClick={() => { void navigator.clipboard?.writeText(value).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 1500); }, () => undefined); }}>
+    <button type="button" className="ops-icon-button" aria-label="Sao chép mã yêu cầu" onClick={() => void copy()}>
       {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
-    </button></span>;
+    </button>{failed && <span role="status">Không chép được. Hãy chọn mã và sao chép thủ công.</span>}</span>;
 }
 
 /** v7 returns citations on the request; `result.citations` is read only for responses from before BE#89. */
@@ -184,7 +186,7 @@ export function RequestView({ request, admin, trainee, onApply, extra }: { reque
 
     {hasResultType(request, "InsufficientEvidence") && <div data-testid="ai-insufficient"><Alert tone="warning" title="Chưa đủ căn cứ để trả lời">{result?.message?.trim() || "Các nguồn đã chọn chưa đủ thông tin để trả lời có trích dẫn. Hãy mở rộng phạm vi nguồn hoặc hỏi cụ thể hơn."}</Alert></div>}
 
-    {hasResultType(request, "RejectedBySafetyGate") && <div data-testid="ai-rejected"><Alert tone="danger" title="Bị cổng an toàn từ chối">{result?.message?.trim() || "Yêu cầu hoặc kết quả bị chặn bởi cổng an toàn nên không có nội dung để hiển thị."}</Alert></div>}
+    {hasResultType(request, "RejectedBySafetyGate") && <div data-testid="ai-rejected"><Alert tone="danger" title="Yêu cầu bị chặn theo quy tắc an toàn">{result?.message?.trim() || "Không có nội dung để hiển thị."}</Alert></div>}
 
     {hasResultType(request, "KnowledgeAnswer") && (typeof result?.answer === "string"
       ? <section className={styles.section} aria-label="Câu trả lời"><h3>Câu trả lời</h3><p className={styles.answer} data-testid="ai-answer">{result.answer}</p></section>

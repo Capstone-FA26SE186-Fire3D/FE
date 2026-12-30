@@ -66,7 +66,7 @@ export function SiteHeader() {
             </div>}
           </div>
         ) : <Link className="header-login" href={routes.login}>Đăng nhập</Link>}
-        <Button asChild size="sm"><Link href={routes.download}>Tải ứng dụng <ArrowUpRight size={15} /></Link></Button>
+        <Button asChild size="sm" className="site-install"><Link href={routes.download}>Cách cài ứng dụng <ArrowUpRight size={15} /></Link></Button>
         <MobileMenu links={navigation} accountHref={user ? dashboardHref : undefined} />
       </div>
     </header>

@@ -191,7 +191,7 @@ export function OrganizationsAdmin() {
 
     {list.error !== undefined && <Alert tone="danger" className="mb-4" title="Không tải được danh sách tổ chức" action={<RetryButton error={list.error} onRetry={list.reload} />}>{describeApiError(list.error, "Không tải được danh sách tổ chức. Hãy thử lại sau.")}</Alert>}
 
-    <DataTable
+    {list.error === undefined && <DataTable
       caption="Danh sách tổ chức"
       data-testid="organizations-table"
       columns={columns}
@@ -209,7 +209,7 @@ export function OrganizationsAdmin() {
       </>}
       empty={<EmptyState icon={filtering ? Search : Landmark} title={filtering ? "Không có tổ chức phù hợp." : "Chưa có tổ chức"} description={filtering ? "Thử đổi từ khóa hoặc bộ lọc." : "Tạo tổ chức đầu tiên, sau đó tạo tài khoản chủ tổ chức."} />}
       pagination={totalCount > PAGE_SIZE ? { page, pageSize: PAGE_SIZE, totalCount, onPageChange: setPage } : undefined}
-    />
+    />}
     {list.data && totalCount > 0 && <p className="ops-field-hint" style={{ margin: "10px 0 0" }} role="status">Hiển thị {items.length} trên {formatCount(totalCount)} · bộ lọc áp dụng toàn bộ danh sách.</p>}
 
     <Drawer open={Boolean(selectedId)} onOpenChange={(open) => { if (!open) closeDetail(); }} side={phone ? "bottom" : "right"} size="md" data-testid="organization-drawer"

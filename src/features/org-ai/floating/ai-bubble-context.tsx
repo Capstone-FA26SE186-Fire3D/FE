@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useMemo, useRef, useState, type Dispatch, type SetStateAction, type ReactNode } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 
 import { useAuthSession } from "@/features/auth/auth-session";
@@ -40,10 +40,10 @@ export type AiBubbleApi = {
   phase: SubmitPhase;
   working: boolean;
   /** Sends a question (Answer). Nothing is sent when the limits say no. */
-  ask: (question: string, context?: OrganizationContext, history?: AiHistory, remember?: boolean) => void;
-  lookupTemplates: (question: string, category: string | null) => void;
+  ask: (question: string, context?: OrganizationContext, history?: AiHistory, remember?: boolean, composerKey?: string) => void;
+  lookupTemplates: (question: string, category: string | null, composerKey?: string) => void;
   /** Sends a scenario-draft prompt for a Building. */
-  draft: (prompt: string, buildingId: string, scope: DraftScope | null, context?: OrganizationContext, history?: AiHistory) => void;
+  draft: (prompt: string, buildingId: string, scope: DraftScope | null, context?: OrganizationContext, history?: AiHistory, composerKey?: string) => void;
   remember: boolean;
   setRemember: (enabled: boolean) => void;
   draftScope: EditorContext | null;
@@ -58,6 +58,8 @@ export type AiBubbleApi = {
   /** Opens the panel about `target`, optionally with a question typed in (never sent until the learner presses send). */
   openWith: (target: TraineeTarget | null, draftText?: string) => void;
   /** A question handed over by `openWith`; the composer takes it once, then `consumeDraft`. */
+  composers: Record<string, string>;
+  setComposers: Dispatch<SetStateAction<Record<string, string>>>;
   composerDraft: string | null;
   consumeDraft: () => void;
   retry: () => void;
@@ -108,6 +110,8 @@ function ChatSession({ children, audience, threadKey }: { children: ReactNode; a
   const [expanded, setExpandedState] = useState(false);
   const [mode, setMode] = useState<AiOperation>(trainee ? "TraineeAnswer" : "Answer");
   const [traineeTarget, setTraineeTarget] = useState<TraineeTarget | null>(null);
+  // Account-scoped memory survives closing the panel and changing its presentation.
+  const [composers, setComposers] = useState<Record<string, string>>({});
   const [composerDraft, setComposerDraft] = useState<string | null>(null);
   const [threads, setThreads] = useState<Threads>({});
   const messages = threads[threadKey] ?? EMPTY_THREAD;
@@ -120,19 +124,29 @@ function ChatSession({ children, audience, threadKey }: { children: ReactNode; a
   const [phaseKey, setPhaseKey] = useState(threadKey);
   const [settledCount, setSettledCount] = useState(0);
   // Capture the destination before preflight. The POST may return after a route change.
-  const sending = useRef<{ key: string; operation: AiOperation; memoryScope?: string }>({ key: threadKey, operation: mode });
-  const startMessage = useCallback((operation: AiOperation, text: string, scope?: string) => {
-    sending.current = { key: threadKey, operation, memoryScope: scope };
+  const clearSentText = useCallback((key: string | undefined, text: string) => {
+    if (!key) return;
+    setComposers((current) => {
+      if (current[key]?.trim() !== text) return current;
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
+  }, []);
+  const sending = useRef<{ key: string; operation: AiOperation; memoryScope?: string; composerKey?: string; text?: string }>({ key: threadKey, operation: mode });
+  const startMessage = useCallback((operation: AiOperation, text: string, scope?: string, composerKey?: string) => {
+    sending.current = { key: threadKey, operation, memoryScope: scope, text, composerKey };
     setPhaseKey(threadKey);
     const message: ChatMessage = { id: nextId(), role: "user", operation, text, at: Date.now() };
     setThreads((current) => appendMessage(current, threadKey, message));
   }, [threadKey]);
 
   const onTracked = useCallback((requestId: string) => {
-    const { key, operation, memoryScope } = sending.current;
+    const { key, operation, memoryScope, text, composerKey } = sending.current;
+    if (text) clearSentText(composerKey, text);
     const message: ChatMessage = { id: nextId(), role: "assistant", operation, requestId, memoryScope, at: Date.now() };
     setThreads((current) => appendMessage(current, key, message));
-  }, []);
+  }, [clearSentText]);
   // A Trainee is gated by their own daily allowance and finds lost requests in their own list.
   const adapter: SubmitAdapter | undefined = useMemo(() => (trainee ? {
     check: async (signal) => {
@@ -143,17 +157,17 @@ function ChatSession({ children, audience, threadKey }: { children: ReactNode; a
   } : undefined), [token, trainee]);
   const { phase, submit, retry, lookRecent, track, reset, working } = useAiSubmit(token, onTracked, adapter);
 
-  const ask = useCallback((question: string, context?: OrganizationContext, history?: AiHistory, rememberTurn?: boolean) => {
+  const ask = useCallback((question: string, context?: OrganizationContext, history?: AiHistory, rememberTurn?: boolean, composerKey?: string) => {
     const text = question.trim();
     if (!text || !token) return;
-    startMessage("Answer", text, rememberTurn ? memoryScope(context) : undefined);
+    startMessage("Answer", text, rememberTurn ? memoryScope(context) : undefined, composerKey);
     const body: AnswerInput = { question: text, ...(context ? { context } : {}) };
     if (history) body.history = history;
     void submit({ operation: "Answer", ...body }, (key, signal) => orgAiApi.submitAnswer(token, body, key, signal));
   }, [submit, token, startMessage]);
 
   const [draftScope, setDraftScope] = useState<EditorContext | null>(null);
-  const lookupTemplates = useCallback(async (question: string, category: string | null) => {
+  const lookupTemplates = useCallback(async (question: string, category: string | null, composerKey?: string) => {
     if (!enabled || trainee || !asksForTemplates(question)) return;
     const id = nextId();
     const line: ChatMessage = { id, role: "user", operation: "Answer", text: question, at: Date.now(), templates: "loading" };
@@ -166,18 +180,19 @@ function ChatSession({ children, audience, threadKey }: { children: ReactNode; a
     } catch {
       templates = "error";
     }
+    if (templates !== "error") clearSentText(composerKey, question);
     setThreads((current) => {
       const thread = current[threadKey];
       if (!thread?.some((item) => item.id === id)) return current;
       return { ...current, [threadKey]: thread.map((item) => item.id === id ? { ...line, templates } : item) };
     });
-  }, [enabled, trainee, token, threadKey]);
+  }, [enabled, trainee, token, threadKey, clearSentText]);
   const [useSaved, setUseSaved] = useState(true);
 
-  const draft = useCallback((prompt: string, buildingId: string, scope: DraftScope | null, context?: OrganizationContext, history?: AiHistory) => {
+  const draft = useCallback((prompt: string, buildingId: string, scope: DraftScope | null, context?: OrganizationContext, history?: AiHistory, composerKey?: string) => {
     const text = prompt.trim();
     if (!text || !buildingId || !token) return;
-    startMessage("ScenarioDraft", text);
+    startMessage("ScenarioDraft", text, undefined, composerKey);
     const body = scenarioDraftBody(buildingId, text, scope);
     if (context) body.context = context;
     if (history) body.history = history;
@@ -215,14 +230,15 @@ function ChatSession({ children, audience, threadKey }: { children: ReactNode; a
     if (working) return;
     if (phaseKey === threadKey) reset();
     setThreads((current) => newConversation(current, threadKey));
+    setComposers((current) => Object.fromEntries(Object.entries(current).filter(([key]) => JSON.parse(key)[0] !== threadKey)));
   }, [reset, working, phaseKey, threadKey]);
   const changeMode = useCallback((value: AiOperation) => { setMode(value); if (phaseKey === threadKey) reset(); }, [reset, phaseKey, threadKey]);
 
   const value = useMemo<AiBubbleApi>(() => ({
     lookupTemplates,
     audience, enabled, accessToken: token, open, expanded, openPanel, closePanel, togglePanel, setExpanded, mode, setMode: changeMode, messages, threadKey, remember, setRemember, phase: phaseKey === threadKey ? phase : { kind: "idle" }, working,
-    ask, draft, draftScope, setDraftScope, useSaved, setUseSaved, askTrainee, traineeTarget, setTraineeTarget, openWith, composerDraft, consumeDraft, retry: () => void retry(), lookRecent: () => void lookRecent(), track, dismissPhase: reset, settledCount, noteSettled, clear, focusToken, requestFocus, consumeFocus,
-  }), [lookupTemplates, audience, enabled, token, open, expanded, openPanel, closePanel, togglePanel, setExpanded, mode, changeMode, messages, threadKey, remember, setRemember, phaseKey, phase, working, ask, draft, draftScope, useSaved, askTrainee, traineeTarget, openWith, composerDraft, consumeDraft, retry, lookRecent, track, reset, settledCount, noteSettled, clear, focusToken, requestFocus, consumeFocus]);
+    ask, draft, draftScope, setDraftScope, useSaved, setUseSaved, askTrainee, traineeTarget, setTraineeTarget, openWith, composers, setComposers, composerDraft, consumeDraft, retry: () => void retry(), lookRecent: () => void lookRecent(), track, dismissPhase: reset, settledCount, noteSettled, clear, focusToken, requestFocus, consumeFocus,
+  }), [lookupTemplates, audience, enabled, token, open, expanded, openPanel, closePanel, togglePanel, setExpanded, mode, changeMode, messages, threadKey, remember, setRemember, phaseKey, phase, working, ask, draft, draftScope, useSaved, askTrainee, traineeTarget, openWith, composers, setComposers, composerDraft, consumeDraft, retry, lookRecent, track, reset, settledCount, noteSettled, clear, focusToken, requestFocus, consumeFocus]);
 
   return <AiBubbleContext.Provider value={value}>{children}</AiBubbleContext.Provider>;
 }

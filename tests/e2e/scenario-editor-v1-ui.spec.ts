@@ -187,8 +187,8 @@ test.describe("rubric help on touch screens", () => {
     await openV1(page, v1Mock());
     await page.getByRole("navigation", { name: "Phần của trình soạn thảo" }).getByRole("button", { name: /Thuộc tính/ }).tap();
     await tab(page, "Kịch bản").tap();
-    const replanHelp = page.getByTestId("group-info").getByRole("button", { name: "Giải thích: Tần suất tính lại đường thoát (giây)" });
-    const replanExplanation = page.getByRole("dialog", { name: "Giải thích: Tần suất tính lại đường thoát (giây)" });
+    const replanHelp = page.getByTestId("group-info").getByRole("button", { name: "Giải thích: Tần suất cập nhật lối thoát cho nhân vật tự động (giây)" });
+    const replanExplanation = page.getByRole("dialog", { name: "Giải thích: Tần suất cập nhật lối thoát cho nhân vật tự động (giây)" });
     await replanHelp.tap();
     await expect(replanExplanation).toContainText("hai lần cập nhật lối thoát");
     await replanHelp.tap();
@@ -1265,10 +1265,10 @@ test("the viewport takes most of the page: the menu starts folded only here, no 
     expect(frame.x + frame.width).toBeLessThanOrEqual(panel.x + panel.width);
     expect(await tabButton.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
   }
-  const ai = (await page.locator(".ai-launcher").boundingBox())!;
-  const bar = (await page.locator(".se-float-place").boundingBox())!;
-  expect(ai.x + ai.width).toBeLessThanOrEqual(panel.x);
-  expect(ai.x).toBeGreaterThanOrEqual(bar.x + bar.width);
+  const ai = page.getByTestId("ai-bubble-button");
+  await expect(page.locator(".ops-topbar").getByTestId("ai-bubble-button")).toBeVisible();
+  await ai.click({ trial: true });
+  await expect(page.locator(".se-float-place")).toBeVisible();
 
   await page.getByRole("button", { name: "Thu gọn bảng thuộc tính" }).click();
   await expect.poll(width).toBeGreaterThan(1290);

@@ -65,7 +65,7 @@ export function ExpertReviews() {
   const columns: DataColumn<ExpertReviewItem>[] = [
     { key: "title", header: "Nội dung", primary: true, render: (row) => <CellTitle title={reviewTitle(row)} sub={`${KIND_LABEL[row.kind] ?? "Nội dung"} · phiên bản ${row.versionNumber}${assignment(row)}`} /> },
     { key: "organization", header: "Tổ chức · Công trình", hideBelow: 900, render: (row) => <span className="rev-cell-muted">{reviewPlace(row)}</span> },
-    { key: "submitted", header: "Gửi lúc", width: 150, render: (row) => <time className="rev-cell-muted" dateTime={row.submittedAt}>{formatDateTime(row.submittedAt)}</time> },
+    { key: "submitted", header: "Gửi lúc", width: 150, render: (row) => <time className="rev-cell-muted rev-submitted" dateTime={row.submittedAt}>{formatDateTime(row.submittedAt)}</time> },
     { key: "status", header: "Trạng thái", width: 150, render: (row) => <StatusBadge tone={statusOf(row.status).tone}>{statusOf(row.status).label}</StatusBadge> },
   ];
 

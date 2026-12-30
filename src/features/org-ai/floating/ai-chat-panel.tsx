@@ -84,8 +84,8 @@ export function AiChatPanel({ context, variant, onClose, onToggleExpand, onApply
   // A failed draft from a previous tab can only be retried where drafting is available.
   const phase = !canDraft && messages.at(-1)?.operation === "ScenarioDraft" ? { kind: "idle" as const } : bubble.phase;
   // The site changes building tabs without unmounting this panel. Keep unsent text in its original context.
-  const [composers, setComposers] = useState<Record<string, string>>({});
-  const keyFor = (operation: OrgIntent) => JSON.stringify([bubble.threadKey, guide.kind, operation]);
+  const { composers, setComposers } = bubble;
+  const keyFor = (operation: OrgIntent) => JSON.stringify([bubble.threadKey, guide.kind, operation, query.get("sub")]);
   const composerKey = keyFor(mode);
   const [keptKey, setKeptKey] = useState<string | null>(null);
   const text = composers[composerKey] ?? "";
@@ -157,14 +157,14 @@ export function AiChatPanel({ context, variant, onClose, onToggleExpand, onApply
   const maxChars = limit?.maxInputChars ?? null;
   const tooLong = maxChars !== null && trimmed.length > maxChars;
   const waitingForContext = lookup ? context.loading && bubble.useSaved : supportsContext && bubble.useSaved && !context.verified;
-  const canSend = !helpOnly && !suggested && !waitingForContext && canSubmitWith(limit ?? null) && trimmed.length > 0 && !working && !tooLong && (mode === "Answer" || Boolean(targetBuilding));
+  const canSend = !helpOnly && (lookup || (limits.error === undefined && quota.error === undefined)) && !suggested && !waitingForContext && canSubmitWith(limit ?? null) && trimmed.length > 0 && !working && !tooLong && (mode === "Answer" || Boolean(targetBuilding));
   const send = () => {
     if (!canSend) return;
-    if (lookup) bubble.lookupTemplates(trimmed, bubble.useSaved && context.verified ? context.categoryCode : null);
-    else if (mode === "Answer") ask(trimmed, attached, history, rememberTurn);
-    else draft(trimmed, targetBuilding, editor, attached, history);
+    if (lookup) bubble.lookupTemplates(trimmed, bubble.useSaved && context.verified ? context.categoryCode : null, composerKey);
+    else if (mode === "Answer") ask(trimmed, attached, history, rememberTurn, composerKey);
+    else draft(trimmed, targetBuilding, editor, attached, history, composerKey);
     select([]);
-    setText("");
+    setKeptKey(null);
   };
   const onSubmit = (event: FormEvent) => { event.preventDefault(); send(); };
   const onKey = (event: KeyboardEvent<HTMLTextAreaElement>) => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); send(); } };
@@ -184,7 +184,7 @@ export function AiChatPanel({ context, variant, onClose, onToggleExpand, onApply
           : <span className={cn("ai-panel-quota", quotaLine.tone === "danger" && "is-danger")} data-testid="ai-chat-quota">{quotaLine.text}</span>}
       </div>
       <div className="ai-panel-tools">
-        {!helpOnly && messages.length > 0 && <Tooltip content="Hội thoại mới · Vẫn giữ lịch sử yêu cầu">
+        {!helpOnly && (messages.length > 0 || text.length > 0) && <Tooltip content="Hội thoại mới · Vẫn giữ lịch sử yêu cầu">
           <button type="button" className="ops-icon-button ops-icon-button--sm" aria-label="Hội thoại mới" data-testid="ai-new-chat"
             disabled={working || phase.kind === "unknown"} onClick={() => {
               bubble.clear();
@@ -208,7 +208,11 @@ export function AiChatPanel({ context, variant, onClose, onToggleExpand, onApply
       <Button asChild variant="secondary"><Link href={routes.workspaceAi} onClick={onClose}>Mở trang Trợ lý AI</Link></Button>
     </section> : <>
     {canDraft && <SubTabs size="sm" items={MODES} value={mode} onValueChange={(value) => { if (!working) { setMode(value as AiOperation); setKeptKey(null); } }} label="Chế độ trợ lý" className="ai-panel-modes" />}
-    {!lookup && targetBuilding && limit && blocked === undefined && (supportsContext
+    {!helpOnly && (quota.error !== undefined || limits.error !== undefined) && <div className="ai-system" role="alert">
+          Chưa tải được hạn mức AI.{" "}
+          <button type="button" className="ai-action" disabled={quota.loading || limits.loading} onClick={() => { quota.reload(); limits.reload(); }}>Tải lại hạn mức</button>
+        </div>}
+        {!lookup && targetBuilding && limit && blocked === undefined && (supportsContext
       ? <details className="ai-sharing" data-testid="ai-sharing">
         <summary>{waitingForContext ? (context.loading ? "Đang kiểm tra dữ liệu…" : "Chưa xác minh được dữ liệu · Xem tùy chọn")
           : !share ? pin || "Chỉ gửi câu hỏi"
@@ -273,9 +277,8 @@ export function AiChatPanel({ context, variant, onClose, onToggleExpand, onApply
           <button type="button" className="ai-suggestion" data-testid="ai-keep" disabled={working} onClick={() => { setKeptKey(composerKey); input.current?.focus(); }}>Giữ {operationLabel(mode)}</button>
         </div>
       </div>}
-      {limits.error !== undefined && !limits.data && <button type="button" className="ai-action" onClick={limits.reload}>Chưa đọc được hạn mức. Thử lại</button>}
       <div className={cn("ai-composer-box", fieldError && "is-invalid")}>
-        <textarea ref={input} className="ai-composer-input" rows={1} value={text} onChange={(event) => setText(event.target.value)} onKeyDown={onKey} disabled={working}
+        <textarea ref={input} className="ai-composer-input" rows={1} value={working && phase.kind !== "idle" ? "" : text} onChange={(event) => setText(event.target.value)} onKeyDown={onKey} disabled={working}
           placeholder={mode === "Answer" ? "Hỏi về công trình, kịch bản, PCCC…" : "Ví dụ: Sơ tán khi báo cháy ở tầng 2 cho học sinh lớp 10"}
           aria-label={mode === "Answer" ? "Câu hỏi" : "Yêu cầu đề xuất"} aria-invalid={fieldError ? true : undefined} aria-describedby={suggested ? "ai-choice-note ai-composer-note" : "ai-composer-note"} data-testid="ai-chat-input" />
         <button type="submit" className="ai-send-target" disabled={!canSend} aria-label={working ? "Đang gửi" : "Gửi"} data-testid="ai-send"><span className={cn("ai-send", !canSend && "is-disabled")}><Send size={14} aria-hidden="true" /></span></button>

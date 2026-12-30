@@ -1,4 +1,5 @@
 import { ERROR_TEXT, isVietnamese } from "./error-text";
+import { withErrorReference } from "@/api/error-reference";
 import { ApiError } from "./types/common";
 
 /**
@@ -7,6 +8,10 @@ import { ApiError } from "./types/common";
  * title is never shown. Use it instead of one fixed sentence so a 401 is not reported as "check your connection".
  */
 export function describeApiError(error: unknown, fallback: string): string {
+  return withErrorReference(error, describeApiErrorMessage(error, fallback));
+}
+
+function describeApiErrorMessage(error: unknown, fallback: string): string {
   if (error instanceof ApiError) {
     if (error.code && ERROR_TEXT[error.code]) return ERROR_TEXT[error.code];
     if (error.status === 401) return "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.";

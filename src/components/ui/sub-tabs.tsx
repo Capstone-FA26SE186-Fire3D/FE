@@ -1,7 +1,7 @@
 "use client";
 
 import * as TabsPrimitive from "@radix-ui/react-tabs";
-import { useId, type ComponentProps, type ReactNode } from "react";
+import { Children, isValidElement, useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { m, presets } from "@/components/ui/motion";
 import { cn } from "@/utils/cn";
 
@@ -21,14 +21,57 @@ export function SubTabs({ items, value, onValueChange, label, size = "md", class
   children?: ReactNode;
 }) {
   const group = useId();
-  return <TabsPrimitive.Root value={value} onValueChange={onValueChange} className={cn("ops-subtabs-root", className)} {...rest}>
-    <TabsPrimitive.List className="ops-subtabs" data-size={size} aria-label={label}>
+  const list = useRef<HTMLDivElement>(null);
+  const [edges, setEdges] = useState({ left: false, right: false });
+  useEffect(() => {
+    const node = list.current;
+    if (!node) return;
+    const update = () => {
+      const left = node.scrollLeft > 1;
+      const right = node.scrollWidth - node.clientWidth - node.scrollLeft > 1;
+      setEdges((old) => old.left === left && old.right === right ? old : { left, right });
+    };
+    const active = node.querySelector<HTMLElement>('[data-state="active"]');
+    if (active) {
+      const rect = active.getBoundingClientRect();
+      const bounds = node.getBoundingClientRect();
+      if (rect.left < bounds.left || rect.right > bounds.right) node.scrollLeft += rect.left - bounds.left - 4;
+    }
+    const observer = new ResizeObserver(update);
+    observer.observe(node);
+    for (const item of node.children) observer.observe(item);
+    node.addEventListener("scroll", update);
+    update();
+    return () => { observer.disconnect(); node.removeEventListener("scroll", update); };
+  }, [value, items.length]);
+
+  const labelOf = (item: SubTabItem) => <>
+    {item.value === value && <m.span layoutId={`${group}-pill`} className="ops-subtab-pill" transition={presets.spring} />}
+    <span className="ops-subtab-text">{item.label}{typeof item.count === "number" && <span className="ops-subtab-count">{item.count}</span>}</span>
+  </>;
+  const scrollButton = (left: boolean) => <button type="button" className="ops-subtab-scroll" aria-label={left ? "Cuộn sang trái" : "Cuộn sang phải"}
+    disabled={left ? !edges.left : !edges.right} onClick={() => {
+      const node = list.current;
+      if (node) node.scrollBy({ left: (left ? -1 : 1) * Math.max(80, node.clientWidth - 48) });
+    }}>{left ? "‹" : "›"}</button>;
+  const overflow = edges.left || edges.right;
+  const controls = <div className="ops-subtab-controls">
+    {overflow && scrollButton(true)}
+    {children == null ? <div ref={list} className="ops-subtabs" data-size={size} role="group" aria-label={label}>
+      {items.map((item) => <button type="button" key={item.value} disabled={item.disabled} className="ops-subtab" data-testid={item["data-testid"]}
+        aria-pressed={value === item.value} data-state={value === item.value ? "active" : "inactive"}
+        onClick={() => onValueChange(item.value)}>{labelOf(item)}</button>)}
+    </div> : <TabsPrimitive.List ref={list} className="ops-subtabs" data-size={size} aria-label={label}>
       {items.map((item) => <TabsPrimitive.Trigger key={item.value} value={item.value} disabled={item.disabled} className="ops-subtab" data-testid={item["data-testid"]}>
-        {item.value === value && <m.span layoutId={`${group}-pill`} className="ops-subtab-pill" transition={presets.spring} />}
-        <span className="ops-subtab-text">{item.label}{typeof item.count === "number" && <span className="ops-subtab-count">{item.count}</span>}</span>
+        {labelOf(item)}
       </TabsPrimitive.Trigger>)}
-    </TabsPrimitive.List>
-    {children}
+    </TabsPrimitive.List>}
+    {overflow && scrollButton(false)}
+  </div>;
+  const explicitPanels = Children.toArray(children).some((child) => isValidElement(child) && child.type === SubTabsContent);
+  return <TabsPrimitive.Root value={value} onValueChange={onValueChange} className={cn("ops-subtabs-root", className)} {...rest}>
+    {controls}
+    {children != null && (explicitPanels ? children : <TabsPrimitive.Content value={value}>{children}</TabsPrimitive.Content>)}
   </TabsPrimitive.Root>;
 }
 

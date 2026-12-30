@@ -17,7 +17,7 @@ import { useAuthSession } from "@/features/auth/auth-session";
 import { ThemeScope } from "@/features/theme/theme-scope";
 import { TraineeSupport } from "@/features/support/components/trainee-support";
 import "../learning-hub.css";
-import { AiBubble } from "@/features/org-ai/floating/ai-bubble";
+import { AiBubble, AiLauncher } from "@/features/org-ai/floating/ai-bubble";
 import { AiBubbleProvider } from "@/features/org-ai/floating/ai-bubble-context";
 import { HistoryPanel } from "./history-panel";
 import { Overview } from "./overview";
@@ -86,7 +86,7 @@ function Workspace() {
     </div>
     <div className="learning-page-actions">
       {(view === "overview" || view === "saved") && <Link className={buttonVariants({ variant: "secondary" })} href={routes.learn}>Khám phá bài học</Link>}
-      {view === "history" && <Link className={buttonVariants({ variant: "secondary" })} href={routes.download}>Mở trên điện thoại</Link>}
+      {view === "history" && <Link className={buttonVariants({ variant: "secondary" })} href={routes.download}>Hướng dẫn cài ứng dụng</Link>}
       {view === "questions" && <OpenAssistantButton />}
     </div>
   </header> : null;
@@ -106,6 +106,7 @@ function Workspace() {
         <Link className="learning-topbar-brand learning-wordmark" href="/" aria-label="FET3D, về trang chủ">FET3D<i aria-hidden="true" /></Link>
         <nav className="learning-crumbs" aria-label="Vị trí hiện tại"><Link href={hrefOf("overview")}>Thư viện cá nhân</Link><span aria-hidden="true">›</span><span aria-current="page">{selected.label}</span></nav>
         <nav className="learning-topnav" aria-label="Chuyển nhanh">{tabViews.filter((item) => item.key !== "profile").map((item) => <Link key={item.key} href={hrefOf(item.key)} aria-label={item.label} title={item.label} aria-current={view === item.key ? "page" : undefined}><item.icon size={20} strokeWidth={1.75} aria-hidden="true" /></Link>)}</nav>
+        <AiLauncher />
         <span className="learning-theme-top"><ThemeToggle /></span>
         <Link href={hrefOf("profile")} className="learning-avatar" aria-label={`Hồ sơ của ${displayName}`} aria-current={view === "profile" ? "page" : undefined} title={user?.email}>{initials(displayName)}</Link>
       </header>

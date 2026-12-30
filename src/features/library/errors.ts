@@ -1,3 +1,4 @@
+import { withErrorReference } from "@/api/error-reference";
 import { ApiError } from "@/api/types/common";
 
 export type LibraryIssue = { code: string; path: string; message: string };
@@ -91,7 +92,11 @@ const messages: Record<string, { kind: LibraryErrorKind; title: string; message:
   VALIDATION_ERROR: { kind: "invalid", title: "Dữ liệu chưa hợp lệ", message: "Kiểm tra lại các trường rồi thử lại." },
 };
 
-export function describeLibraryError(error: unknown): LibraryErrorView {
+export function describeLibraryError(error: unknown, operation: "list" | "write" = "write"): LibraryErrorView {
+  if (operation === "list" && (!(error instanceof ApiError) || error.status === 429 || error.status >= 500)) {
+    const wait = error instanceof ApiError ? error.retryAfterSeconds : undefined;
+    return { kind: "retry", code: error instanceof ApiError ? error.code ?? null : null, title: "Không tải được danh sách", message: withErrorReference(error, wait ? `Thử lại sau ${wait} giây.` : "Không tải được danh sách. Hãy thử lại."), issues: [] };
+  }
   if (!(error instanceof ApiError)) {
     return { kind: "retry", code: null, title: "Không kết nối được tới máy chủ", message: "Nội dung của bạn được giữ nguyên. Thử lại sẽ dùng cùng mã thao tác nên không bị ghi hai lần.", issues: [] };
   }

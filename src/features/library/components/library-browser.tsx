@@ -71,7 +71,7 @@ function ItemCard({ item, onOpen }: { item: LibraryItem; onOpen: () => void }) {
       </div>
     </div>
     <div className="org-lib-chips" aria-label="Yêu cầu">
-      {shown.length === 0 ? <span className="org-lib-chip" data-empty>Không có yêu cầu</span> : shown.map((id) => <span key={id} className="org-lib-chip">{capabilityName(id)}</span>)}
+      {shown.length === 0 ? <span className="org-lib-chip" data-empty>Không có yêu cầu</span> : shown.map((id) => capabilityName(id) === id ? <details key={id}><summary>Yêu cầu chưa có mô tả</summary><code className="break-all">{id}</code></details> : <span key={id} className="org-lib-chip">{capabilityName(id)}</span>)}
       {capabilities.length > shown.length && <span className="org-lib-chip">+{capabilities.length - shown.length}</span>}
     </div>
     <div className="org-lib-foot">
@@ -107,7 +107,7 @@ export function LibraryBrowser() {
     { value: "", label: "Tất cả", group: "Yêu cầu" },
     { value: NO_CAPABILITY, label: "Không có yêu cầu", group: "Yêu cầu" },
     ...(capability && capability !== NO_CAPABILITY && !capabilities.includes(capability) ? [{ value: capability, label: capabilityName(capability), group: "Trong trang đã tải" }] : []),
-    ...capabilities.map((value) => ({ value, label: capabilityName(value), group: "Trong trang đã tải" })),
+    ...capabilities.map((value) => ({ value, label: capabilityName(value) === value ? `Yêu cầu chưa có mô tả ${capabilities.indexOf(value) + 1}` : capabilityName(value), group: "Trong trang đã tải" })),
   ];
 
   const header = <PageHeader title="Thư viện mẫu" description="Kịch bản mẫu, tiêu chí chấm mẫu và thiết bị game đã được ứng dụng FET3D hỗ trợ. Chỉ để tham khảo và dùng làm điểm xuất phát; bạn vẫn tự soạn được." eyebrow="Huấn luyện" breadcrumbs={[{ label: "Thư viện mẫu" }]} />;
@@ -127,7 +127,7 @@ export function LibraryBrowser() {
     {narrowed && list.data && <p className="org-lib-hint" role="status">Máy chủ chưa lọc theo tên hoặc yêu cầu: kết quả chỉ tính trên {loaded.length} mẫu đã tải{list.data.total > loaded.length ? ` (trang ${page}/${Math.ceil(list.data.total / PAGE_SIZE)})` : ""}. Có {items.length} mẫu khớp.</p>}
 
     {list.error !== undefined && (() => {
-      const view = describeLibraryError(list.error);
+      const view = describeLibraryError(list.error, "list");
       return <Alert tone="danger" title={view.kind === "denied" ? "Không có quyền xem thư viện" : "Không tải được thư viện"} action={view.kind === "denied" ? undefined : <Button size="sm" variant="secondary" className="mt-3" onClick={list.reload}>Thử lại</Button>}>{view.message}</Alert>;
     })()}
 
@@ -138,7 +138,7 @@ export function LibraryBrowser() {
     {list.data && !items.length && <EmptyState icon={kind || narrowed ? Search : Library} title={narrowed && loaded.length ? "Không có mẫu khớp bộ lọc" : kind ? "Chưa có mẫu thuộc loại này" : "Thư viện chưa có mẫu nào"} description={narrowed && loaded.length ? "Thử đổi hoặc xóa bộ lọc." : "Chưa có mẫu nào được xuất bản. Bạn vẫn soạn kịch bản đầy đủ bằng tay; quản trị hệ thống sẽ bổ sung mẫu khi có."} />}
     {(list.data?.total ?? 0) > PAGE_SIZE && <Pagination page={page} pageSize={PAGE_SIZE} totalCount={list.data?.total ?? 0} onPageChange={setPage} disabled={list.loading} />}
 
-    <p className="org-lib-note">{USE_AS_TEMPLATE_HINT} Thêm thiết bị vào thư viện không tự bổ sung khả năng gameplay: chỉ những đối tượng mà ứng dụng FET3D đang hỗ trợ mới đặt được.</p>
+    <p className="org-lib-note">{USE_AS_TEMPLATE_HINT} Thêm thiết bị vào thư viện không tự bổ sung tính năng trong mô phỏng: chỉ những đối tượng mà ứng dụng FET3D đang hỗ trợ mới đặt được.</p>
 
     {selected && UUID.test(selected) && accessToken && <ItemDialog accessToken={accessToken} itemId={selected} onClose={() => setParams({ item: null })} />}
   </div>;

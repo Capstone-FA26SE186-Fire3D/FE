@@ -7,6 +7,20 @@ import { admin, callsTo, checkoutFixture, ids, iso, mockBilling, newMock, owner,
 const pick = (page: import("@playwright/test").Page, packageId: string) => page.locator(`input[name="service-package"][value="${packageId}"]`).check({ force: true });
 
 test.describe("organization billing workspace (mock)", () => {
+  test("failed entitlement lookup never offers a new purchase or renewal", async ({ page }) => {
+    await signIn(page, owner);
+    await mockBilling(page, newMock());
+    await page.route("**/api/billing/entitlements?*", route => route.fulfill({ status: 503, json: { traceId: "TEST-UX-1230" } }));
+    await page.goto("/workspace/billing");
+    await expect(page.getByText("Không tải được dịch vụ", { exact: true })).toBeVisible();
+    await expect(page.getByTestId("services-table")).toHaveCount(0);
+    await page.getByRole("button", { name: "Mua gói công trình" }).click();
+    const modal = page.getByTestId("quotation-create");
+    await expect(modal.getByText("Không tải được dịch vụ", { exact: true })).toBeVisible();
+    await expect(modal.getByText(/· (Mua mới|Gia hạn)/)).toHaveCount(0);
+    await expect(modal.getByRole("button", { name: /Tạo báo giá \(/ })).toBeDisabled();
+  });
+
   test("shows the quotation snapshot exactly as the BE returned it, without recomputing", async ({ page }) => {
     const mock = newMock();
     // The grand total differs from subtotal - discount + tax on purpose: a UI that recomputed would show 5.940.000.

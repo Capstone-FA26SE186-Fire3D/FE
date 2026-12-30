@@ -18,12 +18,29 @@ async function session(page: Page, role = 1) {
   });
   await page.route("**/api/building-categories", (route) => route.fulfill({ json: { items: [{ code: "Apartment", label: "Chung cư", isActive: true }, { code: "School", label: "Trường học", isActive: true }] } }));
   await page.route("**/api/buildings/building-1", (route) => route.fulfill({ json: building }));
+  await page.route("**/api/releases?*", route => route.fulfill({ json: { items: [], totalCount: 0, page: 1, pageSize: 1 } }));
   await page.route("**/api/buildings/building-1/revisions?*", (route) => route.fulfill({ json: { items: [], totalCount: 0, page: 1, pageSize: 20 } }));
   await page.route("**/api/buildings/building-1/scenarios?*", (route) => route.fulfill({ json: { items: [], totalCount: 0, page: 1, pageSize: 20 } }));
 }
 
 /** The row's primary cell is an aria-hidden link (the row itself opens the building), so rows are found by text. */
 const buildingRow = (page: Page) => page.getByText(building.name, { exact: true });
+
+for (const endpoint of ["buildings/building-1/revisions", "buildings/building-1/scenarios", "releases"]) {
+  test(`a failed ${endpoint} read is not an empty IFC list, and retry refreshes both cells`, async ({ page }) => {
+    await session(page);
+    let fail = true;
+    await page.route(`**/api/${endpoint}?*`, route => fail ? route.fulfill({ status: 503, json: {} }) : route.fallback());
+    await page.goto("/workspace/buildings?view=cards");
+    const table = page.getByTestId("buildings-table");
+    await expect(table.getByText("Chưa tải được tiến độ")).toBeVisible();
+    await expect(table.getByText("Tải IFC")).toHaveCount(0);
+    fail = false;
+    await table.getByRole("button", { name: "Thử lại" }).click();
+    await expect(table.getByTestId("building-step")).toHaveText("Chưa có IFC");
+    await expect(table.getByText("Tải IFC")).toBeVisible();
+  });
+}
 
 test("list-first workspace searches, opens the create modal and creates a building", async ({ page }) => {
   await session(page);

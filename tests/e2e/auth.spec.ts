@@ -1,8 +1,37 @@
+import { EXPOSED } from "./api-headers";
 import { expect, test } from "@playwright/test";
 import { authApi } from "../../src/features/auth/api";
 
 test.beforeEach(async ({ page }) => {
   await page.route("**/api/buildings?*", (route) => route.fulfill({ json: { items: [], totalCount: 0, page: 1, pageSize: 50 } }));
+});
+
+test("registration rejects mismatched passwords and respects OTP backoff", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  let requests = 0;
+  await page.route("**/api/auth/registration/request-otp", (route) => {
+    requests++;
+    return route.fulfill({ status: 429, headers: { ...EXPOSED, "Retry-After": "60" }, json: { code: "OTP_RATE_LIMITED" } });
+  });
+  await page.goto("/login");
+  await page.getByRole("tab", { name: "Đăng nhập" }).press("ArrowRight");
+  await expect(page.getByRole("tabpanel", { name: "Tạo tài khoản" })).toBeVisible();
+  await page.getByLabel("Tên người dùng").fill("trainee_test");
+  await page.getByLabel("Email", { exact: true }).fill("test@fire3d.test");
+  await page.getByLabel("Mật khẩu", { exact: true }).fill("first-password");
+  const confirm = page.getByLabel("Xác nhận mật khẩu", { exact: true });
+  await confirm.fill("second-password");
+  const send = page.getByRole("button", { name: "Gửi mã OTP" });
+  await send.click();
+  await expect(confirm).toBeFocused();
+  expect(requests).toBe(0);
+  await confirm.fill("first-password");
+  await send.click();
+  await expect(page.getByRole("alert", { name: "Lỗi xác thực" })).toBeInViewport();
+  const countdown = page.getByRole("button", { name: /Gửi lại sau \d+ giây/ });
+  await expect(countdown).toBeDisabled();
+  await expect(countdown).toBeInViewport();
+  expect(requests).toBe(1);
 });
 
 test("login screen uses a Fire3D password session and keeps Google optional", async ({ page }) => {

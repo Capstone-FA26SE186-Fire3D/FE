@@ -42,12 +42,9 @@ function deriveStep(revisionStatus: string | null, scenarioCount: number, publis
   }
 }
 
-/**
- * Newest revision status, scenario count and published releases of one building. Every read is tolerant: a failure leaves the chip at
- * "—" (the row still opens), so a list of 20 buildings never breaks because one revision read fails.
- */
+/** Keep failures distinct from a successful, empty revision list. */
 export function useBuildingStep(accessToken: string, buildingId: string, enabled: boolean) {
-  const state = useAsyncData<BuildingStep>(`building-step:${accessToken}:${buildingId}`, () => loadBuildingStep(accessToken, buildingId), enabled, { keepPrevious: false });
+  const state = useAsyncData<BuildingStep>(`building-step:${accessToken}:${buildingId}`, () => loadBuildingStep(accessToken, buildingId), enabled, { keepPrevious: false, tags: [buildingStepTag(buildingId)] });
   return state;
 }
 
@@ -57,6 +54,7 @@ export function useBuildingStep(accessToken: string, buildingId: string, enabled
  * settles, so a later reload reads fresh data. The shared load is not tied to one caller's AbortSignal: aborting it for the cell that
  * unmounted first would fail the other cell too.
  */
+export const buildingStepTag = (id: string) => `building-step:${id}`;
 const inFlight = new Map<string, Promise<BuildingStep>>();
 
 function loadBuildingStep(accessToken: string, buildingId: string): Promise<BuildingStep> {
@@ -65,12 +63,15 @@ function loadBuildingStep(accessToken: string, buildingId: string): Promise<Buil
   if (running) return running;
   const load = (async () => {
     const [revisions, scenarios, published] = await Promise.all([
-      buildingsApi.listRevisions(accessToken, buildingId, 1, 1).catch(() => null),
-      buildingsApi.listScenarios(accessToken, buildingId, 1, 1).catch(() => null),
-      scenarioVersionsApi.listReleases(accessToken, { buildingId, status: "Published" }, 1, 1).catch(() => null),
+      buildingsApi.listRevisions(accessToken, buildingId, 1, 1),
+      buildingsApi.listScenarios(accessToken, buildingId, 1, 1),
+      scenarioVersionsApi.listReleases(accessToken, { buildingId, status: "Published" }, 1, 1),
     ]);
-    const newest = revisions ? [...revisions.items].sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0] : undefined;
-    const step = deriveStep(newest?.status ?? null, scenarios?.totalCount ?? 0, published?.totalCount ?? 0);
+    const newest = revisions.items[0];
+    if ((!newest && revisions.totalCount > 0) || (newest && (!newest.status || newest.buildingId !== buildingId))) {
+      throw new Error("Chưa xác định được phiên bản IFC.");
+    }
+    const step = deriveStep(newest?.status ?? null, scenarios.totalCount, published.totalCount);
     if (newest?.buildingId === buildingId && newest.id && (newest.status === "ReadyForScenario" || newest.status === "ConfirmedForTraining")) {
       step.preview = { revisionId: newest.id, label: newest.versionLabel };
     }

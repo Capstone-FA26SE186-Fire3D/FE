@@ -132,7 +132,7 @@ export function ItemsList({ accessToken, reloadKey, onOpen, onNewVersion, onChan
     <SubTabs label="Loại mục" value={kind} className="mb-4" items={tabs} onValueChange={(value) => setParams({ kind: isKind(value) ? value : null, state: null, q: null })} />
     {kind === "ScenarioTemplate" ? <TemplateGroups text={searchText} onSearch={setSearchText} token={accessToken} revision={reloadKey} active={isActive} filter={filter}
       onChanged={onChanged} onOpen={onOpen} menu={rowMenu} /> : <>
-    {list.error !== undefined && <Alert tone="danger" className="mb-4" title="Không tải được danh sách thư viện" action={<Button size="sm" variant="secondary" className="mt-3" onClick={list.reload}>Thử lại</Button>}>{describeLibraryError(list.error).message}</Alert>}
+    {list.error !== undefined && <Alert tone="danger" className="mb-4" title="Không tải được danh sách thư viện" action={<Button size="sm" variant="secondary" className="mt-3" onClick={list.reload}>Thử lại</Button>}>{describeLibraryError(list.error, "list").message}</Alert>}
     <DataTable
       caption="Danh sách mục thư viện tổ chức"
       data-testid="library-items-table"

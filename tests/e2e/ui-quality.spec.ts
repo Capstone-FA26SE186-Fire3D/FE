@@ -46,7 +46,21 @@ for (const theme of ["dark", "light"] as const) {
       const box = await longName(page).boundingBox();
       expect(box!.width).toBeGreaterThan(110);
       await page.goto("/workspace/buildings?view=cards");
-      await expect(page.getByTestId("buildings-table").locator("li.ops-dt-card")).toHaveCount(3);
+      const cards = page.getByTestId("buildings-table").locator("li.ops-dt-card");
+      await expect(cards).toHaveCount(3);
+      const layout = await cards.evaluateAll((items) => items.map((card) => {
+        const { top, left } = card.getBoundingClientRect();
+        return { top, left, overflow: card.scrollWidth - card.clientWidth };
+      }));
+      expect(layout.every((item) => item.overflow <= 1)).toBe(true);
+      if (width === 375) {
+        expect(layout[1].top).toBeGreaterThan(layout[0].top);
+        expect(layout[1].left).toBe(layout[0].left);
+      }
+      if (width >= 1024) {
+        expect(layout[1].top).toBe(layout[0].top);
+        expect(layout[1].left).toBeGreaterThan(layout[0].left);
+      }
       expect(await overflow(page)).toBeLessThanOrEqual(0);
     });
   }

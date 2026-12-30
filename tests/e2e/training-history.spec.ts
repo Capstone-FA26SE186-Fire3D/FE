@@ -59,10 +59,10 @@ test.describe("list: session state and result are shown apart", () => {
     await expect(page.getByText("BÀI CỦA NGƯỜI KHÁC")).toHaveCount(0);
 
     const expected: Array<[string, string, string]> = [
-      [ids.passed, "Đã hoàn thành", "Đạt"],
-      [ids.notPassed, "Đã hoàn thành", "Chưa đạt"],
-      [ids.incomplete, "Đã hoàn thành", "Chưa hoàn tất"],
-      [ids.learn, "Đã hoàn thành", "Không chấm điểm"],
+      [ids.passed, "Đã kết thúc", "Đạt"],
+      [ids.notPassed, "Đã kết thúc", "Chưa đạt"],
+      [ids.incomplete, "Đã kết thúc", "Chưa hoàn thành bài"],
+      [ids.learn, "Đã kết thúc", "Không chấm điểm"],
       [ids.running, "Đang chơi", "Chưa có kết quả"],
       [ids.awaiting, "Chờ đồng bộ", "Chưa có kết quả"],
       [ids.aborted, "Đã hủy", "Không có kết quả"],
@@ -74,7 +74,7 @@ test.describe("list: session state and result are shown apart", () => {
       await expect(row(page, id).getByTestId("row-session-status"), id).toContainText(session);
       await expect(row(page, id).getByTestId("row-result-status"), id).toContainText(result);
     }
-    // Completion is not a pass: the "Đã hoàn thành" cell of a NotPassed row sits next to "Chưa đạt", and nothing says certificate.
+    // Completion is not a pass: the "Đã kết thúc" cell of a NotPassed row sits next to "Chưa đạt", and nothing says certificate.
     await expect(row(page, ids.notPassed)).not.toContainText(/chứng nhận|chứng chỉ/i);
     await expect(row(page, ids.incomplete).getByTestId("row-session-status")).toContainText("Rời bài giữa chừng");
     await expect(row(page, ids.passed)).toContainText("Sơ tán tầng 3");
@@ -86,7 +86,7 @@ test.describe("list: session state and result are shown apart", () => {
     await page.getByRole("button", { name: "Trang sau" }).click();
     await expect(page).toHaveURL(/page=2/);
     await expect(rows(page)).toHaveCount(2);
-    await expect(row(page, ids.superseded).getByTestId("row-session-status")).toContainText("Hoàn thành, bản phát hành đã thay");
+    await expect(row(page, ids.superseded).getByTestId("row-session-status")).toContainText("Đã kết thúc, bản phát hành đã thay");
     await expect(row(page, ids.unsurvivable).getByTestId("row-session-status")).toContainText("Kịch bản không khả thi");
     await expect(row(page, ids.unsurvivable).getByTestId("row-result-status")).toContainText("Không có kết quả");
   });
@@ -96,7 +96,7 @@ test.describe("list: session state and result are shown apart", () => {
     seedMix(backend);
     await start(page, backend);
     const labels: Record<string, [string, number]> = {
-      Launching: ["Đang khởi động", 1], Running: ["Đang chơi", 1], AwaitingSync: ["Chờ đồng bộ", 1], Completed: ["Đã hoàn thành", 4],
+      Launching: ["Đang khởi động", 1], Running: ["Đang chơi", 1], AwaitingSync: ["Chờ đồng bộ", 1], Completed: ["Đã kết thúc", 4],
     };
     await openChip(page, "Trạng thái");
     await expect(chipOptions(page, "Trạng thái")).toHaveCount(5);
@@ -303,7 +303,7 @@ test.describe("detail drawer: result", () => {
     await expect(page).toHaveURL(new RegExp(`session=${ids.passed}`));
     const drawer = detail(page);
     await expect(drawer.getByRole("heading", { name: "Sơ tán tầng 3" })).toBeVisible();
-    await expect(drawer.getByTestId("detail-session-status")).toContainText("Đã hoàn thành");
+    await expect(drawer.getByTestId("detail-session-status")).toContainText("Đã kết thúc");
     await expect(drawer.getByTestId("detail-session-status")).toContainText("không có nghĩa là đạt");
     await expect(drawer.getByTestId("detail-result-status")).toContainText("Đạt");
     await expect(drawer.getByTestId("result-outcome")).toContainText("Đã đáp ứng các yêu cầu của bài.");
@@ -348,7 +348,7 @@ test.describe("detail drawer: result", () => {
     await expect(drawer.getByTestId("result-score")).toContainText("35,5%");
     await page.keyboard.press("Escape");
     await openDetail(page, ids.incomplete);
-    await expect(drawer.getByTestId("detail-result-status")).toContainText("Chưa hoàn tất");
+    await expect(drawer.getByTestId("detail-result-status")).toContainText("Chưa hoàn thành bài");
     await expect(drawer.getByTestId("result-outcome")).toContainText("SOMETHING_NEW");
     await expect(drawer.getByTestId("result-score")).toContainText("Chưa có");
     await expect(drawer.getByTestId("no-criteria")).toBeVisible();
@@ -408,10 +408,10 @@ test.describe("detail drawer: result", () => {
     backend.storeResult(ids.awaiting, { outcome: "NotAssessed", reason: "MODE_NOT_ASSESSED", scorePercent: null, criteria: null, metrics: metricsFixture });
     await drawer.getByRole("button", { name: "Tải lại" }).click();
     await expect(drawer.getByTestId("detail-result-status")).toContainText("Không chấm điểm");
-    await expect(drawer.getByTestId("detail-session-status")).toContainText("Đã hoàn thành");
+    await expect(drawer.getByTestId("detail-session-status")).toContainText("Đã kết thúc");
     expect(backend.callsTo("GET", /\/result$/).length).toBeGreaterThan(0);
     await page.keyboard.press("Escape");
-    await expect(row(page, ids.awaiting).getByTestId("row-session-status")).toContainText("Đã hoàn thành");
+    await expect(row(page, ids.awaiting).getByTestId("row-session-status")).toContainText("Đã kết thúc");
   });
 
   test("an aborted or crashed session explains there is no valid result instead of showing an empty result", async ({ page }) => {
@@ -431,7 +431,7 @@ test.describe("detail drawer: result", () => {
     seedMix(backend);
     await start(page, backend, `/learning-hub?view=history&session=${ids.superseded}`);
     const drawer = detail(page);
-    await expect(drawer.getByTestId("detail-session-status")).toContainText("Hoàn thành, bản phát hành đã thay");
+    await expect(drawer.getByTestId("detail-session-status")).toContainText("Đã kết thúc, bản phát hành đã thay");
     await expect(drawer.getByTestId("detail-result-status")).toContainText("Không chấm điểm");
     expect(backend.callsTo("GET", new RegExp(`/${ids.superseded}$`)).length).toBeGreaterThan(0);
     await page.reload();
