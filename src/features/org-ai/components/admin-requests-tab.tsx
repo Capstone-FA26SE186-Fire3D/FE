@@ -20,7 +20,8 @@ import { FilterChip, FilterChips } from "@/components/ui/filter-chip";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { useToast } from "@/components/ui/toast";
 import { accountsApi } from "@/features/accounts/api";
-import { formatDateTime, formatNumber, formatQuota } from "@/features/billing/format";
+import { formatDateTime, formatNumber } from "@/features/billing/format";
+import { modelTokenCounts, requestUsage } from "../request-usage";
 
 import { adminAiApi } from "../api";
 import { aiErrorText, audienceLabel, failureText, operationLabel, statusLabel, statusTone } from "../labels";
@@ -43,6 +44,7 @@ function AdminDetail({ accessToken, request, refresh, orgName }: { accessToken: 
   const [scheduled, setScheduled] = useState<AiRequest | null>(null);
   const canReconcile = request.status === "NeedsReconcile" && !request.reconcileRequestedAt && !scheduled;
   const reconcileAt = request.reconcileRequestedAt ?? scheduled?.reconcileRequestedAt;
+  const tokens = modelTokenCounts(request.technicalUsage);
 
   const run = async () => {
     if (busy) return;
@@ -70,10 +72,16 @@ function AdminDetail({ accessToken, request, refresh, orgName }: { accessToken: 
         <dt>Tổ chức</dt><dd>{request.audience === "trainee" ? "Học viên (không tính vào hạn mức tổ chức)" : orgName(request.organizationId)}</dd>
         <dt>Người gửi</dt><dd>{!request.actorUserId ? "—" : request.audience === "trainee" ? "Học viên" : "Tài khoản tổ chức"}</dd>
         <dt>Số lần gửi</dt><dd>{request.attempts ?? "—"}</dd>
+        {request.modelVersion && <><dt>Mô hình</dt><dd>{request.modelVersion}</dd></>}
+        {tokens && <>
+          <dt>Token đầu vào</dt><dd>{formatNumber(tokens.inputTokens)}</dd>
+          <dt>Token đầu ra</dt><dd>{formatNumber(tokens.outputTokens)}</dd>
+        </>}
         {request.failureCode && <><dt>Lỗi</dt><dd>{failureText(request.failureCode)}<SupportCode code={request.failureCode} /></dd></>}
         <dt>Đối soát yêu cầu lúc</dt><dd>{reconcileAt ? formatDateTime(reconcileAt) : "Chưa"}</dd>
         <dt>Cập nhật lúc</dt><dd>{formatDateTime(request.updatedAt)}</dd>
       </dl>
+      {tokens && <p className={styles.muted}>Số token do mô hình báo cáo có thể khác hạn mức đã tính cho người dùng. Xem số đã chốt ở phần Mức sử dụng.</p>}
       <SupportCode id={request.requestId} detail={[request.actorUserId ? `người gửi ${request.actorUserId}` : null, request.policyId ? `chính sách ${request.policyId}` : null].filter(Boolean).join(" · ") || undefined} />
       {request.providerResult !== undefined && <details className="support-code">
         <summary>Thông tin kỹ thuật từ nhà cung cấp AI (chỉ quản trị FET3D thấy)</summary>
@@ -152,7 +160,7 @@ export function AdminRequestsTab({ accessToken, usage }: { accessToken: string; 
     { key: "request", header: "Yêu cầu", primary: true, render: (item) => <CellTitle title={operationLabel(item.operation)} sub={formatDateTime(item.createdAt)} /> },
     { key: "organization", header: "Tổ chức", width: 200, render: (item) => item.audience === "trainee" ? <CellTitle title="Học viên" sub="không tính vào hạn mức tổ chức" /> : orgName(item.organizationId) },
     { key: "status", header: "Trạng thái", width: 190, render: (item) => <CellTitle title={<StatusBadge tone={statusTone(item.status, item.resultType)}>{statusLabel(item.status, item.resultType)}</StatusBadge>} sub={item.reconcileRequestedAt ? "Đã yêu cầu đối soát" : undefined} /> },
-    { key: "usage", header: "Sử dụng", width: 150, hideBelow: 900, render: (item) => (item.consumedUnits != null ? formatQuota(item.consumedUnits, item.quotaUnit) : item.reservedUnits !== undefined ? `Tạm trừ ${formatQuota(item.reservedUnits, item.quotaUnit)}` : "—") },
+    { key: "usage", header: "Sử dụng", width: 150, hideBelow: 900, render: (item) => requestUsage(item).label },
   ];
 
   return <div className={styles.stack}>

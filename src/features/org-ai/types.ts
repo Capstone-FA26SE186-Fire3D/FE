@@ -3,6 +3,8 @@
  * Docs v7 vocabulary since BE#89). The FE never talks to the FastAPI adapter.
  */
 
+import type { OrganizationContext } from "./organization-context";
+
 export type AiOperation = "ScenarioDraft" | "Answer" | "TraineeAnswer";
 /** Operations an organization submits (and filters its own history by). */
 export const AI_OPERATIONS: readonly AiOperation[] = ["Answer", "ScenarioDraft"];
@@ -108,6 +110,7 @@ export type AiAllocation = { grantId: string; reservedUnits: number; consumedUni
 
 /** Same fields for the organization and the admin; `*Admin` fields exist only on `/api/admin/ai/requests`. */
 export type AiRequest = {
+  historyEligible?: boolean;
   requestId: string;
   audience?: AiAudience | (string & {});
   operation: AiOperation | (string & {});
@@ -148,12 +151,17 @@ export type AiRequestPage = { items: AiRequest[]; total: number; page: number; p
 export type AiRequestFilters = { status?: string; resultType?: string; operation?: string; mine?: boolean; page?: number; pageSize?: number };
 export type AdminAiRequestFilters = { status?: string; operation?: string; audience?: string; organizationId?: string; page?: number; pageSize?: number };
 
-export type AnswerInput = { question: string; sources?: AiSourceRef[] };
+export type AiHistory = { version: 1; requestIds: string[]; maxTokens: number };
+export type AnswerInput = { question: string; sources?: AiSourceRef[]; context?: OrganizationContext; history?: AiHistory };
 /** `revisionId` pins one accepted-geometry revision; without it the BE takes the newest such revision (none → 409 AI_REVISION_NOT_READY). */
-export type ScenarioDraftInput = { buildingId: string; prompt: string; sources?: AiSourceRef[]; revisionId?: string; infrastructureId?: string };
+export type ScenarioDraftInput = { buildingId: string; prompt: string; sources?: AiSourceRef[]; revisionId?: string; infrastructureId?: string; context?: OrganizationContext; history?: AiHistory };
 
 /** `GET /api/ai/organization/limits` item: what one request reserves now and whether the pooled balance covers it. */
 export type AiOperationLimit = {
+  historyVersion?: number;
+  maxHistoryTokens?: number;
+  maxHistoryPairs?: number;
+  contextVersion?: number;
   operation: AiOperation | (string & {});
   policyActive: boolean;
   quotaUnit?: string | null;
@@ -177,6 +185,8 @@ export type TraineeAiQuota = {
   maxInputChars?: number | null;
   resetsAt: string;
   blockedByAssessment: boolean;
+  /** BE #272: omitted by servers without the shared trainee budget gate. */
+  blockedByBudget?: boolean;
   canSubmit: boolean;
 };
 
@@ -208,7 +218,7 @@ export type AiPolicyPage = { items: AiPolicy[]; total: number; page: number; pag
 export type AiPolicyFilters = { operation?: string; page?: number; pageSize?: number };
 export type CreateAiPolicyInput = {
   operation: string;
-  quotaUnit: string;
+  quotaUnit: "tokens";
   reserveUnits: number;
   maxInputChars: number;
   maxSources: number;

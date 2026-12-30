@@ -25,7 +25,7 @@ export function SubmitStatus({ phase, operation, onRetry, onLook, onTrack, train
   onLook: () => void;
   onTrack: (requestId: string) => void;
 }) {
-  if (phase.kind === "checking") return <p role="status" className={styles.dim}>{trainee ? "Đang kiểm tra lượt hỏi AI hôm nay của bạn…" : "Đang kiểm tra chính sách và hạn mức AI của tổ chức…"}</p>;
+  if (phase.kind === "checking") return <p role="status" className={styles.dim}>{trainee ? "Đang kiểm tra hạn mức AI hôm nay của bạn…" : "Đang kiểm tra chính sách và hạn mức AI của tổ chức…"}</p>;
   if (phase.kind === "submitting") return <p role="status" className={styles.dim}>{phase.replay ? "Đang gửi lại yêu cầu cũ…" : "Đang gửi yêu cầu…"}</p>;
 
   if (phase.kind === "blocked" && phase.message) {
@@ -59,7 +59,7 @@ export function SubmitStatus({ phase, operation, onRetry, onLook, onTrack, train
           <Button size="sm" variant="secondary" onClick={onLook} disabled={phase.looking}><Search size={14} aria-hidden="true" />{phase.looking ? "Đang tra cứu…" : "Tra yêu cầu gần nhất của tôi"}</Button>
           <Button size="sm" variant="quiet" onClick={onRetry} data-testid="ai-retry-same-key"><RefreshCw size={14} aria-hidden="true" />Gửi lại (không trừ hai lần)</Button>
         </div>}>
-        Mất phản hồi hoặc quá thời gian chờ. Đừng tạo yêu cầu mới: có thể máy chủ đã nhận và đã tạm trừ {trainee ? "lượt hỏi" : "hạn mức"}. Hãy tra yêu cầu gần nhất, hoặc bấm gửi lại: hệ thống nhận ra yêu cầu cũ và không trừ lần hai.
+        Mất phản hồi hoặc quá thời gian chờ. Máy chủ có thể đã nhận yêu cầu và tạm giữ hạn mức. Đừng tạo yêu cầu mới. Hãy tra yêu cầu gần nhất hoặc bấm gửi lại để không bị trừ lần hai.
       </Alert>
       {phase.lookError !== undefined && <Alert tone="danger" title="Không tra được danh sách yêu cầu">{aiErrorText(phase.lookError)}</Alert>}
       {phase.candidates && phase.candidates.length === 0 && <p className={styles.muted} data-testid="ai-no-candidates">Chưa thấy yêu cầu {operationLabel(operation).toLowerCase()} nào mới của bạn. Có thể yêu cầu chưa tới máy chủ: bấm gửi lại là an toàn.</p>}

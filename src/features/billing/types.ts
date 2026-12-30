@@ -62,7 +62,7 @@ export type QuotaPolicy = {
   rollover: string;
 };
 
-export type QuotaPolicyInput = { quotaUnit: string; effectiveFrom: string; effectiveUntil: string | null };
+export type QuotaPolicyInput = { quotaUnit: "tokens"; effectiveFrom: string; effectiveUntil: string | null };
 
 export type DiscountKind = "Percent" | "Fixed";
 
