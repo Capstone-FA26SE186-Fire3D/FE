@@ -151,7 +151,7 @@ export type AiRequestPage = { items: AiRequest[]; total: number; page: number; p
 export type AiRequestFilters = { status?: string; resultType?: string; operation?: string; mine?: boolean; page?: number; pageSize?: number };
 export type AdminAiRequestFilters = { status?: string; operation?: string; audience?: string; organizationId?: string; page?: number; pageSize?: number };
 
-export type AiHistory = { version: 1; requestIds: string[]; maxTokens: number };
+export type AiHistory = { version: 1; requestIds: [string]; maxTokens: number };
 export type AnswerInput = { question: string; sources?: AiSourceRef[]; context?: OrganizationContext; history?: AiHistory };
 /** `revisionId` pins one accepted-geometry revision; without it the BE takes the newest such revision (none → 409 AI_REVISION_NOT_READY). */
 export type ScenarioDraftInput = { buildingId: string; prompt: string; sources?: AiSourceRef[]; revisionId?: string; infrastructureId?: string; context?: OrganizationContext; history?: AiHistory };

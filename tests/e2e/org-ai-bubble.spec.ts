@@ -147,17 +147,19 @@ test.describe("AI bubble: context", () => {
     await memory.locator("summary").click();
     const toggle = memory.getByRole("checkbox");
     await expect(toggle).toBeChecked();
-    for (const question of ["Câu hỏi đầu", "Câu hỏi tiếp theo"]) {
+    for (const [index, question] of ["Câu hỏi đầu", "Câu hỏi tiếp theo", "Câu hỏi thứ ba"].entries()) {
       await input(page).fill(question);
       await send(page).click();
-      await expect(memory.locator("summary")).toContainText(question === "Câu hỏi đầu" ? "Dùng 1 cặp" : "Dùng 2 cặp");
+      await expect(page.getByTestId("ai-chat-answer")).toHaveCount(index + 1);
+      await expect(memory.locator("summary")).toContainText("Dùng 1 cặp hỏi đáp · tối đa 500 token");
     }
     await toggle.uncheck();
     await input(page).fill("Câu hỏi riêng");
     await send(page).click();
     await expect.poll(() => calls(mock, "POST", "/api/ai/organization/answer").map((call) => call.body)).toEqual([
       { question: "Câu hỏi đầu" },
-      { question: "Câu hỏi tiếp theo", history: { version: 1, requestIds: [requestId(1)], maxTokens: 1500 } },
+      { question: "Câu hỏi tiếp theo", history: { version: 1, requestIds: [requestId(1)], maxTokens: 500 } },
+      { question: "Câu hỏi thứ ba", history: { version: 1, requestIds: [requestId(2)], maxTokens: 500 } },
       { question: "Câu hỏi riêng" },
     ]);
   });
@@ -190,6 +192,7 @@ test.describe("AI bubble: context", () => {
       await launcher(page).click();
       await expect(page.getByTestId("ai-sharing").locator("summary")).toHaveText("Dùng dữ liệu đã lưu");
       await page.getByTestId("ai-sharing").locator("summary").click();
+      await expect(page.getByTestId("ai-sharing")).toContainText("500 token");
       const saved = page.getByRole("checkbox", { name: "Dùng dữ liệu đã lưu theo quyền" });
       await expect(saved).toBeChecked();
       if (!enabled) await saved.uncheck();

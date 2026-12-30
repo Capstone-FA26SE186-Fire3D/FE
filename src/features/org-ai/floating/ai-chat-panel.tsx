@@ -215,7 +215,7 @@ export function AiChatPanel({ context, variant, onClose, onToggleExpand, onApply
           : selected.length ? `Bản lưu và ${selected.length} trường chưa lưu`
           : fields.length ? `Bản lưu · Chọn thêm từ ${fields.length} trường chưa lưu` : "Dùng dữ liệu đã lưu"}</summary>
         <label><input type="checkbox" checked={bubble.useSaved} disabled={working} onChange={(event) => bubble.setUseSaved(event.target.checked)} />Dùng dữ liệu đã lưu theo quyền</label>
-        {share && <p>{context.buildingType && `Loại công trình · ${context.buildingType}. `}Máy chủ chỉ lấy phần IFC liên quan khi cần.</p>}
+        {share && <p>{context.buildingType && `Loại công trình · ${context.buildingType}. `}Máy chủ chỉ lấy dữ liệu liên quan đã lưu hoặc đã trích xuất từ IFC. Ngữ cảnh bổ sung tối đa 500 token, tính theo lượng thực gửi.</p>}
         {waitingForContext && <p>Bạn có thể tắt tùy chọn này để gửi mà không kèm dữ liệu bổ sung.</p>}
         {pin && <p>{pin} luôn đi kèm yêu cầu đề xuất.</p>}
         {fields.length > 0 && <>
@@ -233,7 +233,7 @@ export function AiChatPanel({ context, variant, onClose, onToggleExpand, onApply
         : history ? `Dùng ${history.requestIds.length} cặp hỏi đáp · tối đa ${policy.tokens.toLocaleString("vi-VN")} token` : "Đã bật lịch sử · Chưa có câu phù hợp"}</summary>
       <label><input type="checkbox" checked={rememberTurn} disabled={working || Boolean(attached?.changes)}
         onChange={(event) => bubble.setRemember(event.target.checked)} />Dùng lịch sử trong hội thoại này</label>
-      <p>Chỉ dùng câu hỏi và câu trả lời thành công từ khi bật, tối đa {policy.pairs} cặp và {policy.tokens.toLocaleString("vi-VN")} token mỗi yêu cầu. Phần thực dùng tính vào token đầu vào.</p>
+      <p>Chỉ dùng cặp hỏi đáp hợp lệ gần nhất từ khi bật. Nếu vượt {policy.tokens.toLocaleString("vi-VN")} token hoặc không đủ hạn mức, máy chủ sẽ bỏ qua cả cặp. Chỉ tính token thực gửi.</p>
     </details>}
     {!lookup && !policy && !targetBuilding && messages.length > 0 && blocked === undefined && <p className="ai-sharing">AI chỉ nhận câu hỏi hiện tại.</p>}
     <MessageScroller label="Hội thoại với Trợ lý AI" className="ai-panel-messages" data-testid="ai-chat-messages">

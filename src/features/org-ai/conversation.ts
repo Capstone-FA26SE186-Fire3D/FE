@@ -52,7 +52,7 @@ export function historyPolicy(limit?: AiOperationLimit | null) {
   if (!limit || limit.historyVersion !== 1 || !["Answer", "ScenarioDraft"].includes(limit.operation)) return;
   const { maxHistoryTokens: tokens, maxHistoryPairs: pairs } = limit;
   if (!tokens || !pairs || !Number.isSafeInteger(tokens) || !Number.isSafeInteger(pairs) || tokens < 1 || pairs < 1) return;
-  return { tokens: Math.min(tokens, 1500), pairs: Math.min(pairs, 3) };
+  return { tokens: Math.min(tokens, 500), pairs: 1 };
 }
 
 /** A turn with unsaved fields is never reused. An editor save or a different pinned revision starts a new memory scope. */
@@ -74,9 +74,11 @@ export function settleMessage(threads: Threads, key: string, request: AiRequest)
 
 export function historyFor(thread: ChatMessage[], scope: string | undefined, policy: ReturnType<typeof historyPolicy>): AiHistory | undefined {
   if (!scope || !policy) return;
-  const requestIds: string[] = [];
-  for (const line of thread) {
-    if (line.role === "assistant" && line.operation === "Answer" && line.eligible && line.memoryScope === scope) requestIds.push(line.requestId);
+  // Use conversation order, even when an older answer finishes later.
+  for (let i = thread.length - 1; i >= 0; i--) {
+    const line = thread[i];
+    if (line.role === "assistant" && line.operation === "Answer" && line.eligible && line.memoryScope === scope) {
+      return { version: 1, requestIds: [line.requestId], maxTokens: policy.tokens };
+    }
   }
-  if (requestIds.length) return { version: 1, requestIds: requestIds.slice(-policy.pairs), maxTokens: policy.tokens };
 }
