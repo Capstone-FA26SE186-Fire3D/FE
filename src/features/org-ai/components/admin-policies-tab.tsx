@@ -17,6 +17,7 @@ import { Field, Input } from "@/components/ui/field";
 import { FilterChip, FilterChips } from "@/components/ui/filter-chip";
 import { StatusBadge, type Tone } from "@/components/ui/status-badge";
 import { useToast } from "@/components/ui/toast";
+import { isTokenUnit } from "@/features/billing/token-quota";
 import { formatDateTime, formatNumber, quotaUnitLabel } from "@/features/billing/format";
 
 import { adminAiApi } from "../api";
@@ -95,7 +96,7 @@ function PolicyModal({ open, accessToken, onCreated, onClose }: { open: boolean;
           setReserveBeforeSuggestion(null);
         }} placeholder="Chọn thao tác…" groupLabel="Thao tác" options={ADMIN_AI_OPERATIONS.map((value) => ({ value, label: operationLabel(value) }))} />}
       </Field>
-      <Field label="Đơn vị hạn mức" hint="Tính theo tổng số token đầu vào và đầu ra. Lịch sử cũ giữ nguyên đơn vị để đối soát." error={fieldIssue(error, "$.quotaUnit")}>
+      <Field label="Cách tính hạn mức" hint="Tính theo tổng số token đầu vào và đầu ra. Hạn mức cũ chỉ dùng để đối soát." error={fieldIssue(error, "$.quotaUnit")}>
         {(props) => <Input {...props} value="Token" readOnly />}
       </Field>
       {form.operation === "TraineeAnswer" && <div className={styles.item}>
@@ -177,11 +178,11 @@ export function AdminPoliciesTab({ accessToken }: { accessToken: string }) {
 
   const columns: DataColumn<AiPolicy>[] = [
     { key: "operation", header: "Thao tác", primary: true, render: (policy) => <CellTitle title={operationLabel(policy.operation)} /> },
-    { key: "unit", header: "Đơn vị", width: 130, render: (policy) => <CellTitle title={quotaUnitLabel(policy.quotaUnit)} sub={quotaUnitLabel(policy.quotaUnit) !== policy.quotaUnit ? `mã nhập: ${policy.quotaUnit}` : undefined} /> },
-    { key: "reserve", header: "Tạm giữ", width: 110, align: "right", render: (policy) => formatNumber(policy.reserveUnits) },
+    { key: "unit", header: "Hạn mức AI", width: 130, render: (policy) => <CellTitle title={quotaUnitLabel(policy.quotaUnit)} /> },
+    { key: "reserve", header: "Tạm giữ", width: 110, align: "right", render: (policy) => isTokenUnit(policy.quotaUnit) ? formatNumber(policy.reserveUnits) : "—" },
     { key: "chars", header: "Ký tự tối đa", width: 120, align: "right", hideBelow: 1100, render: (policy) => formatNumber(policy.maxInputChars) },
     { key: "sources", header: "Nguồn tối đa", width: 120, align: "right", hideBelow: 1100, render: (policy) => formatNumber(policy.maxSources) },
-    { key: "daily", header: "Hạn mức/ngày", width: 130, align: "right", hideBelow: 1200, render: (policy) => (policy.dailyUnits != null ? formatNumber(policy.dailyUnits) : "—") },
+    { key: "daily", header: "Hạn mức/ngày", width: 130, align: "right", hideBelow: 1200, render: (policy) => (isTokenUnit(policy.quotaUnit) && policy.dailyUnits != null ? formatNumber(policy.dailyUnits) : "—") },
     { key: "period", header: "Hiệu lực", width: 220, hideBelow: 900, render: (policy) => <CellTitle title={formatDateTime(policy.effectiveFrom)} sub={policy.effectiveUntil ? `đến ${formatDateTime(policy.effectiveUntil)}` : "không có ngày kết thúc"} /> },
     { key: "state", header: "Trạng thái", width: 140, render: (policy) => { const state = periodState(policy, now); return <StatusBadge tone={state.tone}>{state.label}</StatusBadge>; } },
   ];

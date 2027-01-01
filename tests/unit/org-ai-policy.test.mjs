@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { validatePolicy } from '../../src/features/org-ai/policy-form.ts';
 import { traineeBlock } from '../../src/features/org-ai/trainee.ts';
-import { formatQuota } from '../../src/features/billing/format.ts';
+import { formatQuota, packageQuotaLabel } from '../../src/features/billing/format.ts';
 
 const form = {
   reserveUnits: '500', maxInputChars: '4000', maxSources: '10', dailyUnits: '1500',
@@ -36,10 +36,21 @@ test('an invalid period blocks creation and a valid period preserves the instant
   assert.equal(input.effectiveUntil, '2027-01-02T00:00:00.000Z');
 });
 
-test('old request balances keep their unit alongside token balances', () => {
-  assert.equal(formatQuota(20, 'requests'), '20 lượt hỏi');
-  assert.equal(formatQuota(20, 'luot-hoi'), '20 lượt hỏi');
-  assert.equal(formatQuota(20, 'tokens'), '20 tokens');
+test('old or unknown quotas never expose raw codes, amounts or invented tokens', () => {
+  for (const code of ['requests', 'luot-hoi', 'credit', 'OldUnit']) {
+    assert.equal(formatQuota(100000000, code), 'Hạn mức cũ');
+    assert.equal(packageQuotaLabel(100000000, code), 'Chưa cấu hình token');
+  }
+  assert.equal(formatQuota(20, 'tokens'), '20 token');
+  assert.equal(formatQuota(20, null), 'Chưa xác định');
+});
+
+test('package cards use the catalog amount only when its token policy is confirmed', () => {
+  assert.equal(packageQuotaLabel(100000000, undefined), 'Chưa xác nhận hạn mức token');
+  assert.equal(packageQuotaLabel(0, 'tokens'), 'Không kèm token');
+  assert.equal(packageQuotaLabel(100000, 'tokens'), '100.000 token cho cả kỳ');
+  assert.equal(packageQuotaLabel(250000, ' TOKENS '), '250.000 token cho cả kỳ');
+  assert.equal(packageQuotaLabel(500, 'tokens'), '500 token cho cả kỳ');
 });
 
 test('a positive remaining balance can still be too small for a trainee question', () => {

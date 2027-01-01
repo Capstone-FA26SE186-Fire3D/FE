@@ -27,7 +27,7 @@ function expectObject(payload: unknown, name: string): Raw {
   return payload;
 }
 
-const quota = (value: unknown): QuotaAmount[] => asList(value).map((item) => ({ quotaUnit: asText(item.quotaUnit, "đơn vị"), units: asNumber(item.units) }));
+const quota = (value: unknown): QuotaAmount[] => asList(value).map((item) => ({ quotaUnit: asText(item.quotaUnit, ""), units: asNumber(item.units) }));
 
 function aiUsage(value: unknown): AiUsage | null {
   if (!isRecord(value)) return null;

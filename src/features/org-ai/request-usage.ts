@@ -1,4 +1,5 @@
 import { formatQuota } from "@/features/billing/format";
+import { isTokenUnit } from "@/features/billing/token-quota";
 import { isInFlight } from "./labels";
 import type { AiRequest } from "./types";
 
@@ -9,6 +10,10 @@ export const TOKEN_EXPLANATION = "Mức tính gồm token đầu vào và đầu
 /** Settlement is authoritative. Technical model usage and result type do not determine the charge. */
 export function requestUsage(request: Pick<AiRequest, "status" | "reservedUnits" | "consumedUnits" | "quotaUnit">) {
   const { status, reservedUnits, consumedUnits, quotaUnit } = request;
+  if (!isTokenUnit(quotaUnit)) {
+    const label = quotaUnit?.trim() ? "Hạn mức cũ" : "Chưa có số liệu";
+    return { reserved: null, charged: label, unused: null, label, summary: status === "NeedsReconcile" ? `${label} · Chờ đối soát` : label };
+  }
   const reserved = count(reservedUnits) ? formatQuota(reservedUnits, quotaUnit) : null;
   if (isInFlight(status) || status === "NeedsReconcile") {
     const label = reserved ? `Tạm giữ ${reserved}` : "Chưa chốt";

@@ -13,7 +13,8 @@ import { SupportCode } from "@/components/ui/support-code";
 import { capabilityLabel } from "@/configs/capability-labels";
 import { routes } from "@/configs/routes";
 import { modeLabel } from "@/features/training-history/labels";
-import { formatDateTime, formatNumber, quotaUnitLabel } from "@/features/billing/format";
+import { formatDateTime, formatNumber } from "@/features/billing/format";
+import { isTokenUnit } from "@/features/billing/token-quota";
 import { requestUsage, TOKEN_EXPLANATION } from "../request-usage";
 import { isObject, type JsonObject } from "@/features/scenario-editor/store/json";
 import { KIND_META, type ObjectKind } from "@/features/scenario-editor/v1/contract";
@@ -97,14 +98,13 @@ export function Usage({ request, admin, trainee }: { request: AiRequest; admin?:
   const usage = requestUsage(request);
   return <section className={styles.section} aria-label="Sử dụng" data-testid="ai-usage">
     <h3>Mức sử dụng</h3>
-    <dl className={styles.meta}>
-      <dt>Đơn vị</dt><dd>{quotaUnitLabel(unit) || "—"}</dd>
+    {isTokenUnit(unit) ? <dl className={styles.meta}>
       <dt>Tạm giữ khi gửi</dt><dd>{usage.reserved ?? "—"}</dd>
       <dt>Đã tính</dt><dd>{usage.charged}</dd>
       {usage.unused && <><dt>Trả lại từ phần tạm giữ</dt><dd>{usage.unused}</dd></>}
       {admin && request.allocations && request.allocations.length > 0 && <><dt>Theo đợt cấp</dt><dd>{request.allocations.map((allocation, index) => `Đợt ${index + 1}: giữ ${formatNumber(allocation.reservedUnits)}, tính ${allocation.consumedUnits === null ? "—" : formatNumber(allocation.consumedUnits)} (${ALLOCATION_STATUS[allocation.status] ?? "khác"})`).join(" · ")}</dd></>}
-    </dl>
-    {unit === "tokens" && <p className={styles.dim}>{TOKEN_EXPLANATION}</p>}
+    </dl> : <p className={styles.dim}>{usage.summary}</p>}
+    {isTokenUnit(unit) && <p className={styles.dim}>{TOKEN_EXPLANATION}</p>}
     {!admin && !trainee && <p className={styles.dim}>Xem số dư và lịch sử tại <Link href={BILLING_AI_HREF}>Hạn mức AI</Link>.</p>}
     {trainee && <p className={styles.dim}>Yêu cầu sử dụng hạn mức ngày riêng của bạn.</p>}
   </section>;

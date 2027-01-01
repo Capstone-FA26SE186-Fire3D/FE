@@ -3,6 +3,7 @@
 import { Alert } from "@/components/ui/alert";
 import { StatusBadge, type Tone } from "@/components/ui/status-badge";
 import { Table } from "@/components/ui/table";
+import { isTokenUnit } from "../token-quota";
 import { formatDate, formatDateTime, formatNumber, formatQuota, formatVnd, isPast } from "../format";
 import type { Quotation, QuotationLine, QuotationStatus } from "../types";
 import "../billing.css";
@@ -40,7 +41,7 @@ function Capacity({ line }: { line: QuotationLine }) {
   if (line.learnerLimit == null && !hasQuota) return <span className="bill-dim">Chưa chốt</span>;
   return <span className="ops-cell-primary">
     {line.learnerLimit != null && <span>{upgrade && line.upgradePreviousLearnerLimit != null ? `${formatNumber(line.upgradePreviousLearnerLimit)} → ${formatNumber(line.learnerLimit)}` : formatNumber(line.learnerLimit)} học viên/kỳ</span>}
-    {hasQuota && <span className="ops-cell-sub">Hạn mức AI {formatQuota(line.aiQuotaUnits, line.aiQuotaUnit)}</span>}
+    {hasQuota && <span className="ops-cell-sub">{isTokenUnit(line.aiQuotaUnit) && "Hạn mức AI "}{formatQuota(line.aiQuotaUnits, line.aiQuotaUnit)}</span>}
   </span>;
 }
 
@@ -69,7 +70,7 @@ export function QuotationSnapshot({ quotation, organizationName }: { quotation: 
     </div>
 
     {isTopUp ? <dl className="bill-totals" aria-label="Chi tiết nạp thêm hạn mức AI" data-testid="topup-snapshot">
-      <div><dt>Số lượng yêu cầu</dt><dd>{topUp?.requestedQuotaUnits != null ? formatNumber(topUp.requestedQuotaUnits) : "Không nêu"}</dd></div>
+      <div><dt>Số lượng yêu cầu</dt><dd>{topUp?.requestedQuotaUnits != null ? (topUp.quotaUnit ? formatQuota(topUp.requestedQuotaUnits, topUp.quotaUnit) : formatNumber(topUp.requestedQuotaUnits)) : "Không nêu"}</dd></div>
       <div><dt>Số lượng được cấp</dt><dd>{topUp?.quotaUnits != null ? formatQuota(topUp.quotaUnits, topUp.quotaUnit) : "Chờ quản trị FET3D chốt khi phát hành"}</dd></div>
       <div><dt>Hiệu lực hạn mức</dt><dd>{topUp?.startsAt && topUp.endsAt ? `${formatDateTime(topUp.startsAt)} – ${formatDateTime(topUp.endsAt)}` : "Chờ phát hành"}</dd></div>
       <div><dt>Chính sách</dt><dd className="bill-wrap">{topUp?.policyVersionId ? "Đã chốt khi phát hành báo giá" : "Chờ phát hành"}</dd></div>

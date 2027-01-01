@@ -175,7 +175,7 @@ function IssueForm({ accessToken, quotation, etag, onIssued, onStale }: { access
     } finally { lock.current = false; setSaving(false); }
   };
 
-  const policyPick = (props: FieldControlProps, label: string, value: string, onChange: (value: string) => void) => <Combobox {...props} aria-label={label} value={value} onChange={onChange} options={policyOptions} placeholder="Chọn phiên bản chính sách" searchPlaceholder="Tìm theo đơn vị hoặc mã" groupLabel="Phiên bản" loading={policies.loading && !policies.data} />;
+  const policyPick = (props: FieldControlProps, label: string, value: string, onChange: (value: string) => void) => <Combobox {...props} aria-label={label} value={value} onChange={onChange} options={policyOptions} placeholder="Chọn phiên bản chính sách" searchPlaceholder="Tìm chính sách token" groupLabel="Phiên bản" loading={policies.loading && !policies.data} />;
 
   return <form onSubmit={submit} noValidate className="ops-stack" aria-label="Phát hành báo giá">
     <p className="ops-field-label" style={{ margin: 0 }}>Phát hành báo giá</p>

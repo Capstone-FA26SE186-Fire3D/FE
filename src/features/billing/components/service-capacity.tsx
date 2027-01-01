@@ -10,7 +10,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { Table } from "@/components/ui/table";
 import { billingApi } from "../api";
 import { billingErrorText } from "../errors";
-import { daysUntil, formatDate, formatDateTime, formatNumber } from "../format";
+import { daysUntil, formatDate, formatDateTime, formatNumber, formatQuota } from "../format";
 import type { ServiceEntitlementView } from "../types";
 import "../billing.css";
 
@@ -47,7 +47,7 @@ function PeriodCard({ view, kind }: { view: ServiceEntitlementView; kind: "curre
     {kind === "current" && <Seats view={view} />}
     {view.upgrades.length > 0 && <Table className="bill-table" caption="Lịch sử nâng cấp của kỳ">
       <thead><tr><th>Hiệu lực từ</th><th className="bill-money">Từ</th><th className="bill-money">Lên</th><th className="bill-money">Hạn mức AI kèm</th></tr></thead>
-      <tbody>{view.upgrades.map((item) => <tr key={item.id}><td>{formatDateTime(item.effectiveFrom)}</td><td className="bill-money">{formatNumber(item.previousLearnerLimit)}</td><td className="bill-money">{formatNumber(item.learnerLimit)}</td><td className="bill-money">{formatNumber(item.additionalQuotaUnits)}</td></tr>)}</tbody>
+      <tbody>{view.upgrades.map((item) => <tr key={item.id}><td>{formatDateTime(item.effectiveFrom)}</td><td className="bill-money">{formatNumber(item.previousLearnerLimit)}</td><td className="bill-money">{formatNumber(item.learnerLimit)}</td><td className="bill-money">{item.additionalQuotaUnits > 0 ? formatQuota(item.additionalQuotaUnits, item.aiQuotaUnit) : "—"}</td></tr>)}</tbody>
     </Table>}
   </div>;
 }

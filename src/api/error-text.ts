@@ -151,7 +151,7 @@ const FIELD_TEXT: Record<string, string> = {
   learnerlimit: "Số học viên chưa hợp lệ.",
   durationmonths: "Thời hạn chỉ có thể là 6 hoặc 12 tháng.",
   aipolicyversionid: "Hãy chọn phiên bản chính sách AI.",
-  quotaunit: "Đơn vị hạn mức chưa hợp lệ.",
+  quotaunit: "Chính sách AI phải tính theo token.",
   dailyunits: "Hạn mức mỗi ngày chưa hợp lệ.",
   reserveunits: "Mức tạm trừ chưa hợp lệ.",
   unitprice: "Đơn giá chưa hợp lệ.",

@@ -10,13 +10,15 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { Table } from "@/components/ui/table";
 import { formatDateTime } from "@/utils/date-range";
 import { supportApi } from "../api";
+import { quotaUnitLabel } from "@/features/billing/format";
 import { auditActionLabel, auditFieldLabel, auditTargetLabel, formatAuditValue } from "../labels";
 import type { AuditFieldChange } from "../types";
 import styles from "./support.module.css";
 
 type FilterPatch = { action?: string; targetId?: string; actorId?: string; organizationId?: string; correlationId?: string };
 
-function Value({ value }: { value: unknown }) {
+function Value({ field, value }: { field: string; value: unknown }) {
+  if ((field === "quotaUnit" || field === "aiQuotaUnit") && typeof value === "string") return <span>{quotaUnitLabel(value)}</span>;
   const shown = formatAuditValue(value, formatDateTime);
   return <span className={shown.mono ? styles.mono : undefined} title={shown.title}>{shown.text}</span>;
 }
@@ -28,8 +30,8 @@ function Changes({ changes }: { changes: AuditFieldChange[] }) {
     <thead><tr><th>Trường</th><th>Trước</th><th>Sau</th></tr></thead>
     <tbody>{changes.map((change) => <tr key={change.field}>
       <th scope="row" style={{ fontWeight: 600, textTransform: "none", letterSpacing: 0, fontSize: 13, color: "var(--text)" }}>{auditFieldLabel(change.field)}</th>
-      <td><Value value={change.before} /></td>
-      <td><Value value={change.after} /></td>
+      <td><Value field={change.field} value={change.before} /></td>
+      <td><Value field={change.field} value={change.after} /></td>
     </tr>)}</tbody>
   </Table>;
 }

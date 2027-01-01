@@ -26,7 +26,7 @@ test.describe("Organization AI page: history", () => {
     await open(page, mock, "/workspace/ai");
     await expect(page.getByRole("heading", { name: "Trợ lý AI", level: 1 })).toBeVisible();
     await expect(page.getByRole("tab", { name: "Lịch sử hội thoại" })).toHaveAttribute("data-state", "active");
-    await expect(page.getByTestId("ai-kpi-quota")).toHaveText("900 tokens");
+    await expect(page.getByTestId("ai-kpi-quota")).toHaveText("900 token");
     await expect(page.getByTestId("ai-kpi-reconcile")).toHaveText("1");
     await expect(rows(page)).toHaveCount(20);
     await expect(rows(page).first()).toContainText("Chờ đối soát");
@@ -71,7 +71,7 @@ test.describe("Organization AI page: history", () => {
     await expect(page.getByTestId("ai-rail-quota")).toContainText("900");
     await expect(page.getByTestId("ai-rail-quota")).toContainText("Đã cấp");
     await expect(page.getByTestId("ai-limit-row")).toHaveCount(2);
-    await expect(page.getByTestId("ai-limit-row").first()).toContainText("50 tokens");
+    await expect(page.getByTestId("ai-limit-row").first()).toContainText("50 token");
     await expect(page.getByRole("link", { name: "Hạn mức AI & nạp thêm" })).toHaveAttribute("href", "/workspace/billing?tab=ai"); // one link, in the page header
   });
 
@@ -105,7 +105,7 @@ test.describe("Organization AI page: history", () => {
       { operation: "ScenarioDraft", policyActive: true, quotaUnit: "tokens", estimatedReserve: 5000, maxInputChars: 8000, maxSources: 20, availableUnits: 1200000, canSubmit: true },
     ];
     await open(page, mock, "/workspace/ai");
-    await expect(page.getByTestId("ai-kpi-quota")).toHaveText("1.200.000 tokens");
+    await expect(page.getByTestId("ai-kpi-quota")).toHaveText("1.200.000 token");
     await page.getByTestId("ai-bubble-button").click();
     await expect(page.getByTestId("ai-chat-quota")).toHaveText("Chưa bật chính sách token");
   });
@@ -158,7 +158,7 @@ test.describe("Organization AI page: outcomes in the drawer", () => {
     const reconcile = seedRequest(mock, { status: "NeedsReconcile", failureCode: "AI_OUTCOME_UNKNOWN", result: undefined, consumedUnits: undefined, completedAt: undefined });
     await open(page, mock, `/workspace/ai?request=${failed.requestId}`);
     await expect(page.getByText("Dịch vụ AI từ chối yêu cầu")).toBeVisible();
-    await expect(page.getByTestId("ai-usage")).toContainText("Đã tính0 tokens");
+    await expect(page.getByTestId("ai-usage")).toContainText("Đã tính0 token");
     await page.goto(`/workspace/ai?request=${reconcile.requestId}`);
     await expect(page.getByText("Chưa rõ kết quả, đang chờ đối soát")).toBeVisible();
     await expect(page.getByTestId("ai-usage")).toContainText("Chưa chốt");
