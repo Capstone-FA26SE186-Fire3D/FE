@@ -18,6 +18,8 @@ import { Table, TableMessage } from "@/components/ui/table";
 import { useToast } from "@/components/ui/toast";
 import { attemptEndReasonText } from "@/configs/processing-end-reason";
 import { relativeTime } from "@/features/admin-overview/format";
+import { MilestoneBar } from "@/features/processing/milestone-bar";
+import { matchesAttempt, processingMilestones } from "@/features/processing/milestones";
 
 import type { VersionJobs } from "../../use-version-jobs";
 import { describeError, isJobSucceeded, isJobTerminal, shortHash, type DescribedError } from "../../version-readiness";
@@ -95,6 +97,7 @@ export function PackageBuildPanel({ canPreview, accessToken, version, jobs, canA
     const timer = window.setInterval(() => setNow(Date.now()), 30_000);
     return () => window.clearInterval(timer);
   }, []);
+  const detail = jobs.detail;
   const ordered = [...jobs.jobs].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const activeJob = ordered.find((job) => !isJobTerminal(job.status));
   const releases = ordered.filter((job) => job.kind === "ReleasePackage");
@@ -149,7 +152,14 @@ export function PackageBuildPanel({ canPreview, accessToken, version, jobs, canA
     }
   };
 
-  const detail = jobs.detail;
+  const verdict = jobs.verdict;
+  const check = jobs.watchError !== undefined || jobs.qaMissing ? "unavailable"
+    : !verdict || verdict.kind === "none" ? "pending"
+    : detail && verdict.run.scenarioVersionId === version.id && verdict.run.revisionId === version.revisionId &&
+      matchesAttempt(detail.job.id, detail.currentAttemptId, jobs.qa, verdict.run) ? verdict.kind : "unavailable";
+  const current = activeJob ?? (justStarted ? detail?.job : releases[0] ?? ordered[0]);
+  const progress = processingMilestones("android", current?.status ?? (justStarted ? "Queued" : undefined),
+    current?.id === detail?.job.id ? check : "pending");
   const attempt = detail?.currentAttempt;
   // `message` and `endReason` (and `previousAttempt`) are missing on older servers, so every read tolerates undefined.
   const endReason = attemptEndReasonText(attempt?.endReason, "dựng");
@@ -160,6 +170,7 @@ export function PackageBuildPanel({ canPreview, accessToken, version, jobs, canA
   return <div className="ops-stack">
     <Panel title="Dựng gói" description="Hệ thống dựng gói mô phỏng từ phiên bản này để ứng dụng Android tải về, rồi tự kiểm tra gói." bodyClassName="ops-stack">
       {!jobsKnown && <SkeletonRows rows={2} label="Đang kiểm tra lượt dựng…" />}
+      <MilestoneBar name="Dựng và kiểm tra gói Android" progress={progress} />
 
       {(activeJob || justStarted) && <Alert tone="info" title={`${kindLabel[activeJob?.kind ?? "ReleasePackage"] ?? "Gói"}: ${activeJob ? jobStatusText(activeJob.status) : "Đang chờ máy dựng"}`} action={activeJob ? <Button size="sm" variant="secondary" className="mt-3" onClick={() => { jobs.selectJob(activeJob.id); scrollToSection("ver-job-monitor"); }}>Xem tiến trình</Button> : undefined}>
         Mỗi lần chỉ dựng một gói, nên nút dựng ẩn cho tới khi xong. Nếu dựng lỗi sẽ có nút dựng lại.
@@ -237,6 +248,8 @@ export function PackageBuildPanel({ canPreview, accessToken, version, jobs, canA
           <StatusBadge tone={jobTone(detail.job.status)}>{jobStatusText(detail.job.status)}</StatusBadge>
           <span className="ver-note">{kindLabel[detail.job.kind] ?? detail.job.kind}</span>
         </div>
+        {detail.job.id !== current?.id &&
+          <MilestoneBar name="Tiến độ lượt dựng đã chọn" progress={processingMilestones("android", detail.job.status, check)} />}
         <JobTimeline status={detail.job.status} />
         <dl className="ver-dl">
           <dt>Máy dựng</dt><dd>{attempt ? `Đã nhận (lần ${attempt.attemptNumber})` : "Chưa có máy dựng nhận"}</dd>

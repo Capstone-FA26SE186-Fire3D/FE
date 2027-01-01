@@ -1,6 +1,7 @@
 import { isVietnamese } from "@/api/error-text";
 import type { Tone } from "@/components/ui/status-badge";
 import { attemptEndReasonText } from "@/configs/processing-end-reason";
+import { matchesAttempt, processingMilestones, type Milestones } from "@/features/processing/milestones";
 import type { ValidationRunWithOutcome } from "./ifc-types";
 import type { BuildingRevision, IssueSeverity, JobQa, ProcessingAttempt, ProcessingJob, ProcessingJobDetail, ProcessingLog, RevisionIssue, ValidationRun } from "./types";
 
@@ -192,7 +193,7 @@ export type PipelineStepId = "upload" | "quarantine" | "geometry" | "qa" | "exit
 export type PipelineStep = { id: PipelineStepId; label: string; state: StepState; detail: string };
 export type PipelineAction = "upload" | "process" | "retry" | "refresh" | "issues" | "exit" | "author" | "latest";
 export type PipelineNext = { tone: "info" | "success" | "warning" | "danger"; title: string; guidance: string; actions: PipelineAction[] };
-export type PipelineProgressModel = { steps: PipelineStep[]; next: PipelineNext };
+export type PipelineProgressModel = { steps: PipelineStep[]; next: PipelineNext; milestones: Milestones | null };
 
 export const EXIT_UNKNOWN = "IFC_EXIT_UNKNOWN";
 
@@ -265,7 +266,15 @@ export function derivePipelineProgress({ revision, pipeline, currentIssues, load
   if (status === "Superseded") readyStep = { ...readyStep, state: "skipped", detail: "Đã được thay thế" };
   steps.push(readyStep);
 
-  return { steps, next: nextAction() };
+  const runs = pipeline.qa?.validationRuns.items ?? [];
+  const verified = job && runs.length > 0 && runs.every(run =>
+    run.revisionId === revision.id && matchesAttempt(job.id, pipeline.detail?.currentAttemptId, pipeline.qa, run));
+  const check = pipeline.qaError !== undefined || (runs.length > 0 && !verified) ? "unavailable"
+    : verdict.state === "failed" ? "failed"
+    : verdict.state === "passed" && currentIssues !== undefined ? "passed" : "pending";
+  const milestones = loaded && job?.revisionId === revision.id && status !== "Superseded"
+    ? processingMilestones("model", job.status, check) : null;
+  return { steps, next: nextAction(), milestones };
 
   function nextAction(): PipelineNext {
     if (status === "Superseded") {

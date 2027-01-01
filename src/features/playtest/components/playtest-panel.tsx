@@ -22,7 +22,8 @@ import { describeBlockers, describeEntitlement } from "../availability";
 import { describePlaytestError, outcomeIsUnknown, type PlaytestErrorView } from "../errors";
 import { canCancel, describeStatus, isPlaytestTerminal } from "../status";
 import type { PlaytestAvailability, PlaytestStatus } from "../types";
-import { packageMissing, type PlaytestPackageState, type PlaytestPackageWatch } from "../use-playtest-package";
+import { MilestoneBar } from "@/features/processing/milestone-bar";
+import { packageMissing, playtestProgress, type PlaytestPackageState, type PlaytestPackageWatch } from "../use-playtest-package";
 import { useNow } from "@/api/use-now";
 import { usePlaytestStatus } from "../use-playtest-status";
 import { CompletionView } from "./completion-view";
@@ -73,6 +74,7 @@ function PackageChecklist({ watch, availability, buildHref }: { watch: PlaytestP
       <span className="ver-note">Gói 3D của phiên bản này:</span>
       <StatusBadge tone={packageTone[state.kind]}>{packageLabel(state)}</StatusBadge>
     </div>
+    <MilestoneBar name="Dựng và kiểm tra gói chạy thử" progress={playtestProgress(state)} />
     {state.kind === "loading" && <SkeletonRows rows={1} label="Đang đọc trạng thái gói…" />}
     {state.kind === "error" && <Alert tone="warning" title="Không đọc được trạng thái gói" action={<Button size="sm" variant="secondary" className="mt-3" onClick={watch.reload}>Thử lại</Button>}>Cần xác minh đúng gói trước khi mở mã QR.</Alert>}
     {missing.length > 0 && <>

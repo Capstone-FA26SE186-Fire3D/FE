@@ -5,6 +5,8 @@ import { useCallback } from "react";
 import { useAsyncData } from "@/api/use-async-data";
 import { Button } from "@/components/ui/button";
 import { ModelPicture } from "@/features/model-thumbnails/model-picture";
+import { MilestoneBar } from "@/features/processing/milestone-bar";
+import type { Milestones } from "@/features/processing/milestones";
 import { PreviewSupportButton } from "@/features/support/components/preview-support-button";
 import { scenarioFloor } from "../../scenario-place";
 import type { ScenarioVersionDetail } from "../../version-types";
@@ -15,7 +17,7 @@ import { FloorPlan } from "./floor-plan";
 export type AndroidStep = { text: string; action: string; tab: "build" | "readiness" | "playtest" };
 
 /** "Chơi thử": the floor plan the 2D test runs on, with the two ways to try the version beside it. */
-export function PlayPanel({ accessToken, version, android, onTab }: { accessToken: string; version: ScenarioVersionDetail; android: AndroidStep | undefined; onTab: (tab: AndroidStep["tab"]) => void }) {
+export function PlayPanel({ accessToken, version, android, progress, onTab }: { accessToken: string; version: ScenarioVersionDetail; android: AndroidStep | undefined; progress: Milestones | null; onTab: (tab: AndroidStep["tab"]) => void }) {
   const map = useAsyncData(`version-floor-map:${version.id}:${version.scenarioHash}`, (signal) => loadGame(version, accessToken, undefined, signal), true, { keepPrevious: false, scope: accessToken });
   const floorId = scenarioFloor(version.stateSnapshot);
   const locate = useCallback(async () => ({ buildingId: version.buildingId, revisionId: version.revisionId, floorId }), [version.buildingId, version.revisionId, floorId]);
@@ -44,6 +46,7 @@ export function PlayPanel({ accessToken, version, android, onTab }: { accessToke
         <Smartphone size={32} strokeWidth={1.6} aria-hidden="true" />
         <h2 id="ver-play-android">Thử 3D trên Android</h2>
         <p className="ver-play-note">{android?.text ?? "Đang xem gói Android…"}</p>
+        <MilestoneBar name="Dựng và kiểm tra gói Android" progress={progress} />
         {android && <Button variant="secondary" onClick={() => onTab(android.tab)}><Box size={18} aria-hidden="true" />{android.action}</Button>}
       </section>
     </div>

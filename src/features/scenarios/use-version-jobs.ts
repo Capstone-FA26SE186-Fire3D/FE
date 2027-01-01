@@ -58,6 +58,7 @@ export function useVersionJobs({ accessToken, revisionId, versionId, preferredJo
 
   const polling = usePolling<Snapshot>({
     enabled: Boolean(selectedJobId),
+    resetKey: selectedJobId ?? "",
     fetcher: async (signal) => {
       const jobId = selectedJobId as string;
       const detail = await scenarioVersionsApi.getJob(accessToken, jobId, signal);
@@ -83,6 +84,14 @@ export function useVersionJobs({ accessToken, revisionId, versionId, preferredJo
   }, [restartPolling, versionId]);
 
   const snapshot = polling.data && polling.data.detail.job.id === selectedJobId ? polling.data : undefined;
+  // Only the selected job is polled. Keep its row and the summary in sync between list refreshes.
+  const liveJobs = useMemo(() => {
+    const current = snapshot?.detail.job;
+    if (!current || current.scenarioVersionId !== versionId || current.revisionId !== revisionId) return jobs;
+    return jobs.some(job => job.id === current.id)
+      ? jobs.map(job => job.id === current.id ? current : job)
+      : [current, ...jobs];
+  }, [jobs, snapshot, revisionId, versionId]);
 
   // The job list is read once; when a job watched while running turns final, read it again so its row shows the end state
   // without a page reload. A job already final when the page opened adds no extra read.
@@ -102,7 +111,7 @@ export function useVersionJobs({ accessToken, revisionId, versionId, preferredJo
   const qaMissing = Boolean(snapshot && isJobSucceeded(snapshot.detail.job.status) && verdict?.kind === "none" && polling.finished);
 
   return {
-    jobs,
+    jobs: liveJobs,
     jobsLoading: jobsQuery.loading,
     jobsError: jobsQuery.error,
     reloadJobs: jobsQuery.reload,
