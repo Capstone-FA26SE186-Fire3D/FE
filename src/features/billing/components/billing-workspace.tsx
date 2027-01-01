@@ -81,7 +81,7 @@ const stateLabel: Record<ServiceState, { label: string; tone: "success" | "warni
   effective: { label: "Đang hiệu lực", tone: "success" },
   expiring: { label: "Sắp hết hạn", tone: "warning" },
   expired: { label: "Đã hết hạn", tone: "danger" },
-  upcoming: { label: "Chưa đến kỳ", tone: "info" },
+  upcoming: { label: "Chưa bắt đầu", tone: "info" },
   none: { label: "Chưa có dịch vụ", tone: "neutral" },
 };
 const stateOptions = (Object.keys(stateLabel) as ServiceState[]).map((value) => ({ value, label: stateLabel[value].label }));
@@ -164,12 +164,12 @@ export function BillingWorkspace() {
   const serviceColumns: DataColumn<ServiceRow>[] = [
     { key: "name", header: "Công trình", primary: true, render: (row) => <CellTitle title={row.name} /> },
     { key: "state", header: "Trạng thái", width: 150, render: (row) => <StateBadge state={row.summary.state} /> },
-    { key: "period", header: "Kỳ dịch vụ", width: 220, render: (row) => {
+    { key: "period", header: "Thời hạn dịch vụ", width: 220, render: (row) => {
       const period = row.summary.current ?? row.summary.latest;
       if (!period) return "—";
       return <CellTitle title={<span style={{ fontWeight: 400 }}>{formatDate(period.startsAt)} – {formatDate(period.endsAt)}</span>} sub={row.summary.state === "expiring" ? `Còn ${Math.max(row.summary.daysLeft ?? 0, 0)} ngày` : undefined} />;
     } },
-    { key: "learners", header: "Học viên / kỳ", width: 140, hideBelow: 900, render: (row) => { const period = row.summary.current ?? row.summary.latest; return period?.learnerLimit != null ? `${formatNumber(period.learnerLimit)} học viên` : "—"; } },
+    { key: "learners", header: "Giới hạn gói", width: 140, hideBelow: 900, render: (row) => { const period = row.summary.current ?? row.summary.latest; return period?.learnerLimit != null ? `${formatNumber(period.learnerLimit)} học viên` : "—"; } },
     { key: "actions", header: "Hành động", width: 220, align: "right", cardHidden: !canPurchase, render: (row) => {
       if (!canPurchase) return <span className="bill-dim">Chỉ xem</span>;
       const state = row.summary.state;
@@ -220,7 +220,7 @@ export function BillingWorkspace() {
             </>}
             empty={needle || stateFilter ? <EmptyState icon={ShieldAlert} title="Không có công trình khớp bộ lọc" description="Thử đổi từ khóa hoặc trạng thái." /> : <EmptyState icon={ShieldAlert} title="Chưa có công trình" description="Tạo công trình (tên và địa chỉ) rồi mua gói dịch vụ để kích hoạt." />}
           />}
-          <p className="bill-dim" style={{ margin: "-6px 0 0" }}>Bấm một hàng để mở chi tiết dịch vụ; Mua / Gia hạn / Nâng cấp mở hộp thoại báo giá. Học viên tối đa hiệu lực và suất đã dùng nằm trong chi tiết.</p>
+          <p className="bill-dim" style={{ margin: "-6px 0 0" }}>Chọn một công trình để xem thời hạn dịch vụ, số học viên đã tham gia và giới hạn sau nâng cấp.</p>
 
           <section aria-labelledby="bill-recent-title" className="org-stack">
             <div className="bill-row"><h2 id="bill-recent-title" className="org-card-title" style={{ margin: 0 }}>Báo giá và thanh toán gần đây</h2><Button size="sm" variant="quiet" onClick={() => setParams({ tab: "quotes" })}>Xem tất cả</Button></div>
@@ -261,7 +261,7 @@ export function BillingWorkspace() {
       </div>
     </SubTabs>
 
-    <Drawer open={Boolean(selectedId)} onOpenChange={(open) => { if (!open) { setOverride(null); setParams({ quotation: null, payment: null }); } }} size="xl" title="Chi tiết báo giá" description="Số tiền, kỳ và điều khoản giữ đúng như lúc phát hành." eyebrow={current ? <><span className="bill-mono">{current.data.quotationNumber}</span><QuotationStatusBadge status={current.data.status} validUntil={current.data.validUntil} /></> : undefined} data-testid="quotation-drawer">
+    <Drawer open={Boolean(selectedId)} onOpenChange={(open) => { if (!open) { setOverride(null); setParams({ quotation: null, payment: null }); } }} size="xl" title="Chi tiết báo giá" description="Số tiền, thời hạn dịch vụ và điều khoản được chốt khi phát hành." eyebrow={current ? <><span className="bill-mono">{current.data.quotationNumber}</span><QuotationStatusBadge status={current.data.status} validUntil={current.data.validUntil} /></> : undefined} data-testid="quotation-drawer">
       {selectedId && selected.loading && !current && <SkeletonDetail rows={6} label="Đang tải báo giá…" />}
       {selectedId && selected.error !== undefined && !current && <Alert tone="danger" title={noAccess(selected.error) ? "Không có quyền xem báo giá này" : "Không tải được báo giá"} action={<Button size="sm" variant="secondary" className="mt-3" onClick={selected.reload}>Thử lại</Button>}>{billingErrorText(selected.error)}</Alert>}
       {current && <div className="ops-stack">
@@ -281,9 +281,9 @@ export function BillingWorkspace() {
       </div>}
     </Drawer>
 
-    <Drawer open={Boolean(serviceBuilding)} onOpenChange={(open) => { if (!open) setParams({ service: null }); }} size="md" title={nameOf[serviceBuilding] ?? "Dịch vụ công trình"} description="Kỳ hiện tại và sắp tới, học viên tối đa hiệu lực và suất đã dùng." data-testid="service-drawer"
+    <Drawer open={Boolean(serviceBuilding)} onOpenChange={(open) => { if (!open) setParams({ service: null }); }} size="md" title={nameOf[serviceBuilding] ?? "Dịch vụ công trình"} description="Mỗi tài khoản chỉ được tính một lần khi bắt đầu học trực tuyến tại công trình trong thời hạn gói." data-testid="service-drawer"
       eyebrow={selectedService ? <StateBadge state={selectedService.summary.state} /> : undefined}
-      footer={canPurchase && selectedService && serviceBuilding ? <><Button variant="quiet" onClick={() => { setParams({ service: null }); openCreate("service", [serviceBuilding]); }}>Mua / gia hạn</Button><Button onClick={() => { setParams({ service: null }); openCreate("upgrade", [serviceBuilding]); }}>Nâng cấp học viên</Button></> : undefined}>
+      footer={canPurchase && selectedService && serviceBuilding ? <><Button variant="quiet" onClick={() => { setParams({ service: null }); openCreate("service", [serviceBuilding]); }}>Mua / gia hạn</Button><Button onClick={() => { setParams({ service: null }); openCreate("upgrade", [serviceBuilding]); }}>Tăng giới hạn học viên</Button></> : undefined}>
       {serviceBuilding && <ServiceCapacity accessToken={token} buildingId={serviceBuilding} refreshKey={settled} />}
     </Drawer>
 

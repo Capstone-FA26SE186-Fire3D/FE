@@ -84,7 +84,7 @@ export function CommerceAdmin() {
   };
 
   return <>
-    <PageHeader eyebrow="Thương mại" title="Dịch vụ và thanh toán" description="Gói dịch vụ, chính sách hạn mức AI, giảm giá, báo giá và thanh toán PayOS. Số tiền, kỳ và điều khoản giữ đúng như lúc phát hành báo giá." breadcrumbs={[{ label: "Quản trị", href: routes.adminOverview }, { label: "Thương mại" }]}
+    <PageHeader eyebrow="Thương mại" title="Dịch vụ và thanh toán" description="Gói dịch vụ, chính sách hạn mức AI, giảm giá, báo giá và thanh toán PayOS. Báo giá đã phát hành giữ nguyên số tiền, thời hạn dịch vụ và các điều khoản." breadcrumbs={[{ label: "Quản trị", href: routes.adminOverview }, { label: "Thương mại" }]}
       actions={<Button variant="secondary" onClick={() => setLookup(true)}><Search size={16} aria-hidden="true" />Tra cứu thanh toán</Button>} />
     {stuckCount > 0 && <div className="adm-banner"><Alert tone="warning" title={`${formatCount(stuckCount)} thanh toán cần đối soát`} action={<Button size="sm" variant="secondary" className="mt-3" onClick={() => setParams({ ...clearTabParams(), tab: null, status: "NeedsReconcile" })}>Xem đơn cần đối soát</Button>}>Dịch vụ chỉ được cấp khi PayOS xác nhận đã nhận tiền. Việc người dùng quay lại từ trang PayOS không tự cấp dịch vụ.</Alert></div>}
     <KpiRow label="Tổng quan thanh toán" columns={3}>

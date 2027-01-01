@@ -26,7 +26,7 @@ export function TokenPricingGuide() {
         </dl>;
       })}
     </div>
-    <p className="bill-muted">Giá gợi ý trước thuế. Mỗi công trình được đề xuất {formatNumber(includedTokens("6"))} token cho cả kỳ 6 tháng hoặc {formatNumber(includedTokens("12"))} token cho cả kỳ 12 tháng. Quản trị viên chọn số lượng và giá khi lập báo giá.</p>
+    <p className="bill-muted">Giá gợi ý trước thuế. Mỗi công trình được đề xuất {formatNumber(includedTokens("6"))} token cho cả 6 tháng hoặc {formatNumber(includedTokens("12"))} token cho cả 12 tháng. Quản trị viên chọn số lượng và giá khi lập báo giá.</p>
     <CostAssumptions />
   </details>;
 }

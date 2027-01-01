@@ -39,9 +39,9 @@ test.describe("organization billing workspace (mock)", () => {
     const row = snapshot.getByRole("row").filter({ hasText: "Công trình 1" });
     await expect(row).toContainText("5.400.000");
     // Capacity, quota and the fixed period come from the line snapshot (not from the package list).
-    await expect(row).toContainText("60 học viên/kỳ");
+    await expect(row).toContainText("Tối đa 60 học viên trong cả 12 tháng");
     await expect(row).toContainText("Hạn mức AI 1.000 token");
-    await expect(row).toContainText("Kỳ ");
+    await expect(row).toContainText("Hiệu lực ");
     // Header must not depend on removed fields.
     expect(Object.keys(mock.quotations[ids.quote])).not.toContain("buildingId");
   });

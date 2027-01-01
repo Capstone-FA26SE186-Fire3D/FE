@@ -1,5 +1,6 @@
 "use client";
 
+import { conflictingPackageTerm, learnerLimitText, LEARNER_COUNT_RULE } from "../learner-capacity";
 import { isTokenUnit } from "../token-quota";
 import { Pencil, Plus, RefreshCw, Tags } from "lucide-react";
 import { useId, useState, type FormEvent } from "react";
@@ -95,7 +96,7 @@ export function PackagesSection({ accessToken }: { accessToken: string }) {
     if (!form.name.trim() || form.name.trim().length > 255) found.name = "Nhập tên gói (tối đa 255 ký tự).";
     if (!/^\d+$/.test(form.unitPrice.trim())) found.unitPrice = "Đơn giá là số nguyên VND không âm.";
     if (form.durationMonths !== "6" && form.durationMonths !== "12") found.durationMonths = "Gói chỉ có thời hạn 6 hoặc 12 tháng.";
-    if (!/^\d+$/.test(form.learnerLimit.trim()) || Number(form.learnerLimit) < 1) found.learnerLimit = "Số học viên mỗi kỳ là số nguyên lớn hơn 0.";
+    if (!/^\d+$/.test(form.learnerLimit.trim()) || Number(form.learnerLimit) < 1) found.learnerLimit = "Nhập số học viên tối đa là số nguyên lớn hơn 0.";
     if (!/^\d+$/.test(form.aiQuotaUnits.trim())) found.aiQuotaUnits = "Hạn mức AI là số nguyên không âm (nhập 0 nếu gói không kèm hạn mức AI).";
     else if (Number(form.aiQuotaUnits) > 0 && !isTokenUnit(packageUnit)) found.aiPolicyVersionId = "Chọn chính sách token và nhập lại số lượng cho gói.";
     if (form.description.length > 10000) found.description = "Mô tả tối đa 10.000 ký tự.";
@@ -146,10 +147,9 @@ export function PackagesSection({ accessToken }: { accessToken: string }) {
   const noneSellable = list.data !== undefined && items.length > 0 && items.every((item) => item.isPurchasable === false);
 
   const columns: DataColumn<ServicePackage>[] = [
-    { key: "package", header: "Gói", primary: true, render: (item) => <CellTitle title={item.name} sub={`${item.code}${item.commercialVersion === 1 ? " · gói cũ" : ""}`} /> },
+    { key: "package", header: "Gói", primary: true, render: (item) => <CellTitle title={item.name} sub={`${item.code}${conflictingPackageTerm(item.name, item.durationMonths) ? ` · Tên gói chưa khớp thời hạn ${item.durationMonths} tháng` : ""}${item.commercialVersion === 1 ? " · gói cũ" : ""}`} /> },
     { key: "price", header: "Đơn giá/tháng", width: 150, align: "right", render: (item) => formatVnd(item.unitPrice) },
-    { key: "duration", header: "Thời hạn sử dụng", width: 145, render: (item) => `${item.durationMonths} tháng` },
-    { key: "learners", header: "Suất học viên", width: 135, align: "right", hideBelow: 900, render: (item) => formatNumber(item.learnerLimit ?? null) },
+    { key: "duration", header: "Thời hạn và giới hạn học viên", width: 265, render: (item) => item.learnerLimit == null ? `${item.durationMonths} tháng · Chưa đặt giới hạn` : learnerLimitText(item.learnerLimit, item.durationMonths) },
     { key: "quota", header: "Hạn mức AI", width: 200, hideBelow: 1100, render: (item) => <CellTitle title={packageQuotaLabel(item.aiQuotaUnits, policyById(item.aiPolicyVersionId)?.quotaUnit ?? item.aiQuotaUnit)} /> },
     { key: "sale", header: "Bán hàng", width: 260, render: (item) => <span className="bill-states"><StatusBadge tone={item.isActive ? "success" : "neutral"}>{item.isActive ? "Đang bán" : "Tạm ẩn"}</StatusBadge><StatusBadge tone={item.isPurchasable ? "success" : "warning"}>{item.isPurchasable ? "Đủ điều kiện bán" : "Không bán được"}</StatusBadge></span> },
   ];
@@ -169,7 +169,7 @@ export function PackagesSection({ accessToken }: { accessToken: string }) {
       rowMenu={(item) => [{ label: "Sửa gói", icon: Pencil, onSelect: () => void openEdit(item), disabled: opening !== null }]}
       error={list.error !== undefined ? <Alert tone="danger" title="Không tải được gói" action={<Button size="sm" variant="secondary" className="mt-3" onClick={list.reload}>Thử lại</Button>}>{billingErrorText(list.error)}</Alert> : undefined}
       toolbar={<>
-        <p className="bill-muted ops-toolbar-grow" style={{ margin: 0 }}>Đơn giá tính theo tháng cho mỗi công trình; giá một dòng = đơn giá × thời hạn (6 hoặc 12 tháng). Báo giá giữ nguyên giá lúc phát hành. Không có giá, số học viên hay hạn mức mặc định.</p>
+        <p className="bill-muted ops-toolbar-grow" style={{ margin: 0 }}>Đơn giá tính theo tháng cho từng công trình. Giới hạn học viên áp dụng cho toàn bộ thời hạn gói.</p>
         <Button variant="quiet" onClick={list.reload} disabled={list.loading} aria-label="Tải lại danh sách"><RefreshCw size={16} aria-hidden="true" />Tải lại</Button>
         <Button onClick={openCreate}><Plus size={16} aria-hidden="true" />Tạo gói</Button>
       </>}
@@ -177,22 +177,22 @@ export function PackagesSection({ accessToken }: { accessToken: string }) {
     />
     <p className="bill-hint">Bấm hàng để sửa gói; “Đang bán” là trạng thái bạn đặt, “Đủ điều kiện bán” do hệ thống kiểm tra.</p>
 
-    <Modal open={editing !== null} onOpenChange={(open) => { if (!open && !saving) setEditing(null); }} size="lg" title={editing?.item ? "Sửa gói dịch vụ" : "Tạo gói dịch vụ"} description="Lưu sẽ thay toàn bộ các trường của gói; báo giá đã phát hành không đổi."
+    <Modal open={editing !== null} onOpenChange={(open) => { if (!open && !saving) setEditing(null); }} size="lg" title={editing?.item ? "Sửa gói dịch vụ" : "Tạo gói dịch vụ"} description="Báo giá đã phát hành giữ nguyên giá và điều kiện đã chốt."
       footer={<><Button type="button" variant="quiet" onClick={() => setEditing(null)} disabled={saving}>Hủy</Button><Button type="submit" form={formId} disabled={saving}>{saving ? "Đang lưu…" : "Lưu gói"}</Button></>}>
       <form id={formId} onSubmit={submit} noValidate className="ops-stack">
         <div className="ops-form-grid bill-package-form-grid">
           <Field label="Mã gói" required error={errors.code} hint="Tự viết hoa khi lưu.">{(p) => <Input {...p} maxLength={50} value={form.code} onChange={(event) => setForm({ ...form, code: event.target.value })} />}</Field>
-          <Field label="Tên gói" required error={errors.name}>{(p) => <Input {...p} maxLength={255} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} />}</Field>
-          <Field label="Đơn giá/tháng (VND)" required error={errors.unitPrice}>{(p) => <Input {...p} inputMode="numeric" value={form.unitPrice} onChange={(event) => setForm({ ...form, unitPrice: event.target.value })} />}</Field>
-          <Field label="Thời hạn (tháng)" required error={errors.durationMonths} hint="6 hoặc 12.">{(p) => <Combobox {...p} aria-label="Thời hạn (tháng)" value={form.durationMonths} onChange={(value) => setForm({ ...form, durationMonths: value })} options={DURATION_OPTIONS} placeholder="Chọn thời hạn" groupLabel="Thời hạn" />}</Field>
-          <Field label="Suất học viên" required error={errors.learnerLimit} hint="Mỗi tài khoản Trainee được tính một suất khi bắt đầu buổi học đầu tiên trong thời hạn sử dụng. Học lại trong cùng thời hạn sử dụng không dùng thêm suất; quét, xem và tải tệp không dùng suất.">{(p) => <Input {...p} inputMode="numeric" value={form.learnerLimit} onChange={(event) => setForm({ ...form, learnerLimit: event.target.value })} />}</Field>
-          <Field label="Hạn mức AI kèm gói" required error={errors.aiQuotaUnits} hint="Nhập số token hoặc 0 nếu gói không kèm token.">{(p) => <Input {...p} inputMode="numeric" value={form.aiQuotaUnits} onChange={(event) => setForm({ ...form, aiQuotaUnits: event.target.value })} />}</Field>
-          <Field label="Phiên bản chính sách hạn mức" className="ops-span-all" required={Number(form.aiQuotaUnits) > 0} error={errors.aiPolicyVersionId} hint="Chính sách phải phủ cả kỳ dịch vụ. Khi chuyển từ chính sách cũ, hãy nhập lại số token.">
+          <Field label="Tên gói" required error={errors.name} hint={conflictingPackageTerm(form.name, Number(form.durationMonths)) ? `Tên gói chưa khớp thời hạn ${form.durationMonths} tháng. Hãy kiểm tra lại tên hoặc thời hạn.` : undefined}>{(p) => <Input {...p} maxLength={255} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} />}</Field>
+          <Field label="Đơn giá/tháng (VND)" required error={errors.unitPrice} hint="Giá cho một công trình. Tạm tính trước giảm giá và thuế bằng đơn giá nhân với số tháng.">{(p) => <Input {...p} inputMode="numeric" value={form.unitPrice} onChange={(event) => setForm({ ...form, unitPrice: event.target.value })} />}</Field>
+          <Field label="Thời hạn (tháng)" required error={errors.durationMonths} hint="Thời hạn sử dụng gói kể từ ngày dịch vụ bắt đầu.">{(p) => <Combobox {...p} aria-label="Thời hạn (tháng)" value={form.durationMonths} onChange={(value) => setForm({ ...form, durationMonths: value })} options={DURATION_OPTIONS} placeholder="Chọn thời hạn" groupLabel="Thời hạn" />}</Field>
+          <Field label="Số học viên tối đa" required error={errors.learnerLimit} hint={form.durationMonths && /^[1-9]\d*$/.test(form.learnerLimit) ? `${learnerLimitText(Number(form.learnerLimit), Number(form.durationMonths))}. ${LEARNER_COUNT_RULE}` : LEARNER_COUNT_RULE}>{(p) => <Input {...p} inputMode="numeric" value={form.learnerLimit} onChange={(event) => setForm({ ...form, learnerLimit: event.target.value })} />}</Field>
+          <Field label="Hạn mức AI kèm gói" required error={errors.aiQuotaUnits} hint="Nhập tổng số token cho toàn bộ thời hạn gói. Nhập 0 nếu không kèm token.">{(p) => <Input {...p} inputMode="numeric" value={form.aiQuotaUnits} onChange={(event) => setForm({ ...form, aiQuotaUnits: event.target.value })} />}</Field>
+          <Field label="Phiên bản chính sách hạn mức" className="ops-span-all" required={Number(form.aiQuotaUnits) > 0} error={errors.aiPolicyVersionId} hint="Chính sách phải có hiệu lực trong suốt thời hạn gói. Khi chuyển từ chính sách cũ, hãy nhập lại số token.">
             {(p) => <Combobox {...p} aria-label="Phiên bản chính sách hạn mức" value={form.aiPolicyVersionId} onChange={choosePackagePolicy} options={policyOptions} placeholder="Không dùng chính sách" searchPlaceholder="Tìm chính sách token" groupLabel="Phiên bản" clearable loading={policies.loading && !policies.data} />}
           </Field>
           {suggestedTokens && !editing?.item && (!form.aiPolicyVersionId || packageUnit === "tokens") && <div className="ops-span-all bill-pricing" data-testid="token-included">
             <div className="bill-row">
-              <strong>Gợi ý cho cả kỳ {form.durationMonths} tháng · {formatNumber(suggestedTokens)} token</strong>
+              <strong>Gợi ý cho cả {form.durationMonths} tháng · {formatNumber(suggestedTokens)} token</strong>
               {packageUnit === "tokens" && <Button type="button" size="sm" variant="secondary" onClick={() => {
                 setForm({ ...form, aiQuotaUnits: String(suggestedTokens) });
                 setErrors({ ...errors, aiQuotaUnits: undefined });

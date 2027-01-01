@@ -17,12 +17,12 @@ for (const zoom of [1.25, 1.5]) {
     const dialog = page.getByRole("dialog", { name: "Sửa gói dịch vụ" });
     await page.evaluate(value => { document.documentElement.style.zoom = String(value); }, zoom);
     await expect(dialog.getByLabel("Tên gói")).toHaveValue(mock.packages[0].name);
-    await expect(dialog.getByLabel("Suất học viên", { exact: true })).toBeVisible();
+    await expect(dialog.getByLabel("Số học viên tối đa", { exact: true })).toBeVisible();
     await expect(dialog.getByRole("button", { name: "Lưu gói" })).toBeVisible();
     expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true);
     await dialog.screenshot({ path: `.codex/local/review3-service-edit-${zoom * 100}.png`, animations: "disabled" });
-    for (const [leftLabel, rightLabel] of [["Mã gói", "Tên gói"], ["Đơn giá/tháng (VND)", "Thời hạn (tháng)"], ["Suất học viên", "Hạn mức AI kèm gói"]]) {
+    for (const [leftLabel, rightLabel] of [["Mã gói", "Tên gói"], ["Đơn giá/tháng (VND)", "Thời hạn (tháng)"], ["Số học viên tối đa", "Hạn mức AI kèm gói"]]) {
       const left = await dialog.getByLabel(leftLabel, { exact: true }).boundingBox();
       const right = await dialog.getByLabel(rightLabel, { exact: true }).boundingBox();
       expect(left).not.toBeNull(); expect(right).not.toBeNull();
@@ -93,11 +93,12 @@ test.describe("admin commerce (mock)", () => {
     await page.getByRole("button", { name: "Lưu gói" }).click();
     await expect(page.getByText("Đơn giá là số nguyên VND không âm.")).toBeVisible();
     await expect(page.getByText("Gói chỉ có thời hạn 6 hoặc 12 tháng.")).toBeVisible();
-    await expect(page.getByText("Số học viên mỗi kỳ là số nguyên lớn hơn 0.")).toBeVisible();
+    await expect(page.getByText("Nhập số học viên tối đa là số nguyên lớn hơn 0.")).toBeVisible();
     await page.getByLabel(/Đơn giá/).fill("750000");
     await page.getByLabel(/Thời hạn \(tháng\)/).click();
     await page.getByRole("option", { name: "12 tháng" }).click();
-    await page.getByLabel("Suất học viên", { exact: true }).fill("80");
+    await page.getByLabel("Số học viên tối đa", { exact: true }).fill("80");
+    await expect(page.getByText(/Tối đa 80 học viên trong cả 12 tháng\./)).toBeVisible();
     await page.getByLabel("Hạn mức AI kèm gói").fill("2500");
     await page.getByRole("button", { name: "Lưu gói" }).click();
     await expect(page.getByText("Gói có hạn mức AI phải chọn phiên bản chính sách hạn mức.")).toBeVisible();
@@ -129,7 +130,7 @@ test.describe("admin commerce (mock)", () => {
     await mockBilling(page, mock);
     await page.goto("/admin/commerce?tab=policies");
     await expect(quotaPolicyRows(page)).toContainText("Hạn mức cũ");
-    await expect(quotaPolicyRows(page)).toContainText("Không cộng dồn sang kỳ sau");
+    await expect(quotaPolicyRows(page)).toContainText("Token hết hạn không được cộng dồn");
     await expect(page.getByRole("button", { name: /Sửa|Xóa/ })).toHaveCount(0);
     // Immutable versions: the row is neither clickable nor has a "···" menu.
     await expect(quotaPolicyRows(page).getByRole("button")).toHaveCount(0);
@@ -233,19 +234,19 @@ test.describe("admin commerce (mock)", () => {
     await page.goto(`/admin/commerce?tab=quotes&quotation=${ids.quoteDraft}`);
     const line = page.getByTestId("issue-line");
     await expect(line).toContainText("Nâng cấp");
-    await expect(line).toContainText("hiện 60 học viên");
+    await expect(line).toContainText("giới hạn hiện tại 60 học viên");
     await page.getByLabel("Điều khoản").fill("Điều khoản nâng cấp");
     await page.getByRole("button", { name: "Phát hành báo giá" }).click();
     await expect(page.getByText("Chọn thời điểm nâng cấp có hiệu lực.")).toBeVisible();
     await expect(page.getByText("Nhập phí nâng cấp một lần (VND, lớn hơn 0).")).toBeVisible();
     await page.getByLabel("Hiệu lực từ").fill("2027-01-05T08:00");
-    await page.getByLabel("Học viên sau nâng cấp").fill("50");
+    await page.getByLabel("Số học viên tối đa sau nâng cấp").fill("50");
     await page.getByLabel(/Phí nâng cấp một lần/).fill("3000000");
     await page.getByRole("button", { name: "Phát hành báo giá" }).click();
     // The BE rejects a limit that is not higher than the current one: its message is shown, the form is kept.
     await expect(page.getByText(/Số học viên chưa hợp lệ/)).toBeVisible();
     await expect(page.getByLabel(/Phí nâng cấp một lần/)).toHaveValue("3000000");
-    await page.getByLabel("Học viên sau nâng cấp").fill("200");
+    await page.getByLabel("Số học viên tối đa sau nâng cấp").fill("200");
     await page.getByRole("button", { name: "Phát hành báo giá" }).click();
     await expect(page.getByTestId("quotation-total")).toHaveText(/3\.000\.000/);
     const issues = callsTo(mock, "POST", `/api/admin/quotations/${ids.quoteDraft}/issue`);

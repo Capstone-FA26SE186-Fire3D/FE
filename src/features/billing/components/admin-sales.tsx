@@ -143,7 +143,7 @@ function IssueForm({ accessToken, quotation, etag, onIssued, onStale }: { access
         const entry: IssuePeriodInput = { quotationItemId: item.id };
         if (item.purchaseAction === "Upgrade") {
           if (!startsAt) found[`${item.id}:startsAt`] = "Chọn thời điểm nâng cấp có hiệu lực.";
-          if (!isWhole(form.learnerLimit) || Number(form.learnerLimit) < 1) found[`${item.id}:learnerLimit`] = "Nhập số học viên mới (lớn hơn mức hiện tại).";
+          if (!isWhole(form.learnerLimit) || Number(form.learnerLimit) < 1) found[`${item.id}:learnerLimit`] = "Nhập tổng số học viên tối đa sau nâng cấp, lớn hơn giới hạn hiện tại.";
           if (!isWhole(form.oneTimePrice) || Number(form.oneTimePrice) < 1) found[`${item.id}:oneTimePrice`] = "Nhập phí nâng cấp một lần (VND, lớn hơn 0).";
           if (form.additionalQuotaUnits.trim() && !isWhole(form.additionalQuotaUnits)) found[`${item.id}:additionalQuotaUnits`] = "Hạn mức AI thêm là số nguyên không âm hoặc để trống.";
           if (form.additionalQuotaUnits.trim() && Number(form.additionalQuotaUnits) > 0 && !isTokenUnit(policyUnit(form.aiPolicyVersionId))) found[`${item.id}:aiPolicyVersionId`] = "Hạn mức AI thêm cần chọn phiên bản chính sách.";
@@ -179,7 +179,7 @@ function IssueForm({ accessToken, quotation, etag, onIssued, onStale }: { access
 
   return <form onSubmit={submit} noValidate className="ops-stack" aria-label="Phát hành báo giá">
     <p className="ops-field-label" style={{ margin: 0 }}>Phát hành báo giá</p>
-    <p className="bill-muted">Hệ thống tính lại giá, giảm giá và giữ cố định các số liệu khi phát hành. Các kỳ dịch vụ không được chồng nhau; thuế và điều khoản do bạn nhập.</p>
+    <p className="bill-muted">Bạn nhập thuế, điều khoản và ngày bắt đầu. Thời gian sử dụng các gói của cùng công trình không được trùng nhau. Giá và mức giảm được chốt khi phát hành báo giá.</p>
     {policies.error !== undefined && <Alert tone="warning" title="Chưa đọc được chính sách hạn mức" action={<Button size="sm" variant="secondary" className="mt-3" type="button" onClick={policies.reload}>Thử lại</Button>}>{billingErrorText(policies.error)}</Alert>}
 
     {isTopUp ? <fieldset className="ops-fieldset"><legend>Nạp thêm hạn mức AI</legend>
@@ -199,11 +199,11 @@ function IssueForm({ accessToken, quotation, etag, onIssued, onStale }: { access
       const form = line(item.id);
       const upgrade = item.purchaseAction === "Upgrade";
       return <fieldset key={item.id} className="ops-fieldset" data-testid="issue-line"><legend>{item.buildingName || "Công trình"} · {actionLabel[item.purchaseAction] ?? "Khác"}</legend>
-        <p className="bill-muted">{item.packageName} · {item.durationMonths} tháng{upgrade && item.upgradePreviousLearnerLimit != null ? ` · hiện ${formatNumber(item.upgradePreviousLearnerLimit)} học viên` : ""}</p>
+        <p className="bill-muted">{item.packageName}{!upgrade && ` · ${item.durationMonths} tháng`}{upgrade && item.upgradePreviousLearnerLimit != null ? ` · giới hạn hiện tại ${formatNumber(item.upgradePreviousLearnerLimit)} học viên` : ""}</p>
         <div className="ops-form-grid">
-          <Field label={upgrade ? "Hiệu lực từ" : "Bắt đầu dịch vụ"} required={item.purchaseAction !== "Renewal"} error={errors[`${item.id}:startsAt`]} hint={upgrade ? "Trong tương lai, không trước hạn thanh toán, trước khi kỳ kết thúc." : item.purchaseAction === "Renewal" ? "Để trống nếu nối tiếp kỳ đang cam kết; kỳ đã hết cần ngày bắt đầu mới." : "Theo giờ địa phương."}>{(p) => <Input {...p} type="datetime-local" value={form.startsAt} onChange={(event) => setLine(item.id, { startsAt: event.target.value })} />}</Field>
+          <Field label={upgrade ? "Hiệu lực từ" : "Bắt đầu dịch vụ"} required={item.purchaseAction !== "Renewal"} error={errors[`${item.id}:startsAt`]} hint={upgrade ? "Chọn thời điểm sau hạn thanh toán và trước khi dịch vụ hiện tại hết hạn." : item.purchaseAction === "Renewal" ? "Để trống nếu gia hạn ngay sau khi gói hiện tại hết hạn. Nếu gói đã hết hạn, chọn ngày bắt đầu mới." : "Theo giờ địa phương."}>{(p) => <Input {...p} type="datetime-local" value={form.startsAt} onChange={(event) => setLine(item.id, { startsAt: event.target.value })} />}</Field>
           {upgrade && <>
-            <Field label="Học viên sau nâng cấp" required error={errors[`${item.id}:learnerLimit`]}>{(p) => <Input {...p} inputMode="numeric" value={form.learnerLimit} onChange={(event) => setLine(item.id, { learnerLimit: event.target.value })} />}</Field>
+            <Field label="Số học viên tối đa sau nâng cấp" hint="Nhập tổng số học viên được phép tham gia, bao gồm cả những người đã bắt đầu học. Ngày hết hạn giữ nguyên." required error={errors[`${item.id}:learnerLimit`]}>{(p) => <Input {...p} inputMode="numeric" value={form.learnerLimit} onChange={(event) => setLine(item.id, { learnerLimit: event.target.value })} />}</Field>
             <Field label="Phí nâng cấp một lần (VND)" required error={errors[`${item.id}:oneTimePrice`]} hint="Bạn tự ấn định; không chia từ giá tháng và không áp dụng giảm giá.">{(p) => <Input {...p} inputMode="numeric" value={form.oneTimePrice} onChange={(event) => setLine(item.id, { oneTimePrice: event.target.value })} />}</Field>
             <Field label="Hạn mức AI cấp thêm" error={errors[`${item.id}:additionalQuotaUnits`]} hint="Tùy chọn; để trống nếu không kèm.">{(p) => <Input {...p} inputMode="numeric" value={form.additionalQuotaUnits} onChange={(event) => setLine(item.id, { additionalQuotaUnits: event.target.value })} />}</Field>
             <Field label="Chính sách cho hạn mức thêm" error={errors[`${item.id}:aiPolicyVersionId`]}>{(p) => policyPick(p, "Chính sách cho hạn mức thêm", form.aiPolicyVersionId, (value) => setLine(item.id, { aiPolicyVersionId: value }))}</Field>
@@ -291,7 +291,7 @@ export function QuotationsSection({ accessToken }: { accessToken: string }) {
       rowTone={(item) => (item.status === "Cancelled" || item.status === "Expired" ? "muted" : undefined)}
       rowMenu={(item) => [
         { label: "Xem chi tiết", icon: Eye, onSelect: () => open(item.id) },
-        ...(item.status === "Draft" ? [{ label: "Phát hành báo giá", icon: Send, onSelect: () => open(item.id), hint: "Nhập thuế, điều khoản và kỳ dịch vụ", separator: true }] : []),
+        ...(item.status === "Draft" ? [{ label: "Phát hành báo giá", icon: Send, onSelect: () => open(item.id), hint: "Nhập thuế, điều khoản và thời hạn dịch vụ", separator: true }] : []),
       ]}
       error={list.error !== undefined ? <Alert tone="danger" title="Không tải được báo giá" action={<Button size="sm" variant="secondary" className="mt-3" onClick={list.reload}>Thử lại</Button>}>{billingErrorText(list.error)}</Alert> : undefined}
       toolbar={<>

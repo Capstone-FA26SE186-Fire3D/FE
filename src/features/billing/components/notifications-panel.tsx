@@ -74,10 +74,10 @@ export function NotificationsPanel({ accessToken, onChanged, onRenew }: { access
         <div style={{ minWidth: 0 }}>
           <strong className="bill-wrap">{item.title}</strong>
           <p className="bill-muted bill-wrap" style={{ margin: "4px 0 0" }}>{item.body}</p>
-          <p className="bill-dim" style={{ margin: "6px 0 0" }}>{item.buildingName ?? "Công trình"}{expiry ? <> · kỳ kết thúc {formatDate(expiry)}{item.stillRelevant && days !== null && days >= 0 ? ` (còn ${days} ngày)` : ""}</> : null} · gửi {formatDateTime(item.createdAt)}</p>
+          <p className="bill-dim" style={{ margin: "6px 0 0" }}>{item.buildingName ?? "Công trình"}{expiry ? <> · hết hạn ngày {formatDate(expiry)}{item.stillRelevant && days !== null && days >= 0 ? ` (còn ${days} ngày)` : ""}</> : null} · gửi {formatDateTime(item.createdAt)}</p>
         </div>
         <div className="ops-actions">
-          {expiry && !item.stillRelevant && <StatusBadge tone="neutral">Đã gia hạn hoặc hết kỳ</StatusBadge>}
+          {expiry && !item.stillRelevant && <StatusBadge tone="neutral">Đã gia hạn hoặc hết hạn</StatusBadge>}
           {item.readAt ? <StatusBadge tone="neutral">Đã đọc</StatusBadge> : <StatusBadge tone="ember">Chưa đọc</StatusBadge>}
           {resultHref && <Button asChild size="sm" variant="secondary"><Link href={resultHref} data-testid="notification-open">{item.fireInfrastructureId ? "Mở Hạ tầng PCCC" : "Mở kịch bản"}</Link></Button>}
           {expiry && item.stillRelevant && onRenew && <Button size="sm" variant="secondary" onClick={() => onRenew(item.buildingId)} aria-label={`Gia hạn ${item.buildingName ?? "công trình"}`}>Gia hạn</Button>}
@@ -94,12 +94,12 @@ export function NotificationsPanel({ accessToken, onChanged, onRenew }: { access
 
   return <div className="ops-stack" data-testid="notifications">
     <div className="bill-row">
-      <p className="bill-muted">Nhắc gia hạn trước {EXPIRY_REMINDER_DAYS} ngày khi kỳ dịch vụ sắp hết; không còn nhắc cho kỳ đã gia hạn. Kết quả thẩm định hiện ở mục riêng bên dưới.</p>
+      <p className="bill-muted">Hệ thống nhắc trước {EXPIRY_REMINDER_DAYS} ngày khi gói sắp hết hạn và dừng nhắc khi đã gia hạn. Kết quả thẩm định hiện ở mục riêng bên dưới.</p>
       <label className="bill-check"><input type="checkbox" checked={unreadOnly} onChange={(event) => setParams({ unread: event.target.checked ? "1" : null })} /><span>Chỉ chưa đọc</span></label>
     </div>
     {list.error !== undefined && <Alert tone="danger" title="Không tải được thông báo" action={<Button size="sm" variant="secondary" className="mt-3" onClick={list.reload}>Thử lại</Button>}>{billingErrorText(list.error)}</Alert>}
     {list.loading && !list.data && <SkeletonRows rows={3} label="Đang tải thông báo…" />}
-    {list.data && items.length === 0 && <EmptyState icon={Bell} title={unreadOnly ? "Không có thông báo chưa đọc" : "Chưa có thông báo"} description="Nhắc gia hạn dịch vụ xuất hiện khi một công trình còn dưới 5 ngày dịch vụ mà chưa có kỳ gia hạn. Kết quả thẩm định hạ tầng PCCC và tình huống hiện ở mục riêng “Kết quả thẩm định”." />}
+    {list.data && items.length === 0 && <EmptyState icon={Bell} title={unreadOnly ? "Không có thông báo chưa đọc" : "Chưa có thông báo"} description="Nhắc gia hạn dịch vụ xuất hiện khi một công trình còn tối đa 5 ngày sử dụng dịch vụ và chưa gia hạn. Kết quả thẩm định hạ tầng PCCC và tình huống hiện ở mục riêng “Kết quả thẩm định”." />}
     {renderGroup("notifications-reminders", "Nhắc gia hạn dịch vụ", reminders)}
     {renderGroup("notifications-reviews", "Kết quả thẩm định", reviewResults)}
     {(list.data?.totalCount ?? 0) > PAGE_SIZE && <Pagination page={page} pageSize={PAGE_SIZE} totalCount={list.data?.totalCount ?? 0} onPageChange={setPage} disabled={list.loading} />}
