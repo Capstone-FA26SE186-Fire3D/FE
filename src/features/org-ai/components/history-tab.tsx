@@ -37,18 +37,17 @@ function Kpis({ accessToken }: { accessToken: string }) {
   const limits = useAsyncData(`org-ai:kpi:limits:${settled}`, (signal) => orgAiApi.limits(accessToken, signal));
   const reconcile = useAsyncData(`org-ai:kpi:reconcile:${settled}`, (signal) => orgAiApi.listRequests(accessToken, { status: "NeedsReconcile", page: 1, pageSize: 1 }, signal));
   const { inUse } = splitUnits(quota.data?.units ?? [], limits.data?.items);
-  // One unit (the usual case) is the big number; several are stacked smaller, each named by the operations spending it.
-  const many = inUse.length > 1;
+  const ready = quota.data && limits.data;
+  const balance = inUse[0]?.balance;
   return <div className={styles.kpis} data-testid="ai-kpis">
     <div className="ops-kpi">
       <span className="ops-kpi-label">Hạn mức còn lại</span>
-      {quota.data && many
-        ? <ul className={styles.kpiUnits} data-testid="ai-kpi-quota">{inUse.map(({ balance, operations }) => <li key={balance.quotaUnit}>
-            <span className={styles.kpiUnitValue}>{formatQuota(balance.available, balance.quotaUnit)}</span>
-            <span className={styles.kpiUnitOps}>{operations.map(operationLabel).join(", ")}</span>
-          </li>)}</ul>
-        : <div className="ops-kpi-row"><span className="ops-kpi-value" data-testid="ai-kpi-quota">{quota.data ? (inUse.length ? formatQuota(inUse[0].balance.available, inUse[0].balance.quotaUnit) : "0") : quota.error !== undefined ? "—" : "…"}</span></div>}
-      <span className="ops-kpi-hint">Gộp từ gói công trình và các lần nạp thêm đã thanh toán · <Link href={BILLING_AI_HREF}>Nạp thêm</Link></span>
+      <div className="ops-kpi-row"><span className="ops-kpi-value" data-testid="ai-kpi-quota">{ready
+        ? balance ? formatQuota(balance.available, balance.quotaUnit) : "—"
+        : quota.error !== undefined || limits.error !== undefined ? "—" : "…"}</span></div>
+      <span className="ops-kpi-hint">{ready && !balance ? "Chưa bật chính sách token" : balance
+        ? <>Gộp từ gói công trình và các lần nạp thêm đã thanh toán · <Link href={BILLING_AI_HREF}>Nạp thêm</Link></>
+        : quota.error !== undefined || limits.error !== undefined ? "Chưa đọc được hạn mức token" : "Đang kiểm tra hạn mức token"}</span>
     </div>
     <div className="ops-kpi">
       <span className="ops-kpi-label">Cần đối soát</span>

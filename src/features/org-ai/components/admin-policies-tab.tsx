@@ -95,7 +95,7 @@ function PolicyModal({ open, accessToken, onCreated, onClose }: { open: boolean;
           setReserveBeforeSuggestion(null);
         }} placeholder="Chọn thao tác…" groupLabel="Thao tác" options={ADMIN_AI_OPERATIONS.map((value) => ({ value, label: operationLabel(value) }))} />}
       </Field>
-      <Field label="Đơn vị hạn mức" hint="Tính theo tổng số token đầu vào và đầu ra. Hạn mức cũ theo lượt vẫn giữ nguyên." error={fieldIssue(error, "$.quotaUnit")}>
+      <Field label="Đơn vị hạn mức" hint="Tính theo tổng số token đầu vào và đầu ra. Lịch sử cũ giữ nguyên đơn vị để đối soát." error={fieldIssue(error, "$.quotaUnit")}>
         {(props) => <Input {...props} value="Token" readOnly />}
       </Field>
       {form.operation === "TraineeAnswer" && <div className={styles.item}>

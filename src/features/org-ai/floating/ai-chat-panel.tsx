@@ -49,7 +49,7 @@ function QuotaOut({ limit, operation }: { limit: AiOperationLimit | null; operat
       <div>
         <strong>{noPolicy ? "Chưa có chính sách AI cho thao tác này" : limit.availableUnits <= 0 ? "Hạn mức AI đã hết" : "Hạn mức AI không đủ cho một yêu cầu"}</strong>
         <p>{noPolicy
-          ? `Quản trị FET3D chưa bật chính sách AI cho ${operationLabel(operation).toLowerCase()} nên yêu cầu chưa được gửi và không có hạn mức nào bị giữ.`
+          ? `Quản trị FET3D chưa bật chính sách token cho ${operationLabel(operation).toLowerCase()} nên yêu cầu chưa được gửi và không có hạn mức nào bị giữ.`
           : `Mỗi yêu cầu tạm trừ ${limit.estimatedReserve != null ? formatQuota(limit.estimatedReserve, unit) : "một phần hạn mức"}, tổ chức còn ${formatQuota(limit.availableUnits, unit)}. Hết hạn mức thì yêu cầu tính phí mới bị chặn; không có nợ trả sau. Nạp thêm hạn mức để tiếp tục.`}</p>
       </div>
     </div>
@@ -148,7 +148,9 @@ export function AiChatPanel({ context, variant, onClose, onToggleExpand, onApply
   const spentUnit = limit?.policyActive && limit.quotaUnit ? limit.quotaUnit.trim().toLowerCase() : null;
   const spent = spentUnit ? units.find((unit) => unit.quotaUnit.trim().toLowerCase() === spentUnit) : undefined;
   const { inUse } = splitUnits(units, limits.data?.items);
-  const quotaLine = blocked !== undefined && blocked?.policyActive
+  const quotaLine = blocked !== undefined && !blocked?.policyActive
+    ? { text: "Chưa bật chính sách token", tone: "danger" as const }
+    : blocked?.policyActive
     ? { text: blocked.availableUnits <= 0 ? "Hạn mức đã hết" : "Hạn mức không đủ cho một yêu cầu", tone: "danger" as const }
     : quota.data
       ? { text: spent ? `Còn ${formatQuota(spent.available, spent.quotaUnit)}` : inUse.length ? inUse.map(({ balance }) => `Còn ${formatQuota(balance.available, balance.quotaUnit)}`).join(" · ") : "Chưa có hạn mức AI", tone: "dim" as const }

@@ -1,5 +1,6 @@
 "use client";
 
+import { tokenUsage } from "../token-quota";
 import { CreditCard, FileText, Plus, RefreshCw, ShieldAlert } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
@@ -56,14 +57,13 @@ function QuotaSummary({ accessToken, refreshKey, onTopUp, onOpen }: { accessToke
     </div>
     {balance.error !== undefined && <p className="bill-dim" role="alert" style={{ margin: 0 }}>{billingErrorText(balance.error)}</p>}
     {balance.loading && !balance.data && <SkeletonRows rows={2} label="Đang tải số dư hạn mức…" />}
-    {balance.data && units.length === 0 && <p className="bill-dim" style={{ margin: 0 }}>Tổ chức chưa có hạn mức AI còn hiệu lực.</p>}
+    {balance.data && units.length === 0 && <p className="bill-dim" style={{ margin: 0 }}>Chưa có hạn mức token. Chỉ token được dùng cho yêu cầu AI mới.</p>}
     {units.map((unit) => {
-      const used = unit.reserved + unit.consumed;
-      const percent = unit.granted > 0 ? Math.min(100, Math.round((used / unit.granted) * 100)) : 100;
+      const { used, percent } = tokenUsage(unit);
       return <div key={unit.quotaUnit} className="bill-quota-unit">
         <div className="bill-row"><span className="bill-muted">Đã dùng ({quotaUnitLabel(unit.quotaUnit)})</span><strong className="bill-quota-figure">{formatNumber(used)} / {formatNumber(unit.granted)}</strong></div>
-        <div className="bill-meter" role="img" aria-label={`Đã dùng hoặc đang tạm trừ ${used} trên ${unit.granted} ${quotaUnitLabel(unit.quotaUnit)}`}><span style={{ width: `${percent}%` }} /></div>
-        <span className="bill-dim">Còn dùng được {formatNumber(unit.available)} {quotaUnitLabel(unit.quotaUnit)}</span>
+        <div className="bill-meter" role="img" aria-label={`Đã dùng ${used} trên ${unit.granted} ${quotaUnitLabel(unit.quotaUnit)}`}><span style={{ width: `${percent}%` }} /></div>
+        <span className="bill-dim">Đang tạm giữ {formatNumber(unit.reserved)} · Số dư {formatNumber(unit.available)} {quotaUnitLabel(unit.quotaUnit)}</span>
       </div>;
     })}
   </section>;
