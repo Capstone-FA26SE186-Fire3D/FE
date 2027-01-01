@@ -4,6 +4,7 @@ import { useMemo, useRef } from "react";
 
 import { useAsyncData } from "@/api/use-async-data";
 import { usePolling } from "@/api/use-polling";
+import { processingMilestones } from "@/features/processing/milestones";
 import { isJobSucceeded, isJobTerminal, qaVerdict } from "@/features/scenarios/version-readiness";
 import type { JobQa, ProcessingJobDetail, ProcessingJobSummary, VersionIssuePage } from "@/features/scenarios/version-types";
 import { scenarioVersionsApi } from "@/features/scenarios/versions-api";
@@ -28,6 +29,13 @@ export type PlaytestPackageState =
   | { kind: "succeeded"; job: ProcessingJobSummary; qa: "passed" | "failed" | "none" | "checking"; blockers: number; pin?: { artifactId: string; validationRunId: string } };
 
 export type PlaytestPackageWatch = { state: PlaytestPackageState; reload: () => void };
+
+export function playtestProgress(state: PlaytestPackageState) {
+  if (state.kind === "building") return processingMilestones("android", state.job.status);
+  if (state.kind !== "succeeded") return null;
+  const check = state.qa === "none" ? "unavailable" : state.qa === "checking" ? "pending" : state.qa;
+  return processingMilestones("android", state.job.status, check);
+}
 
 type Snapshot = { detail: ProcessingJobDetail; qa?: JobQa; issues?: VersionIssuePage; attempts: number };
 

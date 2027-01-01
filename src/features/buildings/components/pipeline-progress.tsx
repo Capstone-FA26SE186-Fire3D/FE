@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Panel } from "@/components/ui/panel";
+import { MilestoneBar } from "@/features/processing/milestone-bar";
 import type { PipelineAction, PipelineProgressModel, StepState } from "../pipeline";
 
 const STATE_TEXT: Record<StepState, string> = { todo: "Chờ", active: "Đang chạy", done: "Xong", error: "Lỗi", skipped: "Bỏ qua" };
@@ -30,6 +31,7 @@ export function PipelineProgress({ model, versionLabel, onAction, busy, actionEr
 }) {
   const { steps, next } = model;
   return <Panel title="Tiến trình IFC" description={`Từ tải lên đến sẵn sàng soạn kịch bản · ${versionLabel}`} bodyClassName="ops-stack" data-testid="pipeline-progress">
+    <MilestoneBar name="Dựng và kiểm tra mô hình 3D" progress={model.milestones} />
     <ol className="ops-pipeline" aria-label="Tiến trình xử lý IFC" style={{ ["--steps" as string]: steps.length }}>
       {steps.map((step, index) => <li key={step.id} data-step={step.id} data-state={step.state} aria-current={step.state === "active" || step.state === "error" ? "step" : undefined}>
         <span className="ops-stepper-dot" aria-hidden="true">{step.state === "done" ? <CircleCheck size={16} /> : step.state === "error" ? <X size={14} /> : step.state === "skipped" ? <Minus size={14} /> : index + 1}</span>
