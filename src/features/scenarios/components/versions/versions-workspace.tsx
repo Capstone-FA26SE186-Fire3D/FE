@@ -22,7 +22,7 @@ import { buildingsApi } from "@/features/buildings/api";
 import { buildingJourneyTag } from "@/features/buildings/building-journey";
 import { useAuthSession } from "@/features/auth/auth-session";
 import { rememberRecentScenario } from "@/features/command-palette/recent-buildings";
-import { usePlaytestPackage } from "@/features/playtest/use-playtest-package";
+import { playtestProgress, usePlaytestPackage } from "@/features/playtest/use-playtest-package";
 
 import "./versions.css";
 import type { JourneyInput } from "../../journey";
@@ -141,7 +141,7 @@ function Workbench({ accessToken, header, buildingId, scenario, versionCount, ed
   const published = server.releaseView.items.find(item =>
     item.buildingId === buildingId && item.scenarioId === version.scenarioId && item.scenarioVersionId &&
     item.versionNumber && item.status?.toLowerCase() === "published");
-  const androidStatus = jobs.jobs[0]?.status ?? readiness?.packageJob?.status;
+  const androidStatus = "job" in packageState ? packageState.job.status : jobs.jobs[0]?.status ?? readiness?.packageJob?.status;
   const androidKnown = (!jobs.jobsLoading || jobs.jobs.length > 0) && packageState.kind !== "loading";
   const android: AndroidStep | undefined = androidReady ? { text: `Gói Android của v${version.versionNumber} đã kiểm tra đạt`, action: "Mở QR Android", tab: "playtest" }
     : androidStatus ? { text: `v${version.versionNumber} · ${technical.label}`, action: isJobSucceeded(androidStatus) ? "Xem kết quả kiểm tra" : isJobTerminal(androidStatus) ? "Xem lượt dựng lỗi" : "Xem tiến trình", tab: isJobSucceeded(androidStatus) ? "readiness" : "build" }
@@ -161,7 +161,7 @@ function Workbench({ accessToken, header, buildingId, scenario, versionCount, ed
           {MAIN_TABS.filter(([id]) => id !== "preview" || canPlaytest).map(([id, label]) => <TabsTrigger key={id} value={id}>{label}</TabsTrigger>)}
         </TabsList>
         {canPlaytest && <TabsContent value="preview">
-          <PlayPanel accessToken={accessToken} version={version} android={android} onTab={onTab} />
+          <PlayPanel accessToken={accessToken} version={version} android={android} progress={playtestProgress(packageState)} onTab={onTab} />
         </TabsContent>}
         <TabsContent value="content">
           <div className="ver-overview">
