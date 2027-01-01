@@ -9,7 +9,7 @@ const notification = (overrides: Record<string, unknown> = {}) => ({ id: "n-1", 
 test.describe("organization AI quota (mock)", () => {
   test("balance tiles line up from the top and a 100.000.000 balance stays inside its tile", async ({ page }, testInfo) => {
     const mock = newMock();
-    mock.quota.units = [balance({ quotaUnit: "requests", granted: 100000000, reserved: 0, consumed: 0, expired: 0, available: 100000000, scheduled: 0 })];
+    mock.quota.units = [balance({ quotaUnit: "tokens", granted: 100000000, reserved: 0, consumed: 0, expired: 0, available: 100000000, scheduled: 0 })];
     await signIn(page, owner);
     await mockBilling(page, mock);
     for (const width of [1440, 1100, 390]) {
@@ -41,10 +41,11 @@ test.describe("organization AI quota (mock)", () => {
     await mockBilling(page, mock);
     await page.goto("/workspace/billing?tab=ai");
     const units = page.getByTestId("quota-unit");
-    await expect(units).toHaveCount(2);
+    await expect(units).toHaveCount(1);
     // Units are never combined: 650 tokens and 15 requests, not 665.
     await expect(units.filter({ hasText: "Đơn vị: tokens" }).getByTestId("quota-available")).toHaveText("650");
-    await expect(units.filter({ hasText: "Đơn vị: lượt hỏi" }).getByTestId("quota-available")).toHaveText("15");
+    await expect(units).not.toContainText("lượt hỏi");
+    await expect(units.getByRole("img")).toHaveAccessibleName("Đã dùng 300 trên 1000 tokens");
     await expect(page.getByText("665")).toHaveCount(0);
     await expect(units.first()).toContainText("120");
     await expect(units.first()).toContainText("Không cộng dồn sang kỳ sau");

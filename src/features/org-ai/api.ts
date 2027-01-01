@@ -1,5 +1,6 @@
 import { apiClient } from "@/api/client";
 
+import { tokenLimits, traineeTokenQuota } from "./quota-units";
 import type {
   AdminAiRequestFilters,
   AiLimits,
@@ -35,7 +36,7 @@ export const orgAiApi = {
   },
   /** Per operation: policy, estimated reserve, balance and `canSubmit`. Read before every submit; nothing is reserved here. */
   limits(accessToken: string, signal?: AbortSignal) {
-    return apiClient.request<AiLimits>("/api/ai/organization/limits", { headers: auth(accessToken), signal });
+    return apiClient.request<AiLimits>("/api/ai/organization/limits", { headers: auth(accessToken), signal }).then(tokenLimits);
   },
   /** 202 + the queued request. The same Idempotency-Key replays the SAME request (never a second reservation). */
   submitAnswer(accessToken: string, input: AnswerInput, idempotencyKey: string, signal?: AbortSignal) {
@@ -56,7 +57,7 @@ export const orgAiApi = {
 /** Trainee AI (`docs/organization-ai.md` #77): own requests only, a personal daily allowance, Common/Learn sources. */
 export const traineeAiApi = {
   quota(accessToken: string, signal?: AbortSignal) {
-    return apiClient.request<TraineeAiQuota>("/api/ai/trainee/quota", { headers: auth(accessToken), signal });
+    return apiClient.request<TraineeAiQuota>("/api/ai/trainee/quota", { headers: auth(accessToken), signal }).then(traineeTokenQuota);
   },
   /** 202 + the request; the same Idempotency-Key replays it without a second reservation. */
   submit(accessToken: string, input: TraineeAnswerInput, idempotencyKey: string, signal?: AbortSignal) {

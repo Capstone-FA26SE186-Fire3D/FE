@@ -1,6 +1,7 @@
 import { apiClient } from "@/api/client";
 import type { PageResponse } from "@/api/types/common";
 
+import { tokenBalances } from "./token-quota";
 import { billingEtag } from "./format";
 import {
   toPageResponse,
@@ -228,7 +229,8 @@ export const billingApi = {
   /** Prepaid pooled AI quota. PlatformAdmin passes `organizationId`; an OrganizationUser reads its own tenant. */
   getAiQuota(accessToken: string, organizationId?: string, signal?: AbortSignal) {
     const path = organizationId ? `/api/admin/organizations/${organizationId}/ai-quota` : "/api/organizations/me/ai-quota";
-    return apiClient.request<AiQuotaBalance>(path, { headers: headers(accessToken), signal });
+    return apiClient.request<AiQuotaBalance>(path, { headers: headers(accessToken), signal })
+      .then((balance) => ({ ...balance, units: tokenBalances(balance.units) }));
   },
   async listAiGrants(accessToken: string, organizationId: string | undefined, page: number, pageSize: number, signal?: AbortSignal): Promise<PageResponse<AiQuotaGrant>> {
     const path = organizationId ? `/api/admin/organizations/${organizationId}/ai-quota/grants` : "/api/organizations/me/ai-quota/grants";

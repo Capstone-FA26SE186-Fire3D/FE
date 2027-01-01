@@ -1,5 +1,6 @@
 "use client";
 
+import { tokenUsage } from "../token-quota";
 import { Gauge, Plus, RefreshCw, Sparkles } from "lucide-react";
 import { useState } from "react";
 import { useAsyncData } from "@/api/use-async-data";
@@ -30,10 +31,9 @@ function Kpi({ label, value, hint, testId }: { label: string; value: number; hin
 }
 
 function UnitBalance({ unit }: { unit: AiQuotaUnitBalance }) {
-  const used = unit.reserved + unit.consumed;
-  const percent = unit.granted > 0 ? Math.min(100, Math.round((used / unit.granted) * 100)) : 100;
+  const { used, percent } = tokenUsage(unit);
   return <section className="org-card ops-stack" data-testid="quota-unit" data-unit={unit.quotaUnit} data-available={unit.available} aria-label={`Hạn mức ${quotaUnitLabel(unit.quotaUnit)}`}>
-    <div className="bill-row"><span className="ops-field-label"><Gauge size={14} aria-hidden="true" style={{ verticalAlign: "-2px", marginRight: 6 }} />Đơn vị: {quotaUnitLabel(unit.quotaUnit)}</span><span className="bill-dim">Đơn vị không quy đổi lẫn nhau</span></div>
+    <div className="bill-row"><span className="ops-field-label"><Gauge size={14} aria-hidden="true" style={{ verticalAlign: "-2px", marginRight: 6 }} />Đơn vị: {quotaUnitLabel(unit.quotaUnit)}</span><span className="bill-dim">Tạm giữ được tính riêng với số đã dùng</span></div>
     <div className="bill-kpis bill-kpis-6">
       <Kpi label="Còn dùng được" value={unit.available} hint="= đã cấp − đang tạm trừ − đã dùng" testId="quota-available" />
       <Kpi label="Đã cấp (còn hiệu lực)" value={unit.granted} />
@@ -42,7 +42,7 @@ function UnitBalance({ unit }: { unit: AiQuotaUnitBalance }) {
       <Kpi label="Đã hết hạn chưa dùng" value={unit.expired} hint="Không cộng dồn sang kỳ sau" />
       <Kpi label="Sắp có hiệu lực" value={unit.scheduled} />
     </div>
-    <div className="bill-meter" role="img" aria-label={`Đã dùng hoặc đang tạm trừ ${used} trên ${unit.granted} ${quotaUnitLabel(unit.quotaUnit)}`}><span style={{ width: `${percent}%` }} /></div>
+    <div className="bill-meter" role="img" aria-label={`Đã dùng ${used} trên ${unit.granted} ${quotaUnitLabel(unit.quotaUnit)}`}><span style={{ width: `${percent}%` }} /></div>
   </section>;
 }
 
@@ -112,7 +112,7 @@ export function AiQuotaView({ accessToken, organizationId, onTopUp, onOpenQuotat
     {blocked && <div data-testid="quota-exhausted"><Alert tone="warning" title={units.length === 0 ? "Chưa có hạn mức AI" : "Hạn mức AI đã hết"}
       action={onTopUp ? <Button size="sm" variant="secondary" className="mt-3" onClick={onTopUp}>Nạp thêm hạn mức AI</Button> : undefined}>
       {units.length === 0
-        ? "Tổ chức chưa được cấp hạn mức AI. Chưa gửi được yêu cầu AI tính phí cho tới khi có hạn mức từ gói công trình hoặc lần nạp thêm đã thanh toán."
+        ? "Tổ chức chưa được cấp token. Chưa gửi được yêu cầu AI tính phí cho tới khi có hạn mức từ gói công trình hoặc lần nạp thêm đã thanh toán."
         : `Đơn vị ${exhausted.map((unit) => quotaUnitLabel(unit.quotaUnit)).join(", ")} đã hết hạn mức. Chưa gửi được yêu cầu AI tính phí mới; hệ thống không tính vượt mức và không ghi nợ.`}
       {onTopUp ? " Nạp thêm, thanh toán xong và chờ kích hoạt rồi mới dùng tiếp." : ""}
     </Alert></div>}
