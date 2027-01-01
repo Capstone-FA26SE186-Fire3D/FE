@@ -171,7 +171,7 @@ export function QuotationCreateModal({ open, onOpenChange, accessToken, mode, on
       </div>}
 
       {mode === "topup" ? <fieldset className="ops-fieldset"><legend>Hạn mức AI trả trước</legend>
-        <Field label="Số lượng muốn mua" hint="Có thể để trống. Đơn vị do chính sách hạn mức quy định; quản trị FET3D chốt số lượng, giá, khoảng hiệu lực, thuế và điều khoản khi phát hành." error={topUpInvalid ? "Nhập số nguyên dương hoặc để trống." : undefined}>{(p) => <Input {...p} inputMode="numeric" value={topUpUnits} onChange={(event) => { setTopUpUnits(event.target.value); setError(null); }} />}</Field>
+        <Field label="Số lượng muốn mua" hint="Nhập số token hoặc để trống. Quản trị FET3D chốt số lượng, giá, khoảng hiệu lực, thuế và điều khoản khi phát hành." error={topUpInvalid ? "Nhập số nguyên dương hoặc để trống." : undefined}>{(p) => <Input {...p} inputMode="numeric" value={topUpUnits} onChange={(event) => { setTopUpUnits(event.target.value); setError(null); }} />}</Field>
         <p className="bill-muted">Nạp thêm chỉ cấp hạn mức AI cho tổ chức, không gia hạn hay nâng cấp công trình. Chưa phát sinh thanh toán cho tới khi bạn chấp nhận báo giá đã phát hành.</p>
       </fieldset> : <>
         <fieldset className="ops-fieldset"><legend>1. Công trình</legend>

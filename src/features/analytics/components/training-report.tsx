@@ -13,7 +13,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { isVietnamese } from "@/api/error-text";
 import { routes } from "@/configs/routes";
 import { fmt, formatRate, formatSeconds } from "../format";
-import { quotaUnitLabel } from "@/features/billing/format";
+import { isTokenUnit } from "@/features/billing/token-quota";
 import { fillPeriods, periodTick, periodTitle } from "../periods";
 import { OUTCOMES, type AiUsage, type GroupBy, type TrainingReport } from "../types";
 import { GROUP_LABELS } from "./filters";
@@ -60,14 +60,15 @@ const modeSeries: Series[] = [{ key: "plays", label: "Lượt chơi", color: ser
 const outcomeColor = { Passed: seriesColor.passed, NotPassed: seriesColor.notPassed, Incomplete: seriesColor.incomplete, NotAssessed: seriesColor.notAssessed } as const;
 
 function AiUsageCard({ usage }: { usage: AiUsage }) {
-  const settled = usage.settledUnits;
+  const settled = usage.settledUnits.filter((item) => isTokenUnit(item.quotaUnit));
+  const held = usage.openReservations.filter((item) => isTokenUnit(item.quotaUnit));
   const statuses = Object.entries(usage.requests).filter(([status]) => !LEGACY_AI_STATUSES.has(status));
-  const quota = (items: AiUsage["settledUnits"]) => (items.length ? items.map((item) => `${fmt(item.units)} ${quotaUnitLabel(item.quotaUnit)}`).join(" · ") : "0");
-  return <Panel title="Sử dụng AI" description="Hạn mức AI đã dùng và chốt trong kỳ; phần đang tạm trừ và cần đối soát là số hiện tại, tính riêng." data-testid="card-ai-usage">
+  const quota = (items: AiUsage["settledUnits"]) => items.length ? items.map((item) => `${fmt(item.units)} token`).join(" · ") : "0 token";
+  return <Panel title="Sử dụng AI" description="Chỉ thống kê số token đã chốt trong kỳ và đang tạm giữ. Số yêu cầu cần đối soát bao gồm cả lịch sử cũ." data-testid="card-ai-usage">
     <div className={styles.miniRow}>
-      <MiniStat label="Đã chốt (trong kỳ)" value={quota(settled)} hint={settled.length ? undefined : "Chưa dùng hạn mức nào trong kỳ"} />
-      <MiniStat label="Đang đặt trước (hiện tại)" value={quota(usage.openReservations)} />
-      <MiniStat label="Cần đối soát (hiện tại)" value={fmt(usage.needsReconcile.requests)} hint={`${fmt(usage.needsReconcile.reservedUnits)} đơn vị đang tạm trừ`} />
+      <MiniStat label="Đã chốt (trong kỳ)" value={quota(settled)} hint={settled.length ? undefined : "Chưa dùng token trong kỳ"} />
+      <MiniStat label="Đang đặt trước (hiện tại)" value={quota(held)} />
+      <MiniStat label="Cần đối soát (hiện tại)" value={fmt(usage.needsReconcile.requests)} hint="Yêu cầu chưa chốt mức sử dụng" />
     </div>
     {statuses.length > 0 && <ul className={styles.statusList} aria-label="Yêu cầu AI theo trạng thái (tạo trong kỳ)">
       {statuses.map(([status, count]) => <li key={status}><span>{aiStatusLabels[status] ?? status}</span><strong>{fmt(count)}</strong></li>)}

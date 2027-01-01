@@ -1,6 +1,19 @@
 import { expect, test } from "@playwright/test";
 import { callsTo, checkoutFixture, grant, ids, iso, mockBilling, newMock, owner, paymentFixture, queue, signIn } from "./billing-mock";
 
+  test("legacy grants retain their source but cannot advertise balances or active status", async ({ page }) => {
+    const mock = newMock();
+    mock.quota.grants = ["requests", "credit", "tokens"].map((quotaUnit, i) =>
+      grant({ id: "g-" + i, quotaUnit, quotaUnits: i < 2 ? 100000000 : 100000, available: i < 2 ? 100000000 : 100000 }));
+    await signIn(page, owner);
+    await mockBilling(page, mock);
+    await page.goto("/workspace/billing?tab=ai");
+    const history = page.getByTestId("quota-grants");
+    await expect(history).toContainText("100.000 token");
+    await expect(history).not.toContainText(/lượt hỏi|credit|100\.000\.000|requests/i);
+    await expect(history.getByText("Lưu trữ", { exact: true })).toHaveCount(2);
+  });
+
 // Route-mock evidence only (not the real BE).
 
 const balance = (overrides: Record<string, unknown> = {}) => ({ quotaUnit: "tokens", granted: 1000, reserved: 50, consumed: 300, expired: 120, available: 650, scheduled: 400, ...overrides });
@@ -42,10 +55,10 @@ test.describe("organization AI quota (mock)", () => {
     await page.goto("/workspace/billing?tab=ai");
     const units = page.getByTestId("quota-unit");
     await expect(units).toHaveCount(1);
-    // Units are never combined: 650 tokens and 15 requests, not 665.
-    await expect(units.filter({ hasText: "Đơn vị: tokens" }).getByTestId("quota-available")).toHaveText("650");
+    // Units are never combined: 650 token and 15 requests, not 665.
+    await expect(units.filter({ hasText: "Hạn mức token" }).getByTestId("quota-available")).toHaveText("650");
     await expect(units).not.toContainText("lượt hỏi");
-    await expect(units.getByRole("img")).toHaveAccessibleName("Đã dùng 300 trên 1000 tokens");
+    await expect(units.getByRole("img")).toHaveAccessibleName("Đã dùng 300 trên 1000 token");
     await expect(page.getByText("665")).toHaveCount(0);
     await expect(units.first()).toContainText("120");
     await expect(units.first()).toContainText("Không cộng dồn sang kỳ sau");
@@ -74,7 +87,7 @@ test.describe("organization AI quota (mock)", () => {
     await page.goto("/workspace/billing?tab=ai");
     const blocked = page.getByTestId("quota-exhausted");
     await expect(blocked).toContainText("Hạn mức AI đã hết");
-    await expect(blocked).toContainText("tokens");
+    await expect(blocked).toContainText("token");
     await expect(blocked).toContainText("không tính vượt mức và không ghi nợ");
     await expect(page.getByTestId("quota-available")).toHaveText("0");
     await blocked.getByRole("button", { name: "Nạp thêm hạn mức AI" }).click();
@@ -89,7 +102,7 @@ test.describe("organization AI quota (mock)", () => {
     await page.goto("/workspace/billing?tab=ai");
     await expect(page.getByTestId("quota-exhausted")).toContainText("Chưa có hạn mức AI");
     await expect(page.getByText("Chưa có lần cấp hạn mức nào")).toBeVisible();
-    await expect(page.getByText("Chưa có lượt dùng AI")).toBeVisible();
+    await expect(page.getByText("Chưa có yêu cầu AI tính phí")).toBeVisible();
   });
 
   test("prepaid top-up end to end: draft -> Admin issues -> accept (If-Match) -> pay -> grant appears; nothing is granted before provisioning succeeds", async ({ page }) => {
@@ -114,7 +127,7 @@ test.describe("organization AI quota (mock)", () => {
     const quote = mock.quotations[id];
     Object.assign(quote, { status: "Issued", taxAmount: 0, terms: "Điều khoản top-up", totalAmount: 200000, subtotalAmount: 200000, pricingStatus: "Final", issuedAt: iso(0), validUntil: iso(3), revision: quote.revision + 1, topUp: { ...(quote.topUp as object), policyVersionId: ids.policy, quotaUnit: "tokens", quotaUnits: 500, amount: 200000, startsAt: iso(1), endsAt: iso(200) } });
     await page.getByRole("button", { name: "Tải lại trạng thái" }).click();
-    await expect(page.getByTestId("topup-snapshot")).toContainText("500 tokens");
+    await expect(page.getByTestId("topup-snapshot")).toContainText("500 token");
     await page.getByLabel(/Tôi đã đọc điều khoản/).check();
     await page.getByRole("button", { name: "Chấp nhận báo giá" }).click();
     await expect(page.getByText("Đã chấp nhận · sẵn sàng thanh toán")).toBeVisible();

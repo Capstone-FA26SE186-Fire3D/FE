@@ -57,7 +57,7 @@ test.describe("AI bubble: visibility and panel", () => {
     expect(box?.height).toBeCloseTo(600, 0);
     expect(box!.x + box!.width).toBeLessThanOrEqual(1440 - 24); // anchored to the right edge (a scrollbar may take a few px)
     expect(box!.y + box!.height).toBeLessThanOrEqual(900 - 80); // above the launcher
-    await expect(page.getByTestId("ai-chat-quota")).toHaveText("Còn 900 tokens");
+    await expect(page.getByTestId("ai-chat-quota")).toHaveText("Còn 900 token");
     await expect(page.getByTestId("ai-chat-history")).toHaveAttribute("href", "/workspace/ai?tab=history");
     await panel(page).locator("textarea").fill("Giữ câu hỏi đang soạn");
     await page.keyboard.press("Escape");
@@ -297,10 +297,10 @@ test.describe("AI bubble: asking", () => {
     await input(page).fill(text);
     await expect(send(page)).toBeDisabled();
     await input(page).press("Enter");
-    await expect(page.getByTestId("ai-mode-choice")).toContainText(fromDraft ? "50 tokens" : "500 tokens");
+    await expect(page.getByTestId("ai-mode-choice")).toContainText(fromDraft ? "50 token" : "500 token");
     await page.getByTestId("ai-switch").click();
     await expect(input(page)).toHaveValue(text);
-    await expect(page.getByTestId("ai-reserve")).toContainText(fromDraft ? "50 tokens" : "500 tokens");
+    await expect(page.getByTestId("ai-reserve")).toContainText(fromDraft ? "50 token" : "500 token");
     const posts = () => mock.calls.filter((call) => call.method === "POST" && call.path.startsWith("/api/ai/organization/"));
     expect(posts()).toHaveLength(0);
     await send(page).click();
@@ -340,7 +340,7 @@ test.describe("AI bubble: asking", () => {
     const answer = page.getByTestId("ai-chat-answer");
     await expect(answer).toContainText("chiều rộng thông thủy", { timeout: 15_000 });
     await expect(page.getByTestId("ai-chat-status")).toHaveText("Hoàn tất");
-    await expect(answer.getByTestId("ai-chat-usage")).toHaveText("Đã tính 42 tokens · Trả lại 8 tokens");
+    await expect(answer.getByTestId("ai-chat-usage")).toHaveText("Đã tính 42 token · Trả lại 8 token");
     const chip = page.getByTestId("ai-chat-citation");
     await expect(chip).toHaveCount(1);
     await expect(chip).toContainText("[1] QCVN 06:2022/BXD");
@@ -387,7 +387,7 @@ test.describe("AI bubble: asking", () => {
     const mock = newAiMock({ limits: [{ operation: "Answer", policyActive: true, quotaUnit: "tokens", estimatedReserve: 50, maxInputChars: 10, maxSources: 20, availableUnits: 900, canSubmit: true }] });
     await open(page, mock, "/workspace/ai");
     await launcher(page).click();
-    await expect(page.getByTestId("ai-reserve")).toHaveText("Hỏi đáp · Tạm giữ khi gửi 50 tokens");
+    await expect(page.getByTestId("ai-reserve")).toHaveText("Hỏi đáp · Tạm giữ khi gửi 50 token");
     await input(page).fill("Câu hỏi dài hơn mười ký tự");
     await expect(page.getByTestId("ai-char-count")).toHaveAttribute("data-over", "true");
     await expect(send(page)).toBeDisabled();
@@ -412,7 +412,7 @@ test.describe("AI bubble: asking", () => {
     await input(page).fill("Câu hỏi thứ hai");
     await send(page).click();
     await expect(page.getByTestId("ai-chat-answer").nth(1)).toContainText("Dịch vụ AI từ chối yêu cầu");
-    await expect(page.getByTestId("ai-chat-usage").nth(1)).toHaveText("Không trừ hạn mức · Trả lại 50 tokens");
+    await expect(page.getByTestId("ai-chat-usage").nth(1)).toHaveText("Không trừ hạn mức · Trả lại 50 token");
     await expect(page.getByTestId("ai-chat-user")).toHaveCount(2);
   });
 
@@ -466,7 +466,7 @@ test.describe("AI bubble: quota out", () => {
     await expect(page.getByTestId("ai-chat-quota")).toHaveText("Hạn mức đã hết");
     const blocked = page.getByTestId("ai-quota-blocked");
     await expect(blocked).toContainText("Hạn mức AI đã hết");
-    await expect(blocked).toContainText("50 tokens");
+    await expect(blocked).toContainText("50 token");
     await expect(blocked.getByRole("link", { name: "Nạp thêm hạn mức" })).toHaveAttribute("href", "/workspace/billing?tab=ai");
     await expect(input(page)).toHaveCount(0);
     expect(calls(mock, "POST", "/api/ai/organization/answer")).toHaveLength(0);
@@ -476,7 +476,7 @@ test.describe("AI bubble: quota out", () => {
     const mock = newAiMock({ quota: { units: [{ quotaUnit: "tokens", granted: 1000, reserved: 0, consumed: 970, expired: 0, available: 30, scheduled: 0 }] } });
     await open(page, mock, "/workspace/ai");
     await launcher(page).click();
-    await expect(page.getByTestId("ai-quota-blocked")).toContainText("còn 30 tokens");
+    await expect(page.getByTestId("ai-quota-blocked")).toContainText("còn 30 token");
     await expect(page.getByTestId("ai-chat-quota")).toHaveText("Hạn mức không đủ cho một yêu cầu");
     mock.limits = [{ operation: "Answer", policyActive: false, quotaUnit: null, estimatedReserve: null, maxInputChars: null, maxSources: null, availableUnits: 900, canSubmit: false }];
     await page.reload();

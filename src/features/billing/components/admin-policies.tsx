@@ -56,7 +56,7 @@ export function PoliciesSection({ accessToken }: { accessToken: string }) {
     lock.current = true; setSaving(true); setFormError("");
     try {
       const created = await billingApi.createQuotaPolicy(accessToken, { quotaUnit: "tokens", effectiveFrom: fromIso as string, effectiveUntil: untilIso });
-      toast.notify({ tone: "success", title: "Đã tạo phiên bản chính sách", description: `Đơn vị ${quotaUnitLabel(created.quotaUnit)}. Phiên bản không thể sửa; muốn thay đổi hãy tạo phiên bản mới.` });
+      toast.notify({ tone: "success", title: "Đã tạo phiên bản chính sách", description: `Hạn mức ${quotaUnitLabel(created.quotaUnit)}. Phiên bản không thể sửa; muốn thay đổi hãy tạo phiên bản mới.` });
       setOpen(false);
       list.reload();
     } catch (cause) {
@@ -70,7 +70,7 @@ export function PoliciesSection({ accessToken }: { accessToken: string }) {
 
   const columns: DataColumn<QuotaPolicy>[] = [
     { key: "version", header: "Phiên bản", primary: true, render: (item) => <CellTitle title={`Áp dụng từ ${formatDateTime(item.effectiveFrom)}`} /> },
-    { key: "unit", header: "Đơn vị", width: 140, render: (item) => <CellTitle title={quotaUnitLabel(item.quotaUnit)} sub={quotaUnitLabel(item.quotaUnit) !== item.quotaUnit ? `mã nhập: ${item.quotaUnit}` : undefined} /> },
+    { key: "unit", header: "Hạn mức AI", width: 140, render: (item) => <CellTitle title={quotaUnitLabel(item.quotaUnit)} /> },
     { key: "period", header: "Hiệu lực", width: 240, render: (item) => <CellTitle title={formatDateTime(item.effectiveFrom)} sub={`đến ${item.effectiveUntil ? formatDateTime(item.effectiveUntil) : "không giới hạn"}`} /> },
     { key: "audience", header: "Đối tượng", width: 220, hideBelow: 900, render: (item) => <CellTitle title={`${AUDIENCE[item.audience] ?? "Khác"} · ${POLICY_KIND[item.policyKind] ?? "Khác"}`} sub={ROLLOVER[item.rollover] ?? "Khác"} /> },
   ];
@@ -90,14 +90,14 @@ export function PoliciesSection({ accessToken }: { accessToken: string }) {
         <Button variant="quiet" onClick={list.reload} disabled={list.loading} aria-label="Tải lại danh sách"><RefreshCw size={16} aria-hidden="true" />Tải lại</Button>
         <Button onClick={openCreate}><Plus size={16} aria-hidden="true" />Tạo phiên bản</Button>
       </>}
-      empty={<EmptyState icon={Gauge} title="Chưa có chính sách hạn mức" description="Tạo phiên bản đầu tiên (đơn vị và khoảng hiệu lực) trước khi cấu hình gói có hạn mức AI hoặc phát hành báo giá nạp thêm." />}
+      empty={<EmptyState icon={Gauge} title="Chưa có chính sách hạn mức" description="Tạo phiên bản đầu tiên cho token trước khi cấu hình gói có hạn mức AI hoặc phát hành báo giá nạp thêm." />}
       pagination={total > PAGE_SIZE ? { page, pageSize: PAGE_SIZE, totalCount: total, onPageChange: setPage } : undefined}
     />
 
-    <Modal open={open} onOpenChange={(next) => { if (!next && !saving) setOpen(false); }} title="Tạo phiên bản chính sách" description="Phiên bản mới dùng token. Các phiên bản cũ giữ nguyên đơn vị và thời hạn. Không thể sửa hay xóa sau khi tạo."
+    <Modal open={open} onOpenChange={(next) => { if (!next && !saving) setOpen(false); }} title="Tạo phiên bản chính sách" description="Phiên bản mới dùng token. Các phiên bản cũ được giữ để đối soát. Không thể sửa hay xóa sau khi tạo."
       footer={<><Button type="button" variant="quiet" onClick={() => setOpen(false)} disabled={saving}>Hủy</Button><Button type="submit" form={formId} disabled={saving}>{saving ? "Đang tạo…" : "Tạo phiên bản"}</Button></>}>
       <form id={formId} onSubmit={submit} noValidate className="ops-stack">
-        <Field label="Đơn vị hạn mức" error={errors.quotaUnit} hint="Gói dịch vụ và khoản nạp thêm dùng phiên bản này sẽ cấp token cho tổ chức.">
+        <Field label="Cách tính hạn mức" error={errors.quotaUnit} hint="Gói dịch vụ và khoản nạp thêm dùng phiên bản này sẽ cấp token cho tổ chức.">
           {(p) => <Input {...p} value="Token" readOnly />}
         </Field>
         <div className="ops-form-grid">

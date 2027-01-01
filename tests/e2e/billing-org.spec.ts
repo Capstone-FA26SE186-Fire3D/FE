@@ -40,7 +40,7 @@ test.describe("organization billing workspace (mock)", () => {
     await expect(row).toContainText("5.400.000");
     // Capacity, quota and the fixed period come from the line snapshot (not from the package list).
     await expect(row).toContainText("60 học viên/kỳ");
-    await expect(row).toContainText("Hạn mức AI 1.000 tokens");
+    await expect(row).toContainText("Hạn mức AI 1.000 token");
     await expect(row).toContainText("Kỳ ");
     // Header must not depend on removed fields.
     expect(Object.keys(mock.quotations[ids.quote])).not.toContain("buildingId");

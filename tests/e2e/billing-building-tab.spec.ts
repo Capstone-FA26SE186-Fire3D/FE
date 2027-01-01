@@ -21,7 +21,7 @@ test.describe("building services tab (mock)", () => {
     // Catalog snapshot: 6/12 month groups with price, learner capacity and quota straight from the package list.
     await expect(page.getByRole("group", { name: "Gói 6 tháng" })).toContainText("30 học viên mỗi kỳ");
     await expect(page.getByRole("group", { name: "Gói 12 tháng" })).toContainText("60 học viên mỗi kỳ");
-    await expect(page.getByRole("group", { name: "Gói 12 tháng" })).toContainText("Hạn mức AI trả trước: 1.000 đơn vị");
+    await expect(page.getByRole("group", { name: "Gói 12 tháng" })).toContainText("Chưa xác nhận hạn mức token");
     const submit = page.getByRole("button", { name: /^Tạo báo giá \(1\)$/ });
     await expect(submit).toBeDisabled();
     await pick(page, ids.pkg).check({ force: true });
