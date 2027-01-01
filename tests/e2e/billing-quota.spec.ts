@@ -61,11 +61,11 @@ test.describe("organization AI quota (mock)", () => {
     await expect(units.getByRole("img")).toHaveAccessibleName("Đã dùng 300 trên 1000 token");
     await expect(page.getByText("665")).toHaveCount(0);
     await expect(units.first()).toContainText("120");
-    await expect(units.first()).toContainText("Không cộng dồn sang kỳ sau");
+    await expect(units.first()).toContainText("Token hết hạn không được cộng dồn");
     const grants = page.getByTestId("quota-grants").locator("tbody tr");
     await expect(grants.nth(0)).toContainText("Gói công trình");
     await expect(grants.nth(1)).toContainText("Nạp thêm trả trước");
-    await expect(grants.nth(1)).toContainText("Chưa đến kỳ");
+    await expect(grants.nth(1)).toContainText("Chưa bắt đầu");
     await expect(grants.nth(2)).toContainText("Nâng cấp");
     await expect(grants.nth(2)).toContainText("Đã hết hạn");
     const usage = page.getByTestId("quota-usage").locator("tbody tr");
@@ -187,7 +187,7 @@ test.describe("expiry reminders (mock)", () => {
     await expect(items).toHaveCount(2);
     await expect(items.nth(0)).toContainText("Công trình 1");
     await expect(items.nth(0)).toContainText("5 ngày");
-    await expect(items.nth(1)).toContainText("Đã gia hạn hoặc hết kỳ");
+    await expect(items.nth(1)).toContainText("Đã gia hạn hoặc hết hạn");
     await items.nth(0).getByRole("button", { name: /Đánh dấu đã đọc/ }).click();
     await expect(items.nth(0)).toHaveAttribute("data-read", "true");
     expect(callsTo(mock, "PATCH", "/api/organizations/me/notifications/n-1/read")).toHaveLength(1);

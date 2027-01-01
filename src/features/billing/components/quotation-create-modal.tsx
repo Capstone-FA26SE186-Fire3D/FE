@@ -28,10 +28,10 @@ const NONE: string[] = [];
 type AddressState = "checking" | "ok" | "missing" | "error";
 type UpgradeState = { state: "loading" | "ok" | "none" | "error"; entitlementId?: string; effectiveLimit?: number | null };
 
-const titles: Record<CreateMode, string> = { service: "Mua mới hoặc gia hạn", upgrade: "Nâng cấp số học viên", topup: "Nạp thêm hạn mức AI" };
+const titles: Record<CreateMode, string> = { service: "Mua mới hoặc gia hạn", upgrade: "Tăng giới hạn học viên", topup: "Nạp thêm hạn mức AI" };
 const descriptions: Record<CreateMode, string> = {
-  service: "Chọn công trình và gói 6 hoặc 12 tháng. Giá, giảm giá và kỳ dịch vụ do hệ thống tính ở báo giá; gia hạn mở kỳ mới.",
-  upgrade: "Tăng số học viên của kỳ đang hiệu lực. Kỳ và các suất đã dùng được giữ; phí nâng cấp một lần do quản trị FET3D ấn định ở báo giá.",
+  service: "Chọn công trình và gói 6 hoặc 12 tháng. Đơn giá tính theo tháng, còn giới hạn học viên áp dụng cho toàn bộ thời hạn gói.",
+  upgrade: "Nâng cấp để tăng số học viên tối đa. Ngày hết hạn và số học viên đã tính vẫn giữ nguyên. FET3D sẽ báo phí nâng cấp một lần.",
   topup: "Hạn mức AI trả trước dùng chung cho tổ chức. Hết hạn mức thì phải nạp thêm trước khi dùng tiếp; không tính vượt mức, không nợ.",
 };
 
@@ -176,7 +176,7 @@ export function QuotationCreateModal({ open, onOpenChange, accessToken, mode, on
       </fieldset> : <>
         <fieldset className="ops-fieldset"><legend>1. Công trình</legend>
           {buildings.loading && !buildings.data && <SkeletonRows rows={3} label="Đang tải công trình…" />}
-          {mode === "service" && entitlements.error !== undefined && <Alert tone="danger" title="Không tải được dịch vụ" action={<Button size="sm" variant="secondary" onClick={entitlements.reload}>Thử lại</Button>}>Chưa xác định được kỳ dịch vụ. Hãy tải lại trước khi tạo báo giá.</Alert>}
+          {mode === "service" && entitlements.error !== undefined && <Alert tone="danger" title="Không tải được dịch vụ" action={<Button size="sm" variant="secondary" onClick={entitlements.reload}>Thử lại</Button>}>Chưa xác định được thời hạn dịch vụ. Hãy tải lại trước khi tạo báo giá.</Alert>}
           {buildings.error !== undefined && <Alert tone="danger" title="Không tải được công trình" action={<Button size="sm" variant="secondary" className="mt-3" onClick={buildings.reload}>Thử lại</Button>}>{billingErrorText(buildings.error)}</Alert>}
           {buildings.data && buildingItems.length === 0 && <EmptyState icon={FileText} title="Chưa có công trình" description="Tạo công trình (tên và địa chỉ) trước khi mua dịch vụ." />}
           {buildingItems.length > 0 && <div className="bill-picker" role="group" aria-label="Chọn công trình">
@@ -191,10 +191,10 @@ export function QuotationCreateModal({ open, onOpenChange, accessToken, mode, on
                   {checked && state === "checking" && <small className="bill-dim" style={{ display: "block" }}>Đang kiểm tra địa chỉ…</small>}
                   {checked && state === "missing" && <small style={{ display: "block", color: "var(--warning)" }}>Thiếu tên hoặc địa chỉ. Bổ sung trong thông tin công trình trước khi mua.</small>}
                   {checked && state === "error" && <small style={{ display: "block", color: "var(--danger)" }}>Không kiểm tra được địa chỉ. Bỏ chọn rồi chọn lại.</small>}
-                  {checked && mode === "upgrade" && up?.state === "loading" && <small className="bill-dim" style={{ display: "block" }}>Đang đọc kỳ dịch vụ hiện tại…</small>}
+                  {checked && mode === "upgrade" && up?.state === "loading" && <small className="bill-dim" style={{ display: "block" }}>Đang kiểm tra thời hạn dịch vụ…</small>}
                   {checked && mode === "upgrade" && up?.state === "ok" && <small className="bill-dim" style={{ display: "block" }}>Mức hiện tại: {up.effectiveLimit == null ? "không giới hạn" : `${formatNumber(up.effectiveLimit)} học viên`}</small>}
-                  {checked && mode === "upgrade" && up?.state === "none" && <small style={{ display: "block", color: "var(--warning)" }}>Không có kỳ đang hiệu lực để nâng cấp. Hãy mua hoặc gia hạn trước.</small>}
-                  {checked && mode === "upgrade" && up?.state === "error" && <small style={{ display: "block", color: "var(--danger)" }}>Không đọc được kỳ dịch vụ. Bỏ chọn rồi chọn lại.</small>}
+                  {checked && mode === "upgrade" && up?.state === "none" && <small style={{ display: "block", color: "var(--warning)" }}>Chưa có dịch vụ còn hiệu lực để nâng cấp. Hãy mua hoặc gia hạn trước.</small>}
+                  {checked && mode === "upgrade" && up?.state === "error" && <small style={{ display: "block", color: "var(--danger)" }}>Không đọc được thời hạn dịch vụ. Bỏ chọn rồi chọn lại.</small>}
                 </span>
               </label>;
             })}
@@ -205,9 +205,9 @@ export function QuotationCreateModal({ open, onOpenChange, accessToken, mode, on
           {packages.error !== undefined && <Alert tone="danger" title="Không tải được gói" action={<Button size="sm" variant="secondary" className="mt-3" onClick={packages.reload}>Thử lại</Button>}>{billingErrorText(packages.error)}</Alert>}
           {packages.loading && !packages.data && <SkeletonRows rows={2} label="Đang tải gói…" />}
           {packages.data && sellable.length === 0 && <EmptyState icon={FileText} title="Chưa có gói đang bán" description="Quản trị FET3D cần tạo và bật gói 6/12 tháng (đủ số học viên và hạn mức AI) trong khu Thương mại. Tổ chức không tự cấu hình giá hay hạn mức." />}
-          {sellable.length > 0 && <PackagePicker packages={sellable} value={packageId} onChange={(id) => { setPackageId(id); setError(null); }} legend={mode === "upgrade" ? "Gói đích" : "Gói dịch vụ"}
+          {sellable.length > 0 && <PackagePicker upgrade={mode === "upgrade"} packages={sellable} value={packageId} onChange={(id) => { setPackageId(id); setError(null); }} legend={mode === "upgrade" ? "Gói đích" : "Gói dịch vụ"}
             isOptionDisabled={mode === "upgrade" ? (item) => (item.learnerLimit != null && highestCurrent > 0 && item.learnerLimit <= highestCurrent ? `Không cao hơn mức hiện tại (${formatNumber(highestCurrent)} học viên).` : null) : undefined} />}
-          {mode === "service" && historyReady && <p className="bill-muted">Công trình đã có lịch sử thanh toán sẽ được báo giá là gia hạn kỳ mới; chưa có thì là mua mới. Hệ thống kiểm lại khi tạo.</p>}
+          {mode === "service" && historyReady && <p className="bill-muted">Khi gia hạn, hệ thống tính lại số học viên từ đầu kể từ ngày gói gia hạn có hiệu lực.</p>}
         </fieldset>
       </>}
       {error && <Alert tone="danger" title="Chưa tạo được báo giá">{error.message}{error.details.length > 0 && <>{" "}{error.details.join(" ")}</>}</Alert>}

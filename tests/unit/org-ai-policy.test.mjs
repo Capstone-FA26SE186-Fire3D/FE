@@ -48,9 +48,9 @@ test('old or unknown quotas never expose raw codes, amounts or invented tokens',
 test('package cards use the catalog amount only when its token policy is confirmed', () => {
   assert.equal(packageQuotaLabel(100000000, undefined), 'Chưa xác nhận hạn mức token');
   assert.equal(packageQuotaLabel(0, 'tokens'), 'Không kèm token');
-  assert.equal(packageQuotaLabel(100000, 'tokens'), '100.000 token cho cả kỳ');
-  assert.equal(packageQuotaLabel(250000, ' TOKENS '), '250.000 token cho cả kỳ');
-  assert.equal(packageQuotaLabel(500, 'tokens'), '500 token cho cả kỳ');
+  assert.equal(packageQuotaLabel(100000, 'tokens'), '100.000 token cho toàn bộ thời hạn gói');
+  assert.equal(packageQuotaLabel(250000, ' TOKENS '), '250.000 token cho toàn bộ thời hạn gói');
+  assert.equal(packageQuotaLabel(500, 'tokens'), '500 token cho toàn bộ thời hạn gói');
 });
 
 test('a positive remaining balance can still be too small for a trainee question', () => {
