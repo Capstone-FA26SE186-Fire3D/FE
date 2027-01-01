@@ -7,7 +7,8 @@ import { normalizePage } from '../../src/api/pagination.ts';
 import { billingErrorText } from '../../src/features/billing/errors.ts';
 import { outcomeIsUnknown } from '../../src/features/playtest/errors.ts';
 import { describeFailure } from '../../src/features/training-history/errors.ts';
-import { splitUnits } from '../../src/features/org-ai/quota-units.ts';
+import { tokenBalances, tokenUsage } from '../../src/features/billing/token-quota.ts';
+import { splitUnits, tokenLimits, traineeTokenQuota } from '../../src/features/org-ai/quota-units.ts';
 
 test('API and billing failures keep conflict, rate-limit and network meanings separate', () => {
   const conflict = new ApiError('English conflict', 412);
@@ -38,17 +39,41 @@ test('playtest retains retry identity only when execution outcome is uncertain',
   assert.equal(describeFailure(new ApiError('busy', 429, {}, 9), 'list').retryable, true);
 });
 
-test('AI quota shows active policy units with no grant as zero and keeps old grants separate', () => {
-  const units = [{ quotaUnit: 'Tokens', available: 9 }, { quotaUnit: 'OldUnit', available: 12 }];
+test('only token balances count, even if the server advertises a retired policy', () => {
+  const units = [{ quotaUnit: 'Tokens', available: 9 }, { quotaUnit: 'credit', available: 12 }, { quotaUnit: 'requests', available: 30 }];
   const limits = [
     { operation: 'Answer', quotaUnit: ' tokens ', policyActive: true },
-    { operation: 'Draft', quotaUnit: 'Requests', policyActive: true },
-    { operation: 'Inactive', quotaUnit: 'OldUnit', policyActive: false },
+    { operation: 'ScenarioDraft', quotaUnit: 'Requests', policyActive: true },
   ];
-  const result = splitUnits(units, limits);
-  assert.deepEqual(result.inUse.map(entry => [entry.balance.quotaUnit, entry.operations]),
-    [['Tokens', ['Answer']], ['Requests', ['Draft']]]);
-  assert.equal(result.inUse[1].balance.available, 0);
-  assert.deepEqual(result.unused, [units[1]]);
-  assert.equal(splitUnits(units, undefined).inUse.length, 2);
+  assert.deepEqual(tokenBalances(units), [units[0]]);
+  assert.deepEqual(splitUnits(units, limits), { inUse: [{ balance: units[0], operations: ['Answer'] }], unused: [] });
+  assert.equal(splitUnits(units.slice(1), limits).inUse[0].balance.available, 0);
+  assert.deepEqual(splitUnits(units, undefined), { inUse: [], unused: [units[0]] });
+  assert.deepEqual(splitUnits(units, limits.slice(1)).inUse, []);
+});
+
+test('legacy, missing and unknown policies cannot submit or reserve in either audience', () => {
+  for (const quotaUnit of ['requests', 'credit', 'luot-hoi', null, undefined, 'tokenized']) {
+    const policy = { quotaUnit, policyActive: true, canSubmit: true, availableUnits: 30, estimatedReserve: 1, remainingUnits: 50 };
+    const org = tokenLimits({ items: [policy] }).items[0];
+    const trainee = traineeTokenQuota(policy);
+    for (const result of [org, trainee]) {
+      assert.equal(result.canSubmit, false);
+      assert.equal(result.policyActive, false);
+      assert.equal(result.estimatedReserve, null);
+    }
+    assert.equal(org.availableUnits, 0);
+    assert.equal(trainee.remainingUnits, 0);
+    assert.equal(policy.canSubmit, true);
+  }
+  const current = { quotaUnit: 'tokens', policyActive: true, canSubmit: false, availableUnits: 0, estimatedReserve: 8000 };
+  assert.deepEqual(tokenLimits({ items: [current] }).items, [current]);
+  assert.equal(traineeTokenQuota(current), current);
+});
+
+test('the usage meter excludes outstanding holds and a full release leaves it unchanged', () => {
+  const before = { granted: 100000, consumed: 23000, reserved: 7000 };
+  assert.deepEqual(tokenUsage(before), { used: 23000, percent: 23 });
+  assert.deepEqual(tokenUsage({ ...before, reserved: 0 }), tokenUsage(before));
+  assert.deepEqual(tokenUsage({ ...before, consumed: 25000, reserved: 0 }), { used: 25000, percent: 25 });
 });

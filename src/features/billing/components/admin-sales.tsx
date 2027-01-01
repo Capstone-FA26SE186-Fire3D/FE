@@ -1,5 +1,6 @@
 "use client";
 
+import { isTokenUnit } from "../token-quota";
 import { Eye, FileText, RefreshCw, Send } from "lucide-react";
 import { useMemo, useRef, useState, type FormEvent } from "react";
 import { ApiError } from "@/api";
@@ -61,7 +62,7 @@ function IssueForm({ accessToken, quotation, etag, onIssued, onStale }: { access
   const lock = useRef(false);
   const isTopUp = quotation.purpose === "AIQuotaTopUp";
   const policies = useAsyncData("commerce:policies:issue", (signal) => billingApi.listQuotaPolicies(accessToken, 1, 100, signal));
-  const policyOptions = (policies.data?.items ?? []).map((policy) => ({ value: policy.id, label: policyLabel(policy) }));
+  const policyOptions = (policies.data?.items ?? []).filter((policy) => isTokenUnit(policy.quotaUnit)).map((policy) => ({ value: policy.id, label: policyLabel(policy) }));
 
   const [tax, setTax] = useState("0");
   const [terms, setTerms] = useState("");
@@ -125,7 +126,7 @@ function IssueForm({ accessToken, quotation, etag, onIssued, onStale }: { access
     if (isTopUp) {
       const startsAt = localInputToIso(topUp.startsAt);
       const endsAt = localInputToIso(topUp.endsAt);
-      if (!topUp.policyVersionId) found.topUpPolicy = "Chọn phiên bản chính sách hạn mức.";
+      if (!isTokenUnit(topUpUnit)) found.topUpPolicy = "Chọn chính sách token.";
       if (!isWhole(topUp.quotaUnits) || Number(topUp.quotaUnits) < 1) found.topUpUnits = "Số lượng hạn mức là số nguyên lớn hơn 0.";
       if (!isWhole(topUp.amount) || Number(topUp.amount) < 1) found.topUpAmount = "Số tiền là số nguyên VND lớn hơn 0.";
       if (!startsAt) found.topUpStart = "Chọn thời điểm bắt đầu hiệu lực hạn mức.";
@@ -145,7 +146,7 @@ function IssueForm({ accessToken, quotation, etag, onIssued, onStale }: { access
           if (!isWhole(form.learnerLimit) || Number(form.learnerLimit) < 1) found[`${item.id}:learnerLimit`] = "Nhập số học viên mới (lớn hơn mức hiện tại).";
           if (!isWhole(form.oneTimePrice) || Number(form.oneTimePrice) < 1) found[`${item.id}:oneTimePrice`] = "Nhập phí nâng cấp một lần (VND, lớn hơn 0).";
           if (form.additionalQuotaUnits.trim() && !isWhole(form.additionalQuotaUnits)) found[`${item.id}:additionalQuotaUnits`] = "Hạn mức AI thêm là số nguyên không âm hoặc để trống.";
-          if (form.additionalQuotaUnits.trim() && Number(form.additionalQuotaUnits) > 0 && !form.aiPolicyVersionId) found[`${item.id}:aiPolicyVersionId`] = "Hạn mức AI thêm cần chọn phiên bản chính sách.";
+          if (form.additionalQuotaUnits.trim() && Number(form.additionalQuotaUnits) > 0 && !isTokenUnit(policyUnit(form.aiPolicyVersionId))) found[`${item.id}:aiPolicyVersionId`] = "Hạn mức AI thêm cần chọn phiên bản chính sách.";
           entry.startsAt = startsAt;
           entry.learnerLimit = Number(form.learnerLimit);
           entry.oneTimePrice = Number(form.oneTimePrice);
@@ -184,7 +185,7 @@ function IssueForm({ accessToken, quotation, etag, onIssued, onStale }: { access
     {isTopUp ? <fieldset className="ops-fieldset"><legend>Nạp thêm hạn mức AI</legend>
       <p className="bill-muted">Tổ chức yêu cầu {quotation.topUp?.requestedQuotaUnits != null ? formatNumber(quotation.topUp.requestedQuotaUnits) : "không nêu số lượng"}. Nạp thêm không đổi dịch vụ công trình; chính sách phải phủ trọn khoảng hiệu lực.</p>
       <div className="ops-form-grid">
-        <Field label="Chính sách hạn mức" required error={errors.topUpPolicy} hint="Đổi sang đơn vị khác sẽ xóa số lượng và số tiền đang nhập.">{(p) => policyPick(p, "Chính sách hạn mức", topUp.policyVersionId, changeTopUpPolicy)}</Field>
+        <Field label="Chính sách hạn mức" required error={errors.topUpPolicy} hint="Chỉ áp dụng chính sách token.">{(p) => policyPick(p, "Chính sách hạn mức", topUp.policyVersionId, changeTopUpPolicy)}</Field>
         <Field label="Số lượng hạn mức cấp" required error={errors.topUpUnits}>{(p) => <Input {...p} inputMode="numeric" value={topUp.quotaUnits} onChange={(event) => setTopUp({ ...topUp, quotaUnits: event.target.value })} />}</Field>
         <Field label="Số tiền (VND)" required error={errors.topUpAmount}>{(p) => <Input {...p} inputMode="numeric" value={topUp.amount} onChange={(event) => setTopUp({ ...topUp, amount: event.target.value })} />}</Field>
         <Field label="Hiệu lực từ" required error={errors.topUpStart} hint={`Sau hạn chấp nhận ít nhất ${START_MARGIN_MINUTES} phút.`}>{(p) => <Input {...p} type="datetime-local" value={topUp.startsAt} onChange={(event) => setTopUp({ ...topUp, startsAt: event.target.value })} />}</Field>

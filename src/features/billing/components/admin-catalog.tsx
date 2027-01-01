@@ -1,5 +1,6 @@
 "use client";
 
+import { isTokenUnit } from "../token-quota";
 import { Pencil, Plus, RefreshCw, Tags } from "lucide-react";
 import { useId, useState, type FormEvent } from "react";
 import { ApiError } from "@/api";
@@ -61,7 +62,7 @@ export function PackagesSection({ accessToken }: { accessToken: string }) {
   const [saving, setSaving] = useState(false);
   const [opening, setOpening] = useState<string | null>(null);
 
-  const policyItems = policies.data?.items ?? [];
+  const policyItems = (policies.data?.items ?? []).filter((item) => isTokenUnit(item.quotaUnit));
   const policyById = (id: string | null | undefined) => policyItems.find((item) => item.id === id);
   const suggestedTokens = includedTokens(form.durationMonths);
   const packageUnit = policyById(form.aiPolicyVersionId)?.quotaUnit;
@@ -73,7 +74,6 @@ export function PackagesSection({ accessToken }: { accessToken: string }) {
   };
   const policyOptions = [
     ...policyItems.map((policy) => ({ value: policy.id, label: policyLabel(policy) })),
-    ...(form.aiPolicyVersionId && !policyById(form.aiPolicyVersionId) ? [{ value: form.aiPolicyVersionId, label: "Chính sách không còn trong danh sách" }] : []),
   ];
 
   const openCreate = () => { setForm(emptyPackage); setErrors({}); setFormError(""); setConflict(false); setEditing({ item: null, etag: null }); };
@@ -97,7 +97,7 @@ export function PackagesSection({ accessToken }: { accessToken: string }) {
     if (form.durationMonths !== "6" && form.durationMonths !== "12") found.durationMonths = "Gói chỉ có thời hạn 6 hoặc 12 tháng.";
     if (!/^\d+$/.test(form.learnerLimit.trim()) || Number(form.learnerLimit) < 1) found.learnerLimit = "Số học viên mỗi kỳ là số nguyên lớn hơn 0.";
     if (!/^\d+$/.test(form.aiQuotaUnits.trim())) found.aiQuotaUnits = "Hạn mức AI là số nguyên không âm (nhập 0 nếu gói không kèm hạn mức AI).";
-    else if (Number(form.aiQuotaUnits) > 0 && !form.aiPolicyVersionId) found.aiPolicyVersionId = "Gói có hạn mức AI phải chọn phiên bản chính sách hạn mức.";
+    else if (Number(form.aiQuotaUnits) > 0 && !isTokenUnit(packageUnit)) found.aiPolicyVersionId = "Chọn chính sách token và nhập lại số lượng cho gói.";
     if (form.description.length > 10000) found.description = "Mô tả tối đa 10.000 ký tự.";
     return found;
   };
@@ -186,7 +186,7 @@ export function PackagesSection({ accessToken }: { accessToken: string }) {
           <Field label="Đơn giá/tháng (VND)" required error={errors.unitPrice}>{(p) => <Input {...p} inputMode="numeric" value={form.unitPrice} onChange={(event) => setForm({ ...form, unitPrice: event.target.value })} />}</Field>
           <Field label="Thời hạn (tháng)" required error={errors.durationMonths} hint="6 hoặc 12.">{(p) => <Combobox {...p} aria-label="Thời hạn (tháng)" value={form.durationMonths} onChange={(value) => setForm({ ...form, durationMonths: value })} options={DURATION_OPTIONS} placeholder="Chọn thời hạn" groupLabel="Thời hạn" />}</Field>
           <Field label="Suất học viên" required error={errors.learnerLimit} hint="Mỗi tài khoản Trainee được tính một suất khi bắt đầu buổi học đầu tiên trong thời hạn sử dụng. Học lại trong cùng thời hạn sử dụng không dùng thêm suất; quét, xem và tải tệp không dùng suất.">{(p) => <Input {...p} inputMode="numeric" value={form.learnerLimit} onChange={(event) => setForm({ ...form, learnerLimit: event.target.value })} />}</Field>
-          <Field label="Hạn mức AI kèm gói" required error={errors.aiQuotaUnits} hint="0 nếu không kèm hạn mức AI. Đơn vị theo chính sách.">{(p) => <Input {...p} inputMode="numeric" value={form.aiQuotaUnits} onChange={(event) => setForm({ ...form, aiQuotaUnits: event.target.value })} />}</Field>
+          <Field label="Hạn mức AI kèm gói" required error={errors.aiQuotaUnits} hint="Nhập số token hoặc 0 nếu gói không kèm token.">{(p) => <Input {...p} inputMode="numeric" value={form.aiQuotaUnits} onChange={(event) => setForm({ ...form, aiQuotaUnits: event.target.value })} />}</Field>
           <Field label="Phiên bản chính sách hạn mức" className="ops-span-all" required={Number(form.aiQuotaUnits) > 0} error={errors.aiPolicyVersionId} hint="Chính sách phải phủ cả kỳ dịch vụ. Đổi đơn vị sẽ xóa số lượng đang nhập.">
             {(p) => <Combobox {...p} aria-label="Phiên bản chính sách hạn mức" value={form.aiPolicyVersionId} onChange={choosePackagePolicy} options={policyOptions} placeholder="Không dùng chính sách" searchPlaceholder="Tìm theo đơn vị hoặc mã" groupLabel="Phiên bản" clearable loading={policies.loading && !policies.data} />}
           </Field>

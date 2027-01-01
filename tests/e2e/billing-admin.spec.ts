@@ -274,10 +274,8 @@ test.describe("admin commerce (mock)", () => {
     await amount.fill("50000");
     await expect(panel).toContainText("Có thể lỗ");
     await policy.click();
-    await page.getByRole("option", { name: /credit/ }).click();
-    await expect(panel).toHaveCount(0);
-    await expect(quantity).toHaveValue("");
-    await expect(amount).toHaveValue("");
+    await expect(page.getByRole("option", { name: /tokens/ }).first()).toBeVisible();
+    await expect(page.getByRole("option", { name: /credit/ })).toHaveCount(0);
     expect(callsTo(mock, "POST", `/api/admin/quotations/${ids.topUpQuote}/issue`)).toHaveLength(0);
   });
 
