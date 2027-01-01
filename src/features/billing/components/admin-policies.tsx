@@ -22,7 +22,7 @@ import "../billing.css";
 const PAGE_SIZE = 20;
 const AUDIENCE: Record<string, string> = { organization: "Tổ chức" };
 const POLICY_KIND: Record<string, string> = { quota: "Hạn mức trả trước" };
-const ROLLOVER: Record<string, string> = { None: "Không cộng dồn sang kỳ sau" };
+const ROLLOVER: Record<string, string> = { None: "Token hết hạn không được cộng dồn" };
 
 /**
  * Prepaid AI quota policy versions (Figma "Thương mại · Chính sách quota"). A version is immutable (no edit, no delete):
@@ -86,7 +86,7 @@ export function PoliciesSection({ accessToken }: { accessToken: string }) {
       loading={list.loading && !list.data}
       error={list.error !== undefined ? <Alert tone="danger" title="Không tải được chính sách hạn mức" action={<Button size="sm" variant="secondary" className="mt-3" onClick={list.reload}>Thử lại</Button>}>{billingErrorText(list.error)}</Alert> : undefined}
       toolbar={<>
-        <p className="bill-muted ops-toolbar-grow" style={{ margin: 0 }}>Mỗi phiên bản không sửa được; hạn mức không cộng dồn sang kỳ sau. Không có chính sách hay số lượng mặc định.</p>
+        <p className="bill-muted ops-toolbar-grow" style={{ margin: 0 }}>Không thể sửa phiên bản đã tạo. Token chưa dùng không được chuyển sang gói mới. Không có chính sách hay số lượng mặc định.</p>
         <Button variant="quiet" onClick={list.reload} disabled={list.loading} aria-label="Tải lại danh sách"><RefreshCw size={16} aria-hidden="true" />Tải lại</Button>
         <Button onClick={openCreate}><Plus size={16} aria-hidden="true" />Tạo phiên bản</Button>
       </>}

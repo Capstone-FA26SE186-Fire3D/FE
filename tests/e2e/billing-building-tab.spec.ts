@@ -16,11 +16,11 @@ test.describe("building services tab (mock)", () => {
     await expect(tab.getByText("Công trình chưa có dịch vụ", { exact: true })).toBeVisible();
     await expect(tab.getByText(/Công trình có địa chỉ/)).toBeVisible();
     await expect(tab.getByRole("button", { name: "Mua dịch vụ" })).toBeEnabled();
-    await expect(tab.getByRole("button", { name: "Nâng cấp học viên" })).toBeDisabled();
+    await expect(tab.getByRole("button", { name: "Tăng giới hạn học viên" })).toBeDisabled();
     await tab.getByRole("button", { name: "Mua dịch vụ" }).click();
     // Catalog snapshot: 6/12 month groups with price, learner capacity and quota straight from the package list.
-    await expect(page.getByRole("group", { name: "Gói 6 tháng" })).toContainText("30 học viên mỗi kỳ");
-    await expect(page.getByRole("group", { name: "Gói 12 tháng" })).toContainText("60 học viên mỗi kỳ");
+    await expect(page.getByRole("group", { name: "Gói 6 tháng" })).toContainText("Tối đa 30 học viên trong cả 6 tháng");
+    await expect(page.getByRole("group", { name: "Gói 12 tháng" })).toContainText("Tối đa 60 học viên trong cả 12 tháng");
     await expect(page.getByRole("group", { name: "Gói 12 tháng" })).toContainText("Chưa xác nhận hạn mức token");
     const submit = page.getByRole("button", { name: /^Tạo báo giá \(1\)$/ });
     await expect(submit).toBeDisabled();
@@ -49,8 +49,8 @@ test.describe("building services tab (mock)", () => {
     await page.goto("/workspace/buildings/b-1?tab=services");
     const tab = page.getByTestId("building-services");
     await expect(tab.getByText(/Dịch vụ hết hạn sau \d+ ngày/)).toBeVisible();
-    await expect(tab.getByRole("button", { name: "Gia hạn kỳ mới" })).toBeVisible();
-    await tab.getByRole("button", { name: "Gia hạn kỳ mới" }).click();
+    await expect(tab.getByRole("button", { name: "Gia hạn dịch vụ" })).toBeVisible();
+    await tab.getByRole("button", { name: "Gia hạn dịch vụ" }).click();
     await pick(page, ids.pkg).check({ force: true });
     await page.getByRole("button", { name: /^Tạo báo giá \(1\)$/ }).click();
     await expect(page.getByTestId("quotation-drawer").getByTestId("selected-quotation")).toBeVisible();
@@ -71,10 +71,10 @@ test.describe("building services tab (mock)", () => {
     const capacity = page.getByTestId("service-capacity");
     await expect(capacity.getByTestId("period-current")).toContainText("100");
     await expect(capacity.getByTestId("period-current")).toContainText("Gói gốc 60, đã nâng cấp");
-    await expect(capacity.getByTestId("seat-count")).toHaveText(/Đã dùng 34 \/ 100 · còn 66/);
+    await expect(capacity.getByTestId("seat-count")).toHaveText(/34 \/ 100 · còn 66/);
     await expect(capacity.getByTestId("period-current").getByRole("row", { name: /60 100/ })).toBeVisible();
-    await expect(capacity.getByTestId("period-upcoming")).toContainText("Chưa đến kỳ");
-    await expect(capacity.getByTestId("period-upcoming")).toContainText("Kỳ sắp tới");
+    await expect(capacity.getByTestId("period-upcoming")).toContainText("Chưa bắt đầu");
+    await expect(capacity.getByTestId("period-upcoming")).toContainText("Thời hạn gói tiếp theo");
   });
 
   test("no seats left: warns that new learners cannot start and points at the upgrade", async ({ page }) => {
@@ -85,7 +85,7 @@ test.describe("building services tab (mock)", () => {
     await mockBilling(page, mock);
     await page.goto("/workspace/buildings/b-1?tab=services");
     await expect(page.getByText("Đã hết suất học viên")).toBeVisible();
-    await expect(page.getByText(/học viên đã được tính vẫn tiếp tục/)).toBeVisible();
+    await expect(page.getByText(/Học viên đã tham gia vẫn có thể học tiếp/)).toBeVisible();
   });
 
   test("Upgrade: only higher-capacity packages are selectable; the draft keeps the period and shows the BE's one-time fee semantics", async ({ page }) => {
@@ -96,7 +96,7 @@ test.describe("building services tab (mock)", () => {
     await mockBilling(page, mock);
     await page.goto("/workspace/buildings/b-1?tab=services");
     const tab = page.getByTestId("building-services");
-    await tab.getByRole("button", { name: "Nâng cấp học viên" }).click();
+    await tab.getByRole("button", { name: "Tăng giới hạn học viên" }).click();
     await expect(page.getByText(/Mức hiện tại: 60 học viên/)).toBeVisible();
     // 60 and 30 learners are not higher than the current 60: shown but disabled with the reason.
     await expect(pick(page, ids.pkg)).toBeDisabled();
@@ -108,8 +108,8 @@ test.describe("building services tab (mock)", () => {
     expect(post.body).toEqual({ items: [{ buildingId: "b-1", servicePackageId: ids.pkgBig, purchaseAction: "Upgrade", upgradeEntitlementId: ids.entitlement }] });
     const line = page.getByTestId("quotation-drawer").getByTestId("quotation-line");
     await expect(line).toHaveAttribute("data-action", "Upgrade");
-    await expect(line).toContainText("60 → 200 học viên/kỳ");
-    await expect(line).toContainText("Giữ kỳ hiện tại và các suất đã dùng");
+    await expect(line).toContainText("Giới hạn 60 → 200 học viên");
+    await expect(line).toContainText("Giữ nguyên ngày hết hạn và số học viên đã tính");
     await expect(line).toContainText("Một lần");
     await expect(page.getByText(/Phí nâng cấp là một lần và do quản trị FET3D ấn định/)).toBeVisible();
     // The UI computed nothing: the draft total is the BE's estimate (0) until Admin fixes the fee.
@@ -124,7 +124,7 @@ test.describe("building services tab (mock)", () => {
     await mockBilling(page, mock);
     queue(mock, "POST /api/billing/quotations", { status: 409, json: { code: "UPGRADE_LIMIT_NOT_HIGHER", title: "x" } });
     await page.goto("/workspace/buildings/b-1?tab=services");
-    await page.getByTestId("building-services").getByRole("button", { name: "Nâng cấp học viên" }).click();
+    await page.getByTestId("building-services").getByRole("button", { name: "Tăng giới hạn học viên" }).click();
     await pick(page, ids.pkgBig).check({ force: true });
     await page.getByRole("button", { name: /^Tạo báo giá \(1\)$/ }).click();
     await expect(page.getByText("Gói đích phải có số học viên lớn hơn mức hiện tại của công trình.")).toBeVisible();

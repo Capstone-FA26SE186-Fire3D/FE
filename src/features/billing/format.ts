@@ -26,7 +26,7 @@ export function formatQuota(value: number | null | undefined, unit: string | nul
 export function packageQuotaLabel(amount: number | null | undefined, unit: string | null | undefined) {
   if (!amount || amount < 0) return "Không kèm token";
   if (!unit?.trim()) return "Chưa xác nhận hạn mức token";
-  return isTokenUnit(unit) ? `${formatQuota(amount, unit)} cho cả kỳ` : "Chưa cấu hình token";
+  return isTokenUnit(unit) ? `${formatQuota(amount, unit)} cho toàn bộ thời hạn gói` : "Chưa cấu hình token";
 }
 
 /** BE `DateTime` values are UTC but may arrive without a designator; treat those as UTC, not local time. */

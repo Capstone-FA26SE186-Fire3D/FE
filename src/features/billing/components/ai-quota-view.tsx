@@ -21,7 +21,7 @@ import "../billing.css";
 const PAGE_SIZE = 10;
 
 const sourceLabel: Record<string, string> = { BuildingService: "Gói công trình", Upgrade: "Nâng cấp", TopUp: "Nạp thêm trả trước" };
-const grantStatus: Record<string, { label: string; tone: Tone }> = { Scheduled: { label: "Chưa đến kỳ", tone: "info" }, Active: { label: "Đang hiệu lực", tone: "success" }, Expired: { label: "Đã hết hạn", tone: "neutral" } };
+const grantStatus: Record<string, { label: string; tone: Tone }> = { Scheduled: { label: "Chưa bắt đầu", tone: "info" }, Active: { label: "Đang hiệu lực", tone: "success" }, Expired: { label: "Đã hết hạn", tone: "neutral" } };
 const usageStatus: Record<string, { label: string; tone: Tone }> = { Reserved: { label: "Đang tạm trừ", tone: "info" }, Settled: { label: "Đã tính", tone: "success" }, Released: { label: "Đã hoàn lại", tone: "neutral" } };
 
 const short = (id: string) => id.slice(0, 8);
@@ -39,7 +39,7 @@ function UnitBalance({ unit }: { unit: AiQuotaUnitBalance }) {
       <Kpi label="Đã cấp (còn hiệu lực)" value={unit.granted} />
       <Kpi label="Đang tạm trừ" value={unit.reserved} />
       <Kpi label="Đã dùng" value={unit.consumed} />
-      <Kpi label="Đã hết hạn chưa dùng" value={unit.expired} hint="Không cộng dồn sang kỳ sau" />
+      <Kpi label="Đã hết hạn chưa dùng" value={unit.expired} hint="Token hết hạn không được cộng dồn" />
       <Kpi label="Sắp có hiệu lực" value={unit.scheduled} />
     </div>
     <div className="bill-meter" role="img" aria-label={`Đã dùng ${used} trên ${unit.granted} ${quotaUnitLabel(unit.quotaUnit)}`}><span style={{ width: `${percent}%` }} /></div>

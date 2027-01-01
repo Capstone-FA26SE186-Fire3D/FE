@@ -3,6 +3,7 @@
 import { Alert } from "@/components/ui/alert";
 import { StatusBadge, type Tone } from "@/components/ui/status-badge";
 import { Table } from "@/components/ui/table";
+import { learnerLimitText } from "../learner-capacity";
 import { isTokenUnit } from "../token-quota";
 import { formatDate, formatDateTime, formatNumber, formatQuota, formatVnd, isPast } from "../format";
 import type { Quotation, QuotationLine, QuotationStatus } from "../types";
@@ -27,7 +28,7 @@ export function QuotationStatusBadge({ status, validUntil }: { status: Quotation
   return <StatusBadge tone={item.tone}>{item.label}</StatusBadge>;
 }
 
-export const actionLabel: Record<string, string> = { New: "Mua mới", Renewal: "Gia hạn kỳ mới", Upgrade: "Nâng cấp" };
+export const actionLabel: Record<string, string> = { New: "Mua mới", Renewal: "Gia hạn", Upgrade: "Nâng cấp" };
 
 function period(line: QuotationLine) {
   if (!line.startsAt || !line.endsAt) return null;
@@ -40,7 +41,7 @@ function Capacity({ line }: { line: QuotationLine }) {
   const hasQuota = typeof line.aiQuotaUnits === "number" && line.aiQuotaUnits > 0;
   if (line.learnerLimit == null && !hasQuota) return <span className="bill-dim">Chưa chốt</span>;
   return <span className="ops-cell-primary">
-    {line.learnerLimit != null && <span>{upgrade && line.upgradePreviousLearnerLimit != null ? `${formatNumber(line.upgradePreviousLearnerLimit)} → ${formatNumber(line.learnerLimit)}` : formatNumber(line.learnerLimit)} học viên/kỳ</span>}
+    {line.learnerLimit != null && <span>{upgrade ? `Giới hạn ${line.upgradePreviousLearnerLimit != null ? `${formatNumber(line.upgradePreviousLearnerLimit)} → ` : ""}${formatNumber(line.learnerLimit)} học viên` : learnerLimitText(line.learnerLimit, line.durationMonths)}</span>}
     {hasQuota && <span className="ops-cell-sub">{isTokenUnit(line.aiQuotaUnit) && "Hạn mức AI "}{formatQuota(line.aiQuotaUnits, line.aiQuotaUnit)}</span>}
   </span>;
 }
@@ -75,11 +76,11 @@ export function QuotationSnapshot({ quotation, organizationName }: { quotation: 
       <div><dt>Hiệu lực hạn mức</dt><dd>{topUp?.startsAt && topUp.endsAt ? `${formatDateTime(topUp.startsAt)} – ${formatDateTime(topUp.endsAt)}` : "Chờ phát hành"}</dd></div>
       <div><dt>Chính sách</dt><dd className="bill-wrap">{topUp?.policyVersionId ? "Đã chốt khi phát hành báo giá" : "Chờ phát hành"}</dd></div>
     </dl> : <Table className="bill-table bill-quote-lines" caption={`Các dòng của báo giá ${quotation.quotationNumber}`}>
-      <thead><tr><th>Công trình</th><th>Gói / kỳ</th><th>Học viên · hạn mức AI</th><th className="bill-money">{upgrade ? "Phí" : "Đơn giá/tháng"}</th><th className="bill-money">Tạm tính</th><th className="bill-money">Giảm giá</th><th className="bill-money">Thành tiền</th></tr></thead>
+      <thead><tr><th>Công trình</th><th>Gói và thời hạn</th><th>Học viên · hạn mức AI</th><th className="bill-money">{upgrade ? "Phí" : "Đơn giá/tháng"}</th><th className="bill-money">Tạm tính</th><th className="bill-money">Giảm giá</th><th className="bill-money">Thành tiền</th></tr></thead>
       <tbody>
         {quotation.items.map((line) => <tr key={line.id} data-testid="quotation-line" data-action={line.purchaseAction}>
           <td data-label="Công trình"><span className="ops-cell-primary">{line.buildingName || "—"}<span className="ops-cell-sub">{line.buildingAddress || "Chưa có địa chỉ"}</span></span></td>
-          <td data-label="Gói / kỳ">{line.packageName}<span className="ops-cell-sub">{line.durationMonths} tháng · {actionLabel[line.purchaseAction] ?? "Khác"}</span>{period(line) && <span className="ops-cell-sub">Kỳ {period(line)}</span>}{line.purchaseAction === "Upgrade" && <span className="ops-cell-sub">Giữ kỳ hiện tại và các suất đã dùng</span>}</td>
+          <td data-label="Gói và thời hạn">{line.packageName}<span className="ops-cell-sub">{line.purchaseAction !== "Upgrade" && `${line.durationMonths} tháng · `}{actionLabel[line.purchaseAction] ?? "Khác"}</span>{period(line) && <span className="ops-cell-sub">Hiệu lực {period(line)}</span>}{line.purchaseAction === "Upgrade" && <span className="ops-cell-sub">Giữ nguyên ngày hết hạn và số học viên đã tính</span>}</td>
           <td data-label="Học viên · hạn mức AI"><Capacity line={line} /></td>
           <td data-label={upgrade ? "Phí" : "Đơn giá/tháng"} className="bill-money">{line.pricingBasis === "OneTime" ? <span>Một lần</span> : formatVnd(line.unitPrice)}</td>
           <td data-label="Tạm tính" className="bill-money">{formatVnd(line.subtotalAmount)}</td>
@@ -99,7 +100,7 @@ export function QuotationSnapshot({ quotation, organizationName }: { quotation: 
     {quotation.status === "Draft" && <Alert tone="info" title="Giá tạm tính">
       {isTopUp ? "Quản trị FET3D sẽ chốt số lượng hạn mức, giá, khoảng hiệu lực, thuế và điều khoản khi phát hành. Số tiền cuối cùng là số trên báo giá đã phát hành."
         : upgrade ? "Phí nâng cấp là một lần và do quản trị FET3D ấn định khi phát hành (không tính theo tháng). Số tiền, mức học viên mới và hiệu lực chỉ có giá trị sau khi phát hành."
-          : "Quản trị FET3D sẽ chốt kỳ dịch vụ, thuế và điều khoản khi phát hành báo giá. Số tiền cuối cùng là số trên báo giá đã phát hành."}
+          : "FET3D sẽ xác nhận ngày bắt đầu, ngày hết hạn, thuế và điều khoản khi phát hành báo giá. Số tiền cuối cùng là số trên báo giá đã phát hành."}
     </Alert>}
     {legacyTax && <Alert tone="warning" title="Báo giá cũ">Thuế của báo giá này không có bằng chứng đã được duyệt nên không hiển thị như 0. Tạo báo giá mới nếu cần mua.</Alert>}
 
