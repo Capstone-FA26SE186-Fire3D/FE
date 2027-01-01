@@ -33,6 +33,8 @@ export type ServicePackage = {
   learnerLimit?: number | null;
   /** Prepaid organization AI quota granted by this package; the unit comes from the policy. */
   aiQuotaUnits?: number | null;
+  /** Older catalogs return only a policy ID. Never infer tokens from the amount. */
+  aiQuotaUnit?: string | null;
   aiPolicyVersionId?: string | null;
   pricingBasis?: string;
   /** Server verdict: complete v7 configuration. Legacy or partial packages are not sold. */
@@ -346,6 +348,7 @@ export type EntitlementUpgrade = {
   previousLearnerLimit: number;
   learnerLimit: number;
   additionalQuotaUnits: number;
+  aiQuotaUnit?: string | null;
   effectiveFrom: string;
   createdAt: string;
 };

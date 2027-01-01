@@ -34,7 +34,7 @@ test('shared budget exhaustion does not claim the trainee has no tokens or promi
   assert.match(traineeBlock({ ...quota, blockedByAssessment: true }).title, /bài đánh giá/);
   assert.equal(traineeBlock({ ...quota, blockedByBudget: false, canSubmit: true }), null);
   const short = traineeBlock({ ...quota, blockedByBudget: false, remainingUnits: 5500 });
-  assert.match(short.text, /5\.500 tokens.*8\.000 tokens/);
+  assert.match(short.text, /5\.500 token.*8\.000 token/);
 });
 
 test('a thousand daily users can consume substantially more than a single training day', () => {

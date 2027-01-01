@@ -36,7 +36,7 @@ export function AiQuotaCard({ accessToken }: { accessToken: string }) {
       <div className="org-stack-sm">
         {units.map((unit) => <div key={unit.quotaUnit} className="org-sub-card" data-testid={unit.usable ? "ai-rail-quota" : "ai-rail-quota-unused"}>
           <span className="org-meta">{unit.usable ? "Còn lại" : "Không dùng được"}</span>
-          <p className="org-big">{formatQuota(unit.available, null)}</p>
+          <p className="org-big">{formatNumber(unit.available)}</p>
           <p style={{ margin: 0 }}>{quotaUnitLabel(unit.quotaUnit)}</p>
           <dl className={styles.meta} style={{ marginTop: 10 }}>
             <dt>Đã cấp</dt><dd>{formatNumber(unit.granted)}</dd>

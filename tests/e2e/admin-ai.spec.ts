@@ -30,8 +30,8 @@ test.describe("Admin AI: requests and reconcile", () => {
     await expect(meta).toContainText("fixture-1");
     await expect(meta).toContainText("Token đầu vào31");
     await expect(meta).toContainText("Token đầu ra6");
-    await expect(page.getByTestId("ai-usage")).toContainText("Đã tính0 tokens");
-    await expect(page.getByTestId("ai-usage")).toContainText("Trả lại từ phần tạm giữ50 tokens");
+    await expect(page.getByTestId("ai-usage")).toContainText("Đã tính0 token");
+    await expect(page.getByTestId("ai-usage")).toContainText("Trả lại từ phần tạm giữ50 token");
   });
 
   test("lists requests of every organization, filters by status and organization in the URL, opens the admin detail", async ({ page }) => {
@@ -161,11 +161,11 @@ test.describe("Admin AI: policies", () => {
     await open(page, mock, "/admin/ai?tab=policies");
     await expect(policyRows(page)).toHaveCount(1);
     await expect(policyRows(page)).toContainText("Hỏi đáp");
-    await expect(policyRows(page)).toContainText("tokens");
+    await expect(policyRows(page)).toContainText("token");
     await page.getByTestId("policy-new").click();
     const form = page.getByRole("form", { name: "Tạo chính sách AI" });
-    await expect(form.getByLabel("Đơn vị hạn mức")).toHaveValue("Token");
-    await expect(form.getByLabel("Đơn vị hạn mức")).not.toBeEditable();
+    await expect(form.getByLabel("Cách tính hạn mức")).toHaveValue("Token");
+    await expect(form.getByLabel("Cách tính hạn mức")).not.toBeEditable();
     for (const label of ["Token tạm giữ mỗi yêu cầu", "Số ký tự đầu vào tối đa", "Số nguồn tối đa", "Hiệu lực từ", "Hiệu lực đến"]) await expect(form.getByLabel(label)).toHaveValue("");
     // The operation combobox has no preset either: it still shows its placeholder.
     await expect(form.getByLabel("Thao tác")).toHaveAttribute("data-placeholder", "true");
@@ -227,7 +227,7 @@ test.describe("Admin AI: ending a policy", () => {
     mock.policies[0] = { ...mock.policies[0], quotaUnit: "requests", reserveUnits: 1 };
     await open(page, mock, "/admin/ai?tab=policies");
     await expect(policyRows(page)).toHaveCount(1);
-    await expect(policyRows(page)).toContainText("lượt hỏi");
+    await expect(policyRows(page)).toContainText("Hạn mức cũ");
     await expect(policyRows(page)).toContainText("không có ngày kết thúc");
     await policyRows(page).first().getByRole("button", { name: /thao tác|menu/i }).click();
     await page.getByRole("menuitem", { name: "Kết thúc chính sách" }).click();
@@ -258,8 +258,8 @@ test.describe("Admin AI: ending a policy", () => {
     await form.getByLabel("Số nguồn tối đa").fill("100");
     await page.getByTestId("policy-create").click();
     await expect(policyRows(page)).toHaveCount(2);
-    await expect(policyRows(page).filter({ hasText: "tokens" })).toHaveCount(1);
-    await expect(policyRows(page).filter({ hasText: "lượt hỏi" })).toHaveCount(1);
+    await expect(policyRows(page).filter({ hasText: "token" })).toHaveCount(1);
+    await expect(policyRows(page).filter({ hasText: "Hạn mức cũ" })).toHaveCount(1);
     expect(calls(mock, "POST", "/api/admin/ai/policies")[0].body).toMatchObject({ quotaUnit: "tokens", reserveUnits: 500 });
   });
 });

@@ -1,3 +1,5 @@
+import { isTokenUnit } from "./token-quota";
+
 const vnd = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND", maximumFractionDigits: 0 });
 
 /** Money is whole VND from the backend; displayed as returned, never recomputed. */
@@ -12,25 +14,19 @@ export function formatNumber(value: number | null | undefined) {
   return typeof value === "number" && Number.isFinite(value) ? integer.format(value) : "—";
 }
 
-/** Readable names of the quota unit codes admins type (no accents, e.g. "luot-hoi"); never shown raw to users. */
-const UNIT_LABELS: Record<string, string> = {
-  "luot-hoi": "lượt hỏi",
-  "requests": "lượt hỏi",
-  "luot": "lượt",
-  "luot-ai": "lượt AI",
-};
-
-/** A quota unit as people read it: a known name, else the code with "-"/"_" as spaces (the code itself stays for admins' forms). */
+/** Never expose internal codes or convert historical balances into tokens. */
 export function quotaUnitLabel(unit: string | null | undefined): string {
-  if (!unit) return "";
-  const code = unit.trim();
-  return UNIT_LABELS[code.toLowerCase()] ?? code.replace(/[-_]+/g, " ");
+  return isTokenUnit(unit) ? "token" : unit?.trim() ? "Hạn mức cũ" : "Chưa xác định";
 }
 
-/** Quota is shown in the unit the policy names (e.g. "1.200 lượt hỏi"); units never combine. */
 export function formatQuota(value: number | null | undefined, unit: string | null | undefined) {
-  const label = quotaUnitLabel(unit);
-  return `${formatNumber(value)}${label ? ` ${label}` : ""}`;
+  return isTokenUnit(unit) ? `${formatNumber(value)} token` : quotaUnitLabel(unit);
+}
+
+export function packageQuotaLabel(amount: number | null | undefined, unit: string | null | undefined) {
+  if (!amount || amount < 0) return "Không kèm token";
+  if (!unit?.trim()) return "Chưa xác nhận hạn mức token";
+  return isTokenUnit(unit) ? `${formatQuota(amount, unit)} cho cả kỳ` : "Chưa cấu hình token";
 }
 
 /** BE `DateTime` values are UTC but may arrive without a designator; treat those as UTC, not local time. */

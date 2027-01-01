@@ -139,7 +139,7 @@ const CODE: Record<string, string> = {
   AI_POLICY_OVERLAP: "Khoảng hiệu lực chồng lên một chính sách khác của cùng thao tác. Kết thúc chính sách đang chạy trước, rồi tạo chính sách mới từ thời điểm đó.",
   AI_POLICY_ENDED: "Chính sách này đã kết thúc từ trước. Tải lại danh sách để xem thời điểm kết thúc.",
   AI_POLICY_END_INVALID: "Thời điểm kết thúc không hợp lệ: phải từ bây giờ trở đi, sau lúc bắt đầu và sớm hơn thời điểm kết thúc hiện có.",
-  AI_QUOTA_UNIT_UNSUPPORTED: "Đơn vị hạn mức không được hỗ trợ. Chính sách AI mới dùng token.",
+  AI_QUOTA_UNIT_UNSUPPORTED: "Hãy chọn chính sách AI tính theo token.",
   AI_REVISION_NOT_READY: "Công trình chưa có bản IFC sẵn sàng cho kịch bản (mô hình đã được chấp nhận và đạt kiểm tra tự động). Hoàn tất xử lý IFC trước.",
   AI_DAILY_QUOTA_EXHAUSTED: "Hạn mức AI còn lại không đủ cho yêu cầu này. Hạn mức được làm mới vào đầu ngày hôm sau.",
   AI_TRAINEE_BUDGET_EXHAUSTED: "Tạm hết ngân sách AI miễn phí. Bạn vẫn có thể đọc bài học và xem lại câu trả lời trước đây.",

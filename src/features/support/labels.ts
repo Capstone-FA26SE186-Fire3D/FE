@@ -88,7 +88,7 @@ const auditFieldLabels: Record<string, string> = {
   isActive: "Đang hoạt động", commercialVersion: "Phiên bản thương mại", unitPrice: "Đơn giá", subtotalAmount: "Tạm tính",
   discountAmount: "Giảm giá", taxAmount: "Thuế", totalAmount: "Tổng cộng", durationMonths: "Thời hạn (tháng)",
   learnerLimit: "Giới hạn học viên", aiQuotaUnits: "Hạn mức AI", startsAt: "Bắt đầu", endsAt: "Kết thúc",
-  buildingId: "Công trình", servicePackageId: "Gói dịch vụ", quotaUnits: "Hạn mức", quotaUnit: "Đơn vị hạn mức",
+  buildingId: "Công trình", servicePackageId: "Gói dịch vụ", quotaUnits: "Hạn mức", quotaUnit: "Cách tính hạn mức AI",
   policyVersionId: "Phiên bản chính sách", rollover: "Chuyển kỳ", reviewId: "Lượt thẩm định", scenarioVersionId: "Phiên bản kịch bản",
   revisionId: "Bản IFC", validationRunId: "Lần kiểm tra", candidateArtifactId: "Tệp kết quả chờ duyệt", annotationSetId: "Bộ ghi chú",
   packageRevision: "Phiên bản gói", aiPolicyVersionId: "Phiên bản chính sách AI",

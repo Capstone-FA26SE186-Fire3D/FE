@@ -49,7 +49,7 @@ test.describe("admin commerce (mock)", () => {
     await page.goto("/admin/commerce?tab=packages");
     await expect(page.getByRole("row", { name: /BLD-12 .*500\.000/ }).first()).toContainText("60");
     await expect(page.getByRole("row", { name: /BLD-12 .*500\.000/ }).first()).toContainText("1.000");
-    await expect(page.getByRole("row", { name: /BLD-12 .*500\.000/ }).first()).toContainText("tokens");
+    await expect(page.getByRole("row", { name: /BLD-12 .*500\.000/ }).first()).toContainText("token");
     await expect(page.getByRole("row", { name: /BLD-12 .*500\.000/ }).first()).toContainText("Đủ điều kiện bán");
     const legacy = page.getByRole("row", { name: /OLD-1/ });
     await expect(legacy).toContainText("gói cũ");
@@ -67,7 +67,7 @@ test.describe("admin commerce (mock)", () => {
     await page.getByRole("option", { name: "6 tháng", exact: true }).click();
     await expect(page.getByTestId("token-included")).toContainText("100.000 token");
     await page.getByLabel("Phiên bản chính sách hạn mức").click();
-    await page.getByRole("option", { name: /tokens/ }).first().click();
+    await page.getByRole("option", { name: /token/ }).first().click();
     await expect(quota).toHaveValue("0");
     await page.getByRole("button", { name: "Điền hạn mức gợi ý" }).click();
     await expect(quota).toHaveValue("100000");
@@ -102,7 +102,7 @@ test.describe("admin commerce (mock)", () => {
     await page.getByRole("button", { name: "Lưu gói" }).click();
     await expect(page.getByText("Gói có hạn mức AI phải chọn phiên bản chính sách hạn mức.")).toBeVisible();
     await page.getByLabel("Phiên bản chính sách hạn mức").click();
-    await page.getByRole("option", { name: /tokens/ }).first().click();
+    await page.getByRole("option", { name: /token/ }).first().click();
     await page.getByRole("button", { name: "Lưu gói" }).click();
     await expect(page.getByRole("row", { name: /Gói mới/ })).toContainText("750.000");
     expect(callsTo(mock, "POST", "/api/admin/service-packages")[0].body).toMatchObject({ code: "bld-new", unitPrice: 750000, durationMonths: 12, learnerLimit: 80, aiQuotaUnits: 2500, aiPolicyVersionId: ids.policy, isActive: true });
@@ -128,14 +128,14 @@ test.describe("admin commerce (mock)", () => {
     await signIn(page, admin);
     await mockBilling(page, mock);
     await page.goto("/admin/commerce?tab=policies");
-    await expect(quotaPolicyRows(page)).toContainText("lượt hỏi");
+    await expect(quotaPolicyRows(page)).toContainText("Hạn mức cũ");
     await expect(quotaPolicyRows(page)).toContainText("Không cộng dồn sang kỳ sau");
     await expect(page.getByRole("button", { name: /Sửa|Xóa/ })).toHaveCount(0);
     // Immutable versions: the row is neither clickable nor has a "···" menu.
     await expect(quotaPolicyRows(page).getByRole("button")).toHaveCount(0);
     await page.getByRole("button", { name: "Tạo phiên bản", exact: true }).first().click();
-    await expect(page.getByLabel("Đơn vị hạn mức")).toHaveValue("Token");
-    await expect(page.getByLabel("Đơn vị hạn mức")).not.toBeEditable();
+    await expect(page.getByLabel("Cách tính hạn mức")).toHaveValue("Token");
+    await expect(page.getByLabel("Cách tính hạn mức")).not.toBeEditable();
     await page.getByLabel("Hiệu lực từ").fill("2026-11-01T08:00");
     await page.getByLabel("Hiệu lực đến").fill("2026-10-01T08:00");
     await page.getByRole("button", { name: "Tạo phiên bản" }).last().click();
@@ -150,8 +150,8 @@ test.describe("admin commerce (mock)", () => {
     // Reload recovers from the server list.
     await page.reload();
     await expect(quotaPolicyRows(page)).toHaveCount(2);
-    await expect(quotaPolicyRows(page).filter({ hasText: "lượt hỏi" })).toHaveCount(1);
-    await expect(quotaPolicyRows(page).filter({ hasText: "tokens" })).toHaveCount(1);
+    await expect(quotaPolicyRows(page).filter({ hasText: "Hạn mức cũ" })).toHaveCount(1);
+    await expect(quotaPolicyRows(page).filter({ hasText: "token" })).toHaveCount(1);
   });
 
   test("package edit sends If-Match; a 412 keeps the typed input and offers the newer version", async ({ page }) => {
@@ -263,7 +263,7 @@ test.describe("admin commerce (mock)", () => {
     const quantity = page.getByLabel("Số lượng hạn mức cấp");
     const amount = page.getByLabel(/Số tiền \(VND\)/);
     await policy.click();
-    await page.getByRole("option", { name: /tokens/ }).first().click();
+    await page.getByRole("option", { name: /token/ }).first().click();
     await expect(quantity).toHaveValue("500");
     await expect(amount).toHaveValue("");
     const panel = page.getByTestId("token-top-ups");
@@ -274,7 +274,7 @@ test.describe("admin commerce (mock)", () => {
     await amount.fill("50000");
     await expect(panel).toContainText("Có thể lỗ");
     await policy.click();
-    await expect(page.getByRole("option", { name: /tokens/ }).first()).toBeVisible();
+    await expect(page.getByRole("option", { name: /token/ }).first()).toBeVisible();
     await expect(page.getByRole("option", { name: /credit/ })).toHaveCount(0);
     expect(callsTo(mock, "POST", `/api/admin/quotations/${ids.topUpQuote}/issue`)).toHaveLength(0);
   });
@@ -291,7 +291,7 @@ test.describe("admin commerce (mock)", () => {
     await page.getByRole("button", { name: "Phát hành báo giá" }).click();
     await expect(page.getByText("Chọn phiên bản chính sách hạn mức.")).toBeVisible();
     await page.getByRole("combobox", { name: "Chính sách hạn mức" }).click();
-    await page.getByRole("option", { name: /tokens/ }).first().click();
+    await page.getByRole("option", { name: /token/ }).first().click();
     await page.getByLabel(/Số tiền \(VND\)/).fill("200000");
     await page.getByLabel(/Hiệu lực từ/).fill("2027-01-05T08:00");
     await page.getByLabel(/Hiệu lực đến/).fill("2027-07-05T08:00");
@@ -300,7 +300,7 @@ test.describe("admin commerce (mock)", () => {
     const issue = callsTo(mock, "POST", `/api/admin/quotations/${ids.topUpQuote}/issue`)[0];
     expect(issue.body).toMatchObject({ topUp: { policyVersionId: ids.policy, quotaUnits: 500, amount: 200000 } });
     expect((issue.body as { items?: unknown }).items).toBeUndefined();
-    await expect(page.getByTestId("topup-snapshot")).toContainText("500 tokens");
+    await expect(page.getByTestId("topup-snapshot")).toContainText("500 token");
   });
 
   test("issue refuses a total below the 2.000 ₫ bank minimum and sends nothing; raising the tax to reach 2.000 ₫ issues it", async ({ page }) => {

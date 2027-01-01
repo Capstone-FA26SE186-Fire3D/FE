@@ -42,7 +42,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 980, height: 650 
     await restore(page);
     await page.goto(`/learning-hub?view=questions&article=${slug}`);
     await expect(page.getByTestId("trainee-ai-context")).toContainText("Đọc không gian trước khi hành động");
-    await expect(page.getByTestId("trainee-ai-quota")).toContainText("160 tokens");
+    await expect(page.getByTestId("trainee-ai-quota")).toContainText("160 token");
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
     await page.screenshot({ path: testInfo.outputPath(`hub-${viewport.width}.png`), fullPage: true });
     await page.getByTestId("ai-chat-close").click();
@@ -79,7 +79,7 @@ test("the bubble shows today's allowance, asks with the article as context and p
   const panel = page.getByTestId("ai-chat-panel");
   await expect(panel).toBeVisible();
   await expect(page).not.toHaveURL(/article=/); // handed over to the bubble; a reload does not reopen it
-  await expect(page.getByTestId("trainee-ai-quota")).toContainText("Hôm nay còn 160 tokens / 200 tokens");
+  await expect(page.getByTestId("trainee-ai-quota")).toContainText("Hôm nay còn 160 token / 200 token");
   await expect(page.getByTestId("trainee-ai-context")).toContainText("Thang máy khi có cháy");
   await panel.getByLabel("Câu hỏi", { exact: true }).fill("  Vì sao không nên dùng thang máy?  ");
   await panel.getByTestId("ai-send").click();
@@ -149,7 +149,7 @@ test("an exhausted shared budget offers lessons and does not spend personal toke
   await expect(panel.getByTestId("trainee-ai-blocked")).toContainText("Tạm hết ngân sách AI miễn phí");
   await expect(panel.getByRole("link", { name: "Đọc bài học" })).toBeVisible();
   await expect(panel.getByTestId("ai-chat-input")).toHaveCount(0);
-  await expect(page.getByTestId("trainee-ai-remaining")).toContainText("160 tokens");
+  await expect(page.getByTestId("trainee-ai-remaining")).toContainText("160 token");
   ai.quota = { ...ai.quota, blockedByBudget: false, canSubmit: true };
   await panel.getByRole("button", { name: "Kiểm tra lại hạn mức" }).click();
   await expect(panel.getByTestId("ai-chat-input")).toBeVisible();
@@ -251,13 +251,13 @@ test("the quota is re-read on focus, at the reset time and when a request settle
   await expect(panel.getByTestId("trainee-ai-blocked")).toContainText("Hạn mức AI hôm nay không đủ");
   ai.quota = { ...ai.quota, remainingUnits: 200, usedUnits: 0, canSubmit: true, resetsAt: "2026-10-19T17:00:00Z" };
   await expect(panel.getByTestId("trainee-ai-blocked")).toHaveCount(0, { timeout: 10_000 });
-  await expect(page.getByTestId("trainee-ai-quota")).toContainText("Hôm nay còn 200 tokens");
+  await expect(page.getByTestId("trainee-ai-quota")).toContainText("Hôm nay còn 200 token");
 
   // Sending reserves 50; when the answer settles (30 consumed) the quota is read again and shows the released reserve.
   await panel.getByLabel("Câu hỏi", { exact: true }).fill("Bình CO2 dùng thế nào?");
   await panel.getByTestId("ai-send").click();
   await expect(panel.getByTestId("ai-chat-answer-text")).toContainText("Không dùng thang máy", { timeout: 15_000 });
-  await expect(page.getByTestId("trainee-ai-quota")).toContainText("Hôm nay còn 170 tokens");
+  await expect(page.getByTestId("trainee-ai-quota")).toContainText("Hôm nay còn 170 token");
 });
 
 test("history is a real view with no demo content", async ({ page }) => {

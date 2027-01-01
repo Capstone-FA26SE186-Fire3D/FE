@@ -16,7 +16,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { useToast } from "@/components/ui/toast";
 import { billingApi } from "../api";
 import { billingErrorText, isStatus } from "../errors";
-import { formatDate, formatNumber, formatVnd, isoToLocalInput, localInputToIso, quotaUnitLabel } from "../format";
+import { formatDate, formatNumber, formatVnd, isoToLocalInput, localInputToIso, packageQuotaLabel, quotaUnitLabel } from "../format";
 import type { DiscountInput, DiscountKind, DiscountRule, PackageInput, QuotaPolicy, ServicePackage } from "../types";
 import { keepEdits } from "@/utils/keep-edits";
 import { includedTokens, tokenCosts } from "../token-pricing";
@@ -150,7 +150,7 @@ export function PackagesSection({ accessToken }: { accessToken: string }) {
     { key: "price", header: "Đơn giá/tháng", width: 150, align: "right", render: (item) => formatVnd(item.unitPrice) },
     { key: "duration", header: "Thời hạn sử dụng", width: 145, render: (item) => `${item.durationMonths} tháng` },
     { key: "learners", header: "Suất học viên", width: 135, align: "right", hideBelow: 900, render: (item) => formatNumber(item.learnerLimit ?? null) },
-    { key: "quota", header: "Hạn mức AI", width: 200, hideBelow: 1100, render: (item) => <CellTitle title={item.aiQuotaUnits != null ? formatNumber(item.aiQuotaUnits) : "—"} sub={item.aiPolicyVersionId ? (policyById(item.aiPolicyVersionId) ? `${quotaUnitLabel(policyById(item.aiPolicyVersionId)!.quotaUnit)} · từ ${formatDate(policyById(item.aiPolicyVersionId)!.effectiveFrom)}` : "Chính sách không còn trong danh sách") : undefined} /> },
+    { key: "quota", header: "Hạn mức AI", width: 200, hideBelow: 1100, render: (item) => <CellTitle title={packageQuotaLabel(item.aiQuotaUnits, policyById(item.aiPolicyVersionId)?.quotaUnit ?? item.aiQuotaUnit)} /> },
     { key: "sale", header: "Bán hàng", width: 260, render: (item) => <span className="bill-states"><StatusBadge tone={item.isActive ? "success" : "neutral"}>{item.isActive ? "Đang bán" : "Tạm ẩn"}</StatusBadge><StatusBadge tone={item.isPurchasable ? "success" : "warning"}>{item.isPurchasable ? "Đủ điều kiện bán" : "Không bán được"}</StatusBadge></span> },
   ];
 
@@ -187,8 +187,8 @@ export function PackagesSection({ accessToken }: { accessToken: string }) {
           <Field label="Thời hạn (tháng)" required error={errors.durationMonths} hint="6 hoặc 12.">{(p) => <Combobox {...p} aria-label="Thời hạn (tháng)" value={form.durationMonths} onChange={(value) => setForm({ ...form, durationMonths: value })} options={DURATION_OPTIONS} placeholder="Chọn thời hạn" groupLabel="Thời hạn" />}</Field>
           <Field label="Suất học viên" required error={errors.learnerLimit} hint="Mỗi tài khoản Trainee được tính một suất khi bắt đầu buổi học đầu tiên trong thời hạn sử dụng. Học lại trong cùng thời hạn sử dụng không dùng thêm suất; quét, xem và tải tệp không dùng suất.">{(p) => <Input {...p} inputMode="numeric" value={form.learnerLimit} onChange={(event) => setForm({ ...form, learnerLimit: event.target.value })} />}</Field>
           <Field label="Hạn mức AI kèm gói" required error={errors.aiQuotaUnits} hint="Nhập số token hoặc 0 nếu gói không kèm token.">{(p) => <Input {...p} inputMode="numeric" value={form.aiQuotaUnits} onChange={(event) => setForm({ ...form, aiQuotaUnits: event.target.value })} />}</Field>
-          <Field label="Phiên bản chính sách hạn mức" className="ops-span-all" required={Number(form.aiQuotaUnits) > 0} error={errors.aiPolicyVersionId} hint="Chính sách phải phủ cả kỳ dịch vụ. Đổi đơn vị sẽ xóa số lượng đang nhập.">
-            {(p) => <Combobox {...p} aria-label="Phiên bản chính sách hạn mức" value={form.aiPolicyVersionId} onChange={choosePackagePolicy} options={policyOptions} placeholder="Không dùng chính sách" searchPlaceholder="Tìm theo đơn vị hoặc mã" groupLabel="Phiên bản" clearable loading={policies.loading && !policies.data} />}
+          <Field label="Phiên bản chính sách hạn mức" className="ops-span-all" required={Number(form.aiQuotaUnits) > 0} error={errors.aiPolicyVersionId} hint="Chính sách phải phủ cả kỳ dịch vụ. Khi chuyển từ chính sách cũ, hãy nhập lại số token.">
+            {(p) => <Combobox {...p} aria-label="Phiên bản chính sách hạn mức" value={form.aiPolicyVersionId} onChange={choosePackagePolicy} options={policyOptions} placeholder="Không dùng chính sách" searchPlaceholder="Tìm chính sách token" groupLabel="Phiên bản" clearable loading={policies.loading && !policies.data} />}
           </Field>
           {suggestedTokens && !editing?.item && (!form.aiPolicyVersionId || packageUnit === "tokens") && <div className="ops-span-all bill-pricing" data-testid="token-included">
             <div className="bill-row">
